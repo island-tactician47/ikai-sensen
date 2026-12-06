@@ -108,15 +108,11 @@
       for (const [x, y] of [[-0.7, -0.5], [0.7, -0.5], [-0.7, 0.5], [0.7, 0.5]]) { c.beginPath(); c.moveTo(0, 0.03); c.lineTo(x, y); c.stroke(); c.beginPath(); c.ellipse(x, y, 0.3, 0.1, 0, 0, 7); c.fill(); }
       c.fillStyle = k; c.beginPath(); c.arc(0, 0.04, 0.09, 0, 7); c.fill();
     },
-    engineer(c, k) { // 工兵: ヘルメットとスパナ
-      c.beginPath(); c.arc(0, -0.5, 0.26, 0, 7); c.fill(); c.beginPath(); c.arc(0, -0.58, 0.32, Math.PI, 0); c.fill(); c.fillRect(-0.4, -0.6, 0.8, 0.08);
-      c.beginPath(); c.moveTo(-0.32, 0.75); c.lineTo(-0.24, -0.2); c.lineTo(0.24, -0.2); c.lineTo(0.32, 0.75); c.closePath(); c.fill();
-      c.save(); c.translate(0.42, 0.55); c.rotate(-0.7); c.fillRect(-0.05, -1.0, 0.1, 1.0); c.beginPath(); c.arc(0, -1.02, 0.18, 0, 7); c.fill(); c.fillStyle = k; c.fillRect(-0.05, -1.25, 0.1, 0.2); c.restore();
-    },
-    medic(c, k) { // 衛生兵: 十字のバッグ
-      c.beginPath(); c.arc(0, -0.5, 0.26, 0, 7); c.fill();
-      c.beginPath(); c.moveTo(-0.32, 0.75); c.lineTo(-0.24, -0.2); c.lineTo(0.24, -0.2); c.lineTo(0.32, 0.75); c.closePath(); c.fill();
-      c.fillRect(0.3, 0.05, 0.5, 0.5); c.fillStyle = k; c.fillRect(0.5, 0.12, 0.1, 0.36); c.fillRect(0.37, 0.25, 0.36, 0.1);
+    supply(c, k) { // 補給部隊: 荷台に十字の箱を積んだトラック
+      c.beginPath(); c.roundRect(-0.9, -0.38, 1.15, 0.8, 0.08); c.fill(); poly(c, [[0.3, -0.12], [0.62, -0.12], [0.9, 0.12], [0.9, 0.42], [0.3, 0.42]]);
+      c.fillStyle = k; c.fillRect(-0.18, -0.2, 0.1, 0.44); c.fillRect(-0.35, -0.03, 0.44, 0.1); poly(c, [[0.4, -0.02], [0.58, -0.02], [0.74, 0.14], [0.4, 0.14]]);
+      for (const x of [-0.58, 0.0, 0.62]) { c.beginPath(); c.arc(x, 0.46, 0.2, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, 0.46, 0.08, 0, 7); c.fill(); c.fillStyle = k; }
+      c.fillStyle = '#fff'; c.fillRect(-0.72, -0.62, 0.3, 0.2); c.fillRect(-0.3, -0.56, 0.3, 0.14);
     },
     guard(c, k) { // 重装兵: 大盾と兜
       c.beginPath(); c.arc(0.05, -0.55, 0.26, Math.PI, 0); c.lineTo(0.31, -0.35); c.lineTo(-0.21, -0.35); c.closePath(); c.fill();

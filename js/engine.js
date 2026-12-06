@@ -66,7 +66,7 @@
     const d = IK.UNITS[type], up = upg || {};
     const maxhp = Math.round((d.hp + (up.hp || 0) * IK.UPG.hp.step) * ((extra && extra.hpMul) || 1));
     const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
-      ammo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, maxAmmo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, fuel: d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
+      ammo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, maxAmmo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, fuel: d.fuel < 99 ? Math.round(d.fuel * ((IK.SIZES[(s.opts && s.opts.size) || 'S'] || IK.SIZES.S).fuel || 1)) : d.fuel, maxFuel: d.fuel < 99 ? Math.round(d.fuel * ((IK.SIZES[(s.opts && s.opts.size) || 'S'] || IK.SIZES.S).fuel || 1)) : d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
     if (d.heads) u.heads = d.heads;
     if (extra && extra.by) u.by = extra.by;
     s.units.push(u); return u;
@@ -151,6 +151,7 @@
     if (!E.usable(u, w, moved)) return [];
     return s.units.filter(o => o.side !== u.side && (known ? known.has(o) : E.canSee(s, u.side, o)) && E.inRange(w, u, o, pos));
   };
+  E.maxFuel = u => u.maxFuel !== undefined ? u.maxFuel : D(u).fuel;   // 広い地図は燃料が多い
   E.maxAmmo = u => u.maxAmmo !== undefined ? u.maxAmmo : D(u).ammo;   // 強化込みの最大弾数（古いセーブは種類の既定値）
   E.needsSupply = u => E.weaponsOf(u).some(w => (w.cost === 'ammo' && u.ammo <= 0) || (w.cost === 'mp' && u.mp <= 0));
 
@@ -213,7 +214,7 @@
     }
     log(s, ['m', u.id, q, r]);   // 元の目的地を記録する（再生しても同じ結果になる）
     u.from = { q: u.q, r: u.r, fuel: u.fuel };
-    if (dest.q !== u.q || dest.r !== u.r) { u.moved = true; u.fuel -= cost; }
+    if (dest.q !== u.q || dest.r !== u.r) { u.moved = true; if (D(u).fuel < 99) u.fuel -= cost; }   // 燃料 99 は無限（広い地図でも尽きない）
     u.q = dest.q; u.r = dest.r;
     if (E.inContact(s, u)) u.from = null;   // 敵と接触したら、その時点で移動は確定（取り消せない）
     return true;
@@ -231,12 +232,27 @@
     u.q = u.from.q; u.r = u.from.r; u.fuel = u.from.fuel; u.moved = false; u.from = null; return true;
   };
   E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; };
+  // 補給部隊の行動（攻撃の代わり）: 隣り合う味方すべての弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
+  const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
+  E.supplyTargets = function (s, u, pos) {
+    if (!D(u).supplier) return [];
+    return s.units.filter(o => o !== u && o.side === u.side && needSup(o) && E.unitDist(u, pos || u, o) === 1);
+  };
+  E.supply = function (s, u) {
+    if (!D(u).supplier || u.done) return null;
+    const ts = E.supplyTargets(s, u); if (!ts.length) return null;
+    log(s, ['s', u.id]);
+    const res = ts.map(o => { const d = D(o), hp0 = o.hp; o.hp = Math.min(o.maxhp, o.hp + Math.ceil(o.maxhp / 4)); const rec = { unit: o, hp: o.hp - hp0, ammo: d.ammo < 99 && o.ammo < E.maxAmmo(o), fuel: d.fuel < 99 && o.fuel < E.maxFuel(o) }; if (d.ammo < 99) o.ammo = E.maxAmmo(o); if (d.fuel < 99) o.fuel = E.maxFuel(o); return rec; });
+    u.done = true; u.from = null;
+    return { targets: res };
+  };
 
   // 攻撃。命中・反撃は seed 固定の乱数で決める。
   // 戻り値 { w, hit, dmg, recoil, weak, killed, selfKilled, counter: {w,hit,dmg,recoil}|null, counterKilled }
   E.attack = function (s, a, t, w) {
     if (!w || !E.usable(a, w) || !E.inRange(w, a, t)) return null;
     log(s, ['a', a.id, t.id, w.id]);
+    if (t.dorm && t.grp) E.wake(s, t.grp);   // 攻撃を受けた塊は、その場で動き出す
     const res = { w, hit: E.rand(s) < E.accOf(s, w, a), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
     spend(a, w);
     if (res.hit) {
@@ -318,6 +334,17 @@
 
   E.armyValue = (s, side) => s.units.filter(u => u.side === side).reduce((a, u) => a + (D(u).cost || 1) * u.hp / u.maxhp, 0);
 
+  // 広い地図の敵の塊を動かす: 自軍が近づく・塊の誰かが傷ついた・（防衛の）時間が来た。乱数もログも使わず、状態だけで決まる
+  E.wake = function (s, gid) { for (const u of s.units) if (u.grp === gid) u.dorm = false; const g = (s.groups || []).find(x => x.id === gid); if (g) g.active = true; };
+  E.wakeCheck = function (s) {
+    for (const g of s.groups || []) {
+      if (g.active) continue;
+      const mem = s.units.filter(u => u.grp === g.id);
+      if (!mem.length) { g.active = true; continue; }
+      const blues = s.units.filter(u => u.side === 'blue');
+      if ((g.wakeTurn && s.turn >= g.wakeTurn) || mem.some(m => m.hp < m.maxhp || blues.some(b => E.unitDist(b, b, m) <= IK.WAKE_DIST))) E.wake(s, g.id);
+    }
+  };
   function spawnWave(s) {
     for (let i = s.waves.length - 1; i >= 0; i--) {
       const w = s.waves[i]; if (w.turn > s.turn) continue;
@@ -343,14 +370,14 @@
       if (s.turn > s.mission.turns) { if (s.mission.type === 'defense') finish(s, 'blue', 'survive'); else finish(s, 'red', 'timeout'); return; }
     }
     const side = s.side;
-    if (side === 'red') spawnWave(s);
+    if (side === 'red') { E.wakeCheck(s); spawnWave(s); }
     for (const u of s.units) {
       if (u.side !== side) continue;
       const d = D(u);
       u.done = false; u.moved = false; u.from = null;
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
       const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
-      if (nearHq || onSupply) { u.ammo = E.maxAmmo(u); u.fuel = d.fuel; if (d.mp) u.mp = d.mp; }
+      if (nearHq || onSupply) { u.ammo = E.maxAmmo(u); u.fuel = E.maxFuel(u); if (d.mp) u.mp = d.mp; }
       else {
         if (d.mp) u.mp = Math.min(d.mp, u.mp + IK.MP_REGEN);
         if (side === 'red' && d.ammo < 99) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
@@ -371,7 +398,7 @@
         h.hp = Math.min(h.maxhp, h.hp + (hd.regen || 0)); if (s.turn % 2 === 0 && h.heads < hd.heads) h.heads++;
       }
       for (const b of s.units.slice()) {
-        const bd = D(b); if (b.side !== 'red' || !bd.summon) continue;
+        const bd = D(b); if (b.side !== 'red' || !bd.summon || b.dorm) continue;   // 待機中の塊のボスは召喚しない
         if (s.units.filter(o => o.by === b.id).length >= bd.summonMax || (bd.summonEvery && s.turn % bd.summonEvery !== 0)) continue;
         const seen = {}, free = []; // 占有マス全体の周囲から探す（浮遊城は中心の隣がすべて自分のマス）
         for (const c of E.cells(b)) for (const p of H.neighbors(c.q, c.r)) { const k = H.key(p.q, p.r); if (seen[k]) continue; seen[k] = true; if (H.inMap(p.q, p.r) && E.fits(s, bd.summon, p.q, p.r) && !E.unitAt(s, p.q, p.r)) free.push(p); }
@@ -398,6 +425,7 @@
     else if (a[0] === 'u') E.undo(s, u);
     else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
+    else if (a[0] === 's') return E.supply(s, u);
     else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) return E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);
     else if (a[0] === 'r') E.resign(s);

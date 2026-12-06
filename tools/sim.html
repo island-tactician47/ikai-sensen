@@ -1,10 +1,13 @@
 <!DOCTYPE html><meta charset="utf-8"><body><pre id="out">running</pre>
 <script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/battle.js"></script><script src="../js/ai.js"></script>
 <script>
-// AI 同士の検査。?n=試合数&seed=&mission=all|capture..&diff=all|easy..&owned=start|all&cap=14&slots=5
+// AI 同士の検査。?n=試合数&seed=&mission=all|capture..&diff=all|easy..&owned=start|all&cap=14&slots=5&upg=none|mid|max&size=S|M|L
 (function(){
   const q = new URLSearchParams(location.search), n = +(q.get('n')||10), base = +(q.get('seed')||1);
   const ms = q.get('mission')||'annihilate', ds = q.get('diff')||'normal', owned = q.get('owned')==='all' ? Object.keys(IK.UNITS).filter(t=>IK.UNITS[t].side==='blue') : IK.START_OWNED;
+  // 全部隊に同じ強化を入れて検査する（none=強化なし / mid=HP・攻撃・命中2段+弾1 / max=全て最大）
+  const diag = [];
+  const SZ = q.get('size')||'S', UPLV = q.get('upg')||'none', UP = t => { const o = {}; for (const k in IK.UPG) { if (!IK.upgApplies(t, k)) continue; o[k] = UPLV==='max' ? IK.UPG[k].costs.length : UPLV==='mid' ? (({hp:2,atk:2,acc:2,ammo:1})[k]||0) : 0; } return o; };
   const cap = +(q.get('cap')||IK.META.capStart), slots = +(q.get('slots')||IK.META.slotsStart);
   if (q.get('o')) q.get('o').split(',').forEach(kv => { const [k, v] = kv.split(':'); const path = k.split('.'); let o = IK; for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = +v; }); // 例 o=DMG_SCALE:0.5,ENEMY_SCALE:1.3
   if (q.get('bl') != null || q.get('rl') != null) IK.AI_LEVEL = { blue: q.get('bl') != null ? +q.get('bl') : null, red: q.get('rl') != null ? +q.get('rl') : null };   // AIの強さを両軍別に指定
@@ -38,17 +41,18 @@
     for (let i = 0; i < n; i++) {
       const seed = base + i * 7919;
       try {
-        const s0 = {aseed: seed}; const deck = IK.battle.autoDeck(s0, owned, cap, slots);
-        const s = IK.battle.create({seed, mission: m, diff: d, deck}); let g = 0;
+        const s0 = {aseed: seed}; const deck = IK.battle.autoDeck(s0, owned, cap, slots).map(x => ({type: x.type, upg: UP(x.type)}));
+        const s = IK.battle.create({seed, mission: m, diff: d, deck, size: SZ}); let g = 0; const t0 = performance.now();
         while (!s.winner && g++ < 400) IK.ai.playTurn(s);
         if (!s.winner) { st.stall++; continue; }
         done++; turns += s.turn;
+        if (q.get('diag') && s.winner !== 'blue') { const red = s.units.filter(u => u.side === 'red'), blue = s.units.filter(u => u.side === 'blue'); diag.push('seed ' + seed + ' ' + s.reason + ' T' + s.turn + ' groups=' + (s.groups || []).map(x => x.id + (x.active ? 'A' : 'd')).join(',') + ' red=' + red.length + ' dorm=' + red.filter(u => u.dorm).length + ' blue=' + blue.length + ' redAt=' + red.slice(0, 5).map(u => u.type + (u.dorm ? '*' : '') + u.q + ',' + u.r).join(' ') + ' blueAt=' + blue.map(u => u.type + u.q + ',' + u.r).join(' ') + ' hq=' + s.hq.q + ',' + s.hq.r); }
         if (s.winner==='blue') st.win++; else { st.lose++; if (s.reason==='timeout') st.timeout++; else if (s.reason==='hq') st.hq++; else if (s.reason==='wipe') st.wipe++; }
       } catch (e) { errs.push('seed '+seed+': '+String(e.stack||e).slice(0,260)); }
     }
     allErr += errs.length;
     lines.push(m+' '+d+': win='+st.win+' lose='+st.lose+' (hq='+st.hq+' wipe='+st.wipe+' timeout='+st.timeout+') stall='+st.stall+' avgTurn='+(turns/Math.max(1,done)).toFixed(1)+' errors='+errs.length+(errs.length?'\n'+errs.slice(0,2).join('\n'):''));
   }
-  const o = lines.join('\n') + '\nTOTAL errors=' + allErr; document.getElementById('out').textContent = o; document.body.setAttribute('data-result', o.replace(/"/g, "'").replace(/\n/g, ' | '));
+  const o = lines.join('\n') + (diag.length ? '\n' + diag.slice(0, 12).join('\n') : '') + '\nTOTAL errors=' + allErr; document.getElementById('out').textContent = o; document.body.setAttribute('data-result', o.replace(/"/g, "'").replace(/\n/g, ' | '));
 })();
 </script>

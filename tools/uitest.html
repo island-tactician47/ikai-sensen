@@ -24,7 +24,7 @@ function button(txt, root) { const b = [...(root || document).querySelectorAll('
 const dbg = () => IK.ui.dbg();
 async function until(f, ms) { for (let i = 0; i < (ms || 60000) / 100; i++) { if (f()) return true; await sleep(100); } return false; }
 const done = () => document.body.setAttribute('data-result', log.join(' | '));
-const owned = () => IK.START_OWNED.concat(['heli', 'mech', 'aa', 'medic']);
+const owned = () => IK.START_OWNED.concat(['heli', 'mech', 'aa', 'supply']);
 
 async function flow() {
   M.reset();
@@ -106,7 +106,7 @@ async function shop() {
   ok(g.upg.inf.hp === 1 && g.points === p0 - 1, 'HP強化を購入 (' + g.points + '点)');
   document.querySelector('[data-up="inf:mov"]').click(); await sleep(30);
   ok(g.upg.inf.mov === 1 && g.points === p0 - 1 - 6, '移動強化は6点');
-  ok(M.unitCost('inf') === 2, '強化で出撃コストが上がる (歩兵 ' + M.unitCost('inf') + ')');
+  ok(M.unitCost('inf') === IK.UNITS.inf.cost, '強化しても出撃コストは変わらない (歩兵 ' + M.unitCost('inf') + ')');
   document.querySelector('[data-t="unlock"]').click(); await sleep(30);
   document.querySelector('[data-ul="aa"]').click(); await sleep(30);
   ok(g.owned.includes('aa') && g.points === p0 - 7 - 8, '対空車を解禁');
@@ -160,6 +160,106 @@ async function boss() {
   // 全滅
   s = mk(); E.spawn(s, 'skel', 1, 1); ok(E.checkWin(s) === 'red' && s.reason === 'wipe', '自軍が全滅すると敗北');
 }
+async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝点の倍率
+  M.reset();
+  const dk = IK.battle.autoDeck({ aseed: 3 }, owned(), 14, 5).map(x => ({ type: x.type, upg: {} }));
+  const P = (c, r) => H.fromOffset(c, r);
+  // --- 1. 広さごとに作れる・配置漏れなし・全部隊が地図の中
+  for (const sz of ['S', 'M', 'L']) {
+    const z = IK.SIZES[sz]; let bad = 0, dropped = 0, nmap = 0, groups = 0, dorm = 0;
+    for (const m of Object.keys(IK.MISSIONS)) for (const seed of [1, 2, 3]) {
+      const st = IK.battle.create({ seed, mission: m, diff: 'hard', deck: dk, size: sz });
+      nmap += Object.keys(st.tiles).length === z.w * z.h ? 0 : 1;
+      for (const u of st.units) for (const c of E.cells(u)) if (!H.inMap(c.q, c.r)) bad++;
+      const occ = new Set(); for (const u of st.units) for (const c of E.cells(u)) { const k = H.key(c.q, c.r); if (occ.has(k)) bad++; occ.add(k); }
+      dropped += (st.stats.dropped || 0) + (st.stats.deployDropped || 0); groups += (st.groups || []).length; dorm += st.units.filter(u => u.dorm).length;
+      if (st.mission.turns !== Math.round(IK.MISSIONS[m].turns * z.turns)) bad++;
+    }
+    ok(IK.W === z.w && IK.H === z.h && nmap === 0 && bad === 0 && dropped === 0, '広さ' + sz + ': 全ミッションで地形' + z.w + '×' + z.h + '・部隊が重ならず地図内・配置漏れなし・ターン数が倍率どおり');
+    ok(sz === 'S' ? groups === 0 && dorm === 0 : groups >= 6 && dorm > 0, '広さ' + sz + ': ' + (sz === 'S' ? '小は塊に分けない（従来どおり）' : '敵は塊に分かれ待機している (塊' + groups + ' 待機' + dorm + ')'));
+  }
+  { const a = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk, size: 'L' }), b = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk, size: 'L' });
+    ok(JSON.stringify(a.units.map(u => [u.type, u.q, u.r, u.grp])) === JSON.stringify(b.units.map(u => [u.type, u.q, u.r, u.grp])), '広さL: 同じシードなら同じ地形・同じ配置');
+    const sm = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk }), sm2 = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk, size: 'S' });
+    ok(JSON.stringify(sm.units.map(u => [u.type, u.q, u.r])) === JSON.stringify(sm2.units.map(u => [u.type, u.q, u.r])) && sm.opts.size === 'S', '広さ未指定は小と同じ'); }
+  { // 固定マップ・キャンペーンは小のまま
+    const f = IK.battle.create({ seed: 1, mission: 'capture', diff: 'easy', deck: dk, map: 'plains', size: 'L' });
+    ok(f.opts.size === 'S' && IK.W === 9 && IK.H === 11, '固定マップは広さを指定しても小のまま');
+    let threw = false; try { IK.battle.create({ seed: 1, deck: dk, size: 'XL' }); } catch (e) { threw = true; } ok(threw, '未知の広さは作れない'); }
+  // --- 2. 敵の塊: 待機・近づく/攻撃/傷つく/時間で起きる
+  { const st = IK.battle.create({ seed: 5, mission: 'annihilate', diff: 'normal', deck: dk, size: 'L', event: 'none' });
+    const dormIds = st.units.filter(u => u.dorm).map(u => u.id), pos0 = JSON.stringify(st.units.filter(u => u.dorm).map(u => [u.id, u.q, u.r]));
+    st.side = 'red'; for (const u of st.units) u.done = u.side !== 'red'; const n0 = st.log.length; IK.ai.playTurn(st);
+    ok(JSON.stringify(st.units.filter(u => dormIds.includes(u.id)).map(u => [u.id, u.q, u.r])) === pos0 && st.units.filter(u => u.dorm).length === dormIds.length, '塊: 自軍が遠いと、敵のターンでも動かない');
+    ok(!st.log.slice(n0).some(a => dormIds.includes(a[1])), '塊: 待機中の敵はログに行動を残さない（ログが膨らまない）');
+    const g1 = st.groups[0], m1 = st.units.find(u => u.grp === g1.id), me = st.units.find(u => u.side === 'blue');
+    const ring = H.ring(m1, IK.WAKE_DIST - 1, IK.WAKE_DIST - 1).find(p => H.inMap(p.q, p.r) && !E.unitAt(st, p.q, p.r));
+    me.q = ring.q; me.r = ring.r; E.wakeCheck(st);
+    ok(g1.active && st.units.filter(u => u.grp === g1.id).every(u => !u.dorm) && st.groups.some(g => !g.active) && st.groups.filter(g => g.active).every(g => st.units.filter(u => u.grp === g.id).some(m => E.unitDist(me, me, m) <= IK.WAKE_DIST)), '塊: 自軍が近づくと、近くの塊だけが動き出す（遠い塊は待機のまま）');
+    const g2 = st.groups.find(g => !g.active), m2 = st.units.find(u => u.grp === g2.id); m2.hp -= 1; E.wakeCheck(st);
+    ok(g2.active && !m2.dorm, '塊: 傷ついた部隊がいる塊は動き出す');
+    const g3 = st.groups.find(g => !g.active);
+    if (g3) { const m3 = st.units.find(u => u.grp === g3.id); st.side = 'blue'; me.q = m3.q; me.r = m3.r + 0; const adj = H.neighbors(m3.q, m3.r).find(p => !E.unitAt(st, p.q, p.r) && st.tiles[H.key(p.q, p.r)] !== 'water'); me.q = adj.q; me.r = adj.r; me.done = false; me.moved = false;
+      const w = E.weaponsOf(me).find(w => E.inRange(w, me, m3)); if (w) { E.attack(st, me, m3, w); ok(g3.active && st.units.filter(u => u.grp === g3.id).every(u => !u.dorm), '塊: 攻撃を受けるとその場で動き出す'); } else ok(true, '塊: （攻撃の検査は射程が合わず省略）'); }
+    else ok(true, '塊: （検査対象の塊が残っていない）'); }
+  { const st = IK.battle.create({ seed: 5, mission: 'defense', diff: 'normal', deck: dk, size: 'L', event: 'none' }), g = st.groups[0];
+    ok(g.wakeTurn >= 3 && !g.active, '防衛: 塊は最初は待機し、起きる時間が決まっている (ターン' + g.wakeTurn + ')');
+    st.turn = g.wakeTurn; E.wakeCheck(st); ok(g.active, '防衛: 時間が来た塊は動き出す'); }
+  { // レビュー指摘: 開始直後に塊が起きない・待機中のボスは召喚しない・「もう一度」が広さを引き継ぐ・移行でコストが超えたら外す
+    let early = 0, tot = 0; for (const sz of ['M', 'L']) for (const m of ['annihilate', 'capture', 'flagship']) for (let seed = 1; seed <= 10; seed++) {
+      const st = IK.battle.create({ seed, mission: m, diff: 'extreme', deck: dk, size: sz, event: 'none' }); E.endTurn(st); tot += st.groups.length; early += st.groups.filter(g => g.active).length; }
+    ok(early === 0, '塊: 自軍が何もしなくても、開始直後には塊が起きない (起きた塊 ' + early + '/' + tot + ')');
+    let sm = 0, dormSummon = 0; for (let seed = 1; seed <= 25; seed++) { const st = IK.battle.create({ seed, mission: 'flagship', diff: 'extreme', deck: dk, size: 'M', event: 'none' });
+      const b = st.units.find(u => IK.UNITS[u.type].summon && u.dorm); if (!b) continue; sm++; const n0 = st.units.length; E.endTurn(st); E.endTurn(st); E.endTurn(st); if (st.units.filter(u => u.by === b.id).length && b.dorm) dormSummon++; }
+    ok(dormSummon === 0, '塊: 待機中の召喚持ちのボスは召喚しない (検査した召喚持ち ' + sm + ' 体)');
+    const raw = Object.assign(M.defaults(), { owned: IK.START_OWNED.concat(['medic', 'engineer']), deck: ['medic', 'engineer', 'medic', 'engineer', 'medic'] }); M.importCode(btoa(unescape(encodeURIComponent(JSON.stringify(raw)))));
+    ok(M.validateDeck(M.get().deck).ok, '移行: 工兵・衛生兵が補給部隊になって上限を超えても、編成は有効になる (' + M.get().deck.join(',') + ')'); M.reset();
+  }
+  // --- 3. 補給部隊
+  const mkh = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
+  { let s = mkh(); const sp = E.spawn(s, 'supply', 4, 5), a = E.spawn(s, 'art', 4, 4), t = E.spawn(s, 'tank', 5, 5), far = E.spawn(s, 'inf', 4, 9);
+    a.ammo = 1; a.hp = 4; t.hp = t.maxhp - 1; t.fuel = 2; far.hp = 3; const adjAll = [a, t].every(o => E.unitDist(sp, sp, o) === 1);
+    ok(adjAll && E.supplyTargets(s, sp).length === 2 && !E.supplyTargets(s, sp).includes(far), '補給: 隣の味方だけが対象 (' + E.supplyTargets(s, sp).length + '体)');
+    const res = E.supply(s, sp);
+    ok(res && a.ammo === E.maxAmmo(a) && t.fuel === IK.UNITS.tank.fuel && a.hp === Math.min(a.maxhp, 4 + Math.ceil(a.maxhp / 4)) && t.hp === t.maxhp && far.hp === 3, '補給: 弾薬と燃料が満タン・HPが1/4回復・隣でない味方は変わらない');
+    ok(sp.done && E.supply(s, sp) === null, '補給: 行動を使い切る（攻撃の代わり）。二度はできない');
+    s = mkh(); const sp2 = E.spawn(s, 'supply', 4, 5), full = E.spawn(s, 'tank', 4, 4); ok(E.supplyTargets(s, sp2).length === 0 && E.supply(s, sp2) === null, '補給: 足りないものがない味方だけなら補給できない');
+    const sc = E.spawn(s, 'inf', 2, 8); const before = sc.fuel; for (let i = 0; i < 4; i++) { const r = E.reach(s, sc), k = Object.keys(r).find(x => r[x] > 0); const [q, rr] = k.split(',').map(Number); E.move(s, sc, q, rr); E.wait(s, sc); sc.done = false; sc.moved = false; sc.from = null; }
+    ok(sc.fuel === before && IK.UNITS.inf.fuel === 99, '燃料 99 の部隊は、動いても燃料が減らない（広い地図でも尽きない）');
+    // リプレイ: 補給の行動ログで同じ結果になる
+    const setup = () => { const x = mkh(); const a1 = E.spawn(x, 'supply', 4, 6), b1 = E.spawn(x, 'tank', 4, 3); b1.hp = 5; b1.ammo = 0; return [x, a1, b1]; };
+    const [sA, spA, tkA] = setup(); E.move(sA, spA, 4, 4); E.supply(sA, spA); const [sB, spB, tkB] = setup(); sB.log = []; for (const x of sA.log) E.applyLog(sB, x);
+    ok(sA.log.some(x => x[0] === 's') && tkB.hp === tkA.hp && tkB.ammo === tkA.ammo && spB.done && spB.q === spA.q && spB.r === spA.r, '補給: 行動ログ（s）を当てると同じ結果になる（リプレイ・再開）');
+    // AI（観戦・検査用の連合AI）が補給する
+    const [sC, spC, tkC] = setup(); IK.AI_LEVEL = null; let act = null; for (let i = 0; i < 4 && !act; i++) { const r = IK.ai.step(sC); if (r && r.kind === 'supply') act = r; }
+    ok(!!act && tkC.hp > 5 && tkC.ammo === E.maxAmmo(tkC), '補給: 連合のAIは、補給が要る味方のところへ動いて補給する'); }
+  // --- 4. 旧セーブ（工兵・衛生兵）の移行
+  { const raw = Object.assign(M.defaults(), { owned: IK.START_OWNED.concat(['medic', 'engineer']), upg: { medic: { hp: 2, atk: 0, acc: 0, ammo: 0, mov: 0, vis: 0 }, engineer: { hp: 3, atk: 0, acc: 1, ammo: 0, mov: 0, vis: 0 } }, deck: ['medic', 'inf', 'engineer'] });
+    const code = btoa(unescape(encodeURIComponent(JSON.stringify(raw))));
+    ok(M.importCode(code), '移行: 旧セーブの引き継ぎコードを読める'); const g = M.get();
+    ok(g.owned.includes('supply') && !g.owned.includes('medic') && !g.owned.includes('engineer') && g.owned.filter(t => t === 'supply').length === 1, '移行: 工兵・衛生兵は補給部隊1種になる');
+    ok(g.upg.supply && g.upg.supply.hp === 3 && g.upg.supply.acc === 1 && !g.upg.medic && !g.upg.engineer, '移行: 強化は大きいほうを引き継ぐ');
+    ok(g.deck.filter(t => t === 'supply').length === 2 && !g.deck.includes('medic') && !g.deck.includes('engineer'), '移行: 編成の工兵・衛生兵も補給部隊に変わる'); M.reset(); }
+  // --- 5. 戦勝点の倍率・保存と再開の広さ
+  { const st = IK.battle.create({ seed: 4, mission: 'annihilate', diff: 'normal', deck: dk }); st.winner = 'blue'; st.reason = 'mission'; st.turn = 3;
+    const pS = M.calcPoints(st); st.opts.size = 'M'; const pM = M.calcPoints(st); st.opts.size = 'L'; const pL = M.calcPoints(st);
+    ok(Math.abs(pM.base / pS.base - IK.SIZES.M.pts) < 1e-9 && Math.abs(pL.base / pS.base - IK.SIZES.L.pts) < 1e-9 && pL.total > pM.total && pM.total > pS.total, '戦勝点: 広いほど基本点が増える (小' + pS.total + ' 中' + pM.total + ' 大' + pL.total + ')');
+    const sl = IK.battle.create({ seed: 4, mission: 'annihilate', diff: 'normal', deck: dk, size: 'L' }); M.saveBattle(sl); IK.W = 9; IK.H = 11; const back = M.loadBattle();
+    ok(!!back && IK.W === 22 && IK.H === 26 && back.opts.size === 'L', '再開: 保存した戦闘を読むと広さも戻る'); M.clearBattle(); }
+  // --- 6. 画面: 広さの選択・広い地図の表示（スクロールと全体表示）
+  IK.ui.home(); await sleep(30);
+  { const g = M.get(); ok(button('大', $('screen')), '画面: 広さ「大」を選べる'); await sleep(30); ok(M.get().size === 'L', '画面: 選んだ広さが保存される');
+    const goBtn = $('go'); goBtn.click(); await sleep(60); const ts = dbg().s; ok(ts && ts.opts.size === 'L' && IK.W === 22, '画面: 出撃すると選んだ広さで始まる'); IK.ui.closeOverlay();
+    const board = $('board'), cv = $('cv'); ok(board.classList.contains('scroll') && cv.getBoundingClientRect().width > board.clientWidth + 10, '画面: 広い地図は盤がスクロールできる（キャンバスが盤より大きい）');
+    IK.render.zoom = 'fit'; IK.render.layout(); ok(cv.getBoundingClientRect().width <= board.clientWidth + 2, '画面: 全体表示では盤に収まる');
+    IK.render.zoom = 'near'; IK.render.layout(); IK.render.focus(cv.getBoundingClientRect().width, cv.getBoundingClientRect().height, true); ok(board.scrollLeft >= 0 && board.scrollTop > 0, '画面: 指定位置までスクロールできる');
+    let threw = null; try { IK.render.draw(ts, { vis: E.visSet(ts, 'blue'), viewSide: 'blue' }); } catch (e) { threw = e; } ok(!threw, '画面: 広い地図を描いても例外が出ない');
+    const mid = P(10, 20), c = IK.render.center(mid.q, mid.r), b = cv.getBoundingClientRect(), pk = IK.render.pick(b.left + c.x * b.width / parseFloat(cv.style.width), b.top + c.y * b.height / parseFloat(cv.style.height));
+    ok(pk && pk.q === mid.q && pk.r === mid.r, '画面: 広い地図でも、タップした位置のマスを正しく選べる');
+    g.size = 'S'; M.put(); IK.ui.home(); }
+  done();
+}
+
 async function feat() { // v0.3: 戦場イベント・追加ボス・固定マップ・キャンペーン・実績
   M.reset();
   const mk = (ev, opts) => { const s = IK.battle.create(Object.assign({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: ev || 'none' }, opts || {})); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
@@ -378,7 +478,7 @@ async function meta() {
     ok(m.buyUpg('inf', 'acc') && g.upg.inf.acc === 1 && g.points === p0 - 1, '命中強化を購入（1段目は1点）');
     ok(m.unitCost('inf') === IK.UNITS.inf.cost, '命中1段ではコストは変わらない');
     for (let i = 0; i < 4; i++) m.buyUpg('inf', 'acc');
-    ok(g.upg.inf.acc === 5 && !m.buyUpg('inf', 'acc') && m.unitCost('inf') === IK.UNITS.inf.cost + 1, '命中5段で最大・出撃コスト+1');
+    ok(g.upg.inf.acc === 5 && !m.buyUpg('inf', 'acc') && m.unitCost('inf') === IK.UNITS.inf.cost, '命中5段で最大・出撃コストは変わらない');
     const b = IK.battle.create({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: { acc: 2 } }], event: 'none' });
     ok(b.units.some(u => u.side === 'blue' && Math.abs(u.accAdd - 0.1) < 1e-9), '命中強化は出撃した部隊に反映される');
     const rl = E.replayTo(b.log, b.opts); ok(!!rl, '命中強化つきでもリプレイが成立');
@@ -461,6 +561,14 @@ async function meta() {
     const p0 = g.points; ok(m.buyUpg('art', 'ammo') && g.upg.art.ammo === 1 && g.points === p0 - 1, '弾数強化を購入（1段目は1点）');
     for (let i = 0; i < 3; i++) m.buyUpg('art', 'ammo'); ok(g.upg.art.ammo === 4 && !m.buyUpg('art', 'ammo'), '弾数強化は4段で最大');
     ok(m.unitCost('art') === IK.UNITS.art.cost, '弾数強化は出撃コストに加算しない');
+    { // 出撃コストと敵の量の分離
+      const mkd = up => [{ type: 'tank', upg: up }, { type: 'inf', upg: up }, { type: 'art', upg: up }], full = { hp: 5, atk: 5, acc: 5, ammo: 4, mov: 2, vis: 2 };
+      ok(IK.battle.deckCost(mkd(full)) === IK.battle.deckCost(mkd({})), '分離: 最大強化でも編成コストは同じ');
+      const cnt = up => IK.battle.create({ seed: 77, mission: 'annihilate', diff: 'normal', event: 'none', deck: mkd(up) }).units.filter(u => u.side === 'red').length;
+      const c0 = cnt({}), c1 = cnt(full); ok(c1 >= c0, '分離: 強化すると敵の量は減らない (' + c0 + ' → ' + c1 + ')');
+      const p0 = IK.battle.deckPower(mkd({})), p1 = IK.battle.deckPower(mkd(full));
+      ok(Math.abs(p1 - p0 - IK.POWER_UPG * 3 * IK.upgCost(full)) < 1e-9 && p1 < p0 * 2, '分離: 戦力値＝基本＋0.3×強化コスト (' + p0 + ' → ' + p1.toFixed(1) + ')');
+    }
     const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1;
     const a = E.spawn(s, 'art', s.hq.q, s.hq.r - 1, { ammo: 3 }); E.spawn(s, 'skel', 8, 0);
     ok(a.ammo === IK.UNITS.art.ammo + 3 && E.maxAmmo(a) === a.ammo, '弾数強化: 最大弾数が増え、満タンで出撃する');
@@ -469,7 +577,7 @@ async function meta() {
   }
 }
 window.addEventListener('load', async () => {
-  try { await ({ flow, deck, shop, watch, boss, meta, feat }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
+  try { await ({ flow, deck, shop, watch, boss, meta, feat, big }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
   done();
 });
 </script>

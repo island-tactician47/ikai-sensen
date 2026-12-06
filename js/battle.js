@@ -4,9 +4,15 @@
   IK.battle = B;
   const D = t => IK.UNITS[t];
   const pick = (s, arr) => arr[Math.floor(E.rand(s) * arr.length)];
+  // 広さ（IK.W/IK.H）を切り替える。戦闘の生成・再開・検査の入口で必ず呼ぶ（H.inMap などがこの値を見る）
+  B.setSize = function (size) { const z = IK.SIZES[size] || IK.SIZES.S; IK.W = z.w; IK.H = z.h; return z; };
+  B.zoneOf = s => IK.SIZES[(s.opts && s.opts.size) || 'S'] || IK.SIZES.S;
 
-  B.unitCost = (type, upg) => D(type).cost + IK.upgCost(upg);
+  // 出撃コスト＝基本コストだけ（強化しても編成の入り方は変わらない）。敵の量は「戦力値」で決める（強化の一部を上乗せ）
+  B.unitCost = (type, upg) => D(type).cost;
   B.deckCost = deck => deck.reduce((a, x) => a + B.unitCost(x.type, x.upg), 0);
+  B.power = (type, upg) => D(type).cost + IK.POWER_UPG * IK.upgCost(upg);
+  B.deckPower = deck => deck.reduce((a, x) => a + B.power(x.type, x.upg), 0);
 
   // 地形テーマ: [森, 山, 水, 都市] の出現率
   B.THEMES = {
@@ -43,6 +49,7 @@
   };
   // 固定マップの検査（9×11、本陣 1 つ、拠点 3 つ、陸路で本陣⇔拠点⇔敵陣、配置できるマスが十分）。問題の一覧を返す
   B.validateMap = function (id) {
+    B.setSize('S');
     const M = IK.MAPS[id], bad = [];
     if (M.rows.length !== IK.H || M.rows.some(r => r.length !== IK.W)) { bad.push('寸法が 9×11 ではない'); return bad; }
     if (!M.rows.every(r => typeof r === 'string' && [...r].every(ch => Object.prototype.hasOwnProperty.call(CH, ch)))) { bad.push('未知の文字がある'); return bad; }
@@ -58,41 +65,50 @@
     return bad;
   };
 
+  // 広さに応じた拠点の数と、占領の拠点の位置。S は従来どおり（乱数の消費順も同じ）
+  const fortCount = () => IK.W === 9 && IK.H === 11 ? 3 : IK.W >= 20 ? 6 : 4;
   function genMap(s, theme, mission) {
-    const T = B.THEMES[theme];
+    const T = B.THEMES[theme], W = IK.W, Hh = IK.H, small = W === 9 && Hh === 11, areaK = small ? 1 : Math.round(W * Hh / 99);
     for (let tries = 0; tries < 60; tries++) {
-      const tiles = {}, hqc = 2 + Math.floor(E.rand(s) * 5), hq = H.fromOffset(hqc, IK.H - 1);
-      const riverRow = 4 + Math.floor(E.rand(s) * 3), fords = [Math.floor(E.rand(s) * IK.W), Math.floor(E.rand(s) * IK.W)];
-      for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
-        const p = H.fromOffset(c, row), x = E.rand(s), nearBase = row <= 1 || row >= IK.H - 2;
+      const tiles = {}, hqc = 2 + Math.floor(E.rand(s) * (W - 4)), hq = H.fromOffset(hqc, Hh - 1);
+      const riverRow = Math.floor(Hh * 0.4) + Math.floor(E.rand(s) * 3), fords = [Math.floor(E.rand(s) * W), Math.floor(E.rand(s) * W)];
+      for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) {
+        const p = H.fromOffset(c, row), x = E.rand(s), nearBase = row <= 1 || row >= Hh - 2;
         let t = 'plain', a = 0;
         for (let i = 0; i < 4; i++) { a += T.p[i]; if (x < a) { t = ['forest', 'mountain', 'water', 'city'][i]; break; } }
         if (nearBase && (t === 'mountain' || t === 'water')) t = 'forest';
         if (T.river && row === riverRow) t = fords.includes(c) ? 'plain' : 'water';
         tiles[H.key(p.q, p.r)] = t;
       }
+      if (!small && T.river) {   // 広い地図は川をもう 1 本（川のテーマだけ）。渡れる所を 2 か所残す
+        const r2 = Math.min(Hh - 4, riverRow + Math.floor(Hh * 0.3)), f2 = [Math.floor(E.rand(s) * W), Math.floor(E.rand(s) * W)];
+        for (let c = 0; c < W; c++) { const p = H.fromOffset(c, r2); tiles[H.key(p.q, p.r)] = f2.includes(c) ? 'plain' : 'water'; }
+      }
       tiles[H.key(hq.q, hq.r)] = 'plain';
       // 都市を数か所確実に置く（自軍側に偏らせない）
-      const extra = 2 + (theme === 'urban' ? 2 : 0);
+      const extra = (2 + (theme === 'urban' ? 2 : 0)) * areaK;
       for (let i = 0; i < extra; i++) {
-        const c = Math.floor(E.rand(s) * IK.W), row = 3 + Math.floor(E.rand(s) * 6), p = H.fromOffset(c, row), k = H.key(p.q, p.r);
+        const c = Math.floor(E.rand(s) * W), row = 3 + Math.floor(E.rand(s) * (Hh - 5)), p = H.fromOffset(c, row), k = H.key(p.q, p.r);
         if (tiles[k] === 'plain' || tiles[k] === 'forest') tiles[k] = 'city';
       }
       const points = [];
       if (mission === 'capture') {
-        const cols = [[1, 2], [3, 5], [6, 7]];
-        for (const [a, b] of cols) {
-          const c = a + Math.floor(E.rand(s) * (b - a + 1)), row = 2 + Math.floor(E.rand(s) * 5), p = H.fromOffset(c, row);
+        const n = fortCount(), bands = small ? [[1, 2], [3, 5], [6, 7]] : Array.from({ length: n }, (_, i) => [1 + Math.floor(i * (W - 2) / n), Math.max(1 + Math.floor(i * (W - 2) / n), Math.floor((i + 1) * (W - 2) / n))]);
+        for (const [a, b] of bands) {
+          const c = a + Math.floor(E.rand(s) * (b - a + 1)), row = 2 + Math.floor(E.rand(s) * (Hh - 6)), p = H.fromOffset(c, row);
           tiles[H.key(p.q, p.r)] = 'fort'; points.push({ q: p.q, r: p.r, owner: null });
         }
       }
-      const top = [0, 1, 2, 3].map(i => H.fromOffset(2 + i, 0));
+      const c0 = Math.floor(W / 2) - 2, top = [0, 1, 2, 3].map(i => H.fromOffset(c0 + i, 0));
       if (connected(tiles, hq, points.concat(top))) return { tiles, hq, points, theme };
     }
     // 60回失敗したら、必ずつながる平らな地図にする
-    const tiles = {}, hq = H.fromOffset(4, IK.H - 1), points = [];
-    for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) { const p = H.fromOffset(c, row); tiles[H.key(p.q, p.r)] = (c + row) % 5 === 0 ? 'forest' : 'plain'; }
-    if (mission === 'capture') for (const [c, row] of [[1, 4], [4, 3], [7, 4]]) { const p = H.fromOffset(c, row); tiles[H.key(p.q, p.r)] = 'fort'; points.push({ q: p.q, r: p.r, owner: null }); }
+    const tiles = {}, hq = H.fromOffset(Math.floor(W / 2), Hh - 1), points = [];
+    for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) { const p = H.fromOffset(c, row); tiles[H.key(p.q, p.r)] = (c + row) % 5 === 0 ? 'forest' : 'plain'; }
+    if (mission === 'capture') {
+      const spots = small ? [[1, 4], [4, 3], [7, 4]] : Array.from({ length: fortCount() }, (_, i) => [1 + Math.floor((i + 0.5) * (W - 2) / fortCount()), 3 + (i % 2) * Math.floor(Hh * 0.3)]);
+      for (const [c, row] of spots) { const p = H.fromOffset(c, row); tiles[H.key(p.q, p.r)] = 'fort'; points.push({ q: p.q, r: p.r, owner: null }); }
+    }
     tiles[H.key(hq.q, hq.r)] = 'plain';
     return { tiles, hq, points, theme };
   }
@@ -100,7 +116,7 @@
   // ---- 自軍の配置: 前寄りの部隊ほど前（敵側）のマスへ
   function deploy(s, deck) {
     const cands = [];
-    for (let row = 7; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
+    for (let row = IK.H - 4; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
       const p = H.fromOffset(c, row);
       if (p.q === s.hq.q && p.r === s.hq.r) continue;
       cands.push({ p, row, d: Math.abs(c - H.toOffset(s.hq.q, s.hq.r).c) });
@@ -119,9 +135,10 @@
   // eliteRate: 上位が混ざる率（1=すべて上位）。0 のときは乱数を余分に使わない（既存の seed の編成が変わらない）
   function compose(s, budget, tendency, eliteRate) {
     const out = [], has = {}; let rem = budget; eliteRate = eliteRate || 0;
+    const zz = B.zoneOf(s), maxN = zz.groups ? zz.groups * 14 : 60;   // 敵の数の上限（広い地図は塊の数に応じて）
     if (eliteRate >= 1) rem = Math.max(rem, 3);   // 最も安い上位のコスト。予算が足りなくても敵が 0 体にならない
     const cost = t => (eliteRate >= 1 && IK.ELITE_OF[t]) ? D(IK.ELITE_OF[t]).cost : D(t).cost;
-    for (let g = 0; g < 60; g++) {
+    for (let g = 0; g < maxN; g++) {
       const opts = Object.keys(BASE_W).filter(t => cost(t) <= rem && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
       if (!opts.length) break;
       const w = t => BASE_W[t] * (tendency.w[t] !== undefined ? tendency.w[t] : 1);
@@ -143,11 +160,52 @@
     for (const p of ok) { const sc = Math.abs(H.toOffset(p.q, p.r).row - want) + E.rand(s) * 1.6; if (!best || sc < best.sc) best = { p, sc }; }
     return E.spawn(s, type, best.p.q, best.p.r, null, extra);
   }
+  // ---- 広い地図: 敵を塊に分けて離れた場所に置く。塊の部隊は dorm（待機）で、自軍が近づく・攻撃される・（防衛は）時間が来ると動き出す
+  function groundReach(s) {   // 本陣から陸路で行ける所（敵の塊を、攻め込めない飛び地に置かない）
+    const seen = new Set([H.key(s.hq.q, s.hq.r)]), st = [s.hq];
+    while (st.length) { const p = st.pop(); for (const n of H.neighbors(p.q, p.r)) { const k = H.key(n.q, n.r), t = s.tiles[k]; if (!seen.has(k) && t !== 'water' && t !== 'mountain') { seen.add(k); st.push(n); } } }
+    return seen;
+  }
+  function placeNear(s, type, center, reach, used) {
+    const cand = [];
+    for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
+      const p = H.fromOffset(c, row), k = H.key(p.q, p.r);
+      if (!reach.has(k) || !E.fits(s, type, p.q, p.r) || !E.cellsAt(type, p.q, p.r).every(x => H.inMap(x.q, x.r) && !E.unitAt(s, x.q, x.r))) continue;
+      cand.push({ p, d: H.dist(p, center) });
+    }
+    if (!cand.length) return null;
+    cand.sort((a, b) => a.d - b.d || a.p.q - b.p.q || a.p.r - b.p.r);
+    return E.spawn(s, type, cand[0].p.q, cand[0].p.r);
+  }
+  function placeGroups(s, list, z, anchors, wakeAt) {
+    const reach = groundReach(s), n = Math.max(1, Math.min(z.groups, Math.floor((list.length + anchors.length) / 2)));
+    const sorted = list.slice().sort((a, b) => D(b).cost - D(a).cost), buckets = Array.from({ length: n }, () => []);
+    sorted.forEach((t, i) => { const r = Math.floor(i / n); buckets[r % 2 ? n - 1 - (i % n) : i % n].push(t); });   // コストの大きい順に蛇行して配る（塊の強さを揃える）
+    const centers = [];
+    const cells = [...reach].map(k => { const [q, r] = k.split(',').map(Number); return { q, r }; }).filter(p => { const o = H.toOffset(p.q, p.r); return o.row >= 1 && o.row <= IK.H - 4 - IK.WAKE_DIST - 3 && o.c >= 1 && o.c <= IK.W - 2; });   // 自軍の配置（下4行）から WAKE_DIST+余裕だけ離す（開始直後に起きない）
+    const far = p => centers.length ? Math.min(...centers.map(c => H.dist(c, p))) : 99;
+    for (let g = 0; g < n; g++) {
+      let c = g === 0 && anchors[0] ? { q: anchors[0].q, r: anchors[0].r } : null;
+      if (!c) {
+        let best = null;
+        for (let t = 0; t < 40 && cells.length; t++) { const p = cells[Math.floor(E.rand(s) * cells.length)], sc = Math.min(far(p), 12) + E.rand(s); if (!best || sc > best.sc) best = { p, sc }; }
+        c = best ? best.p : H.fromOffset(Math.floor(IK.W / 2), 2);
+      }
+      centers.push(c);
+    }
+    const groups = [];
+    centers.forEach((c, g) => {
+      const id = g + 1; groups.push({ id, active: false, wakeTurn: wakeAt ? wakeAt(g) : null });
+      if (g === 0) for (const a of anchors) { a.grp = id; a.dorm = true; }
+      for (const t of buckets[g]) { const u = placeNear(s, t, c, reach); if (!u) { s.stats.dropped++; continue; } u.grp = id; u.dorm = true; }
+    });
+    s.groups = groups;
+  }
   function placeBoss(s, type, hpMul) {
     const extra = { hpMul };
     const free = (p, terrain) => (!terrain || E.fits(s, type, p.q, p.r)) && E.cellsAt(type, p.q, p.r).every(x => H.inMap(x.q, x.r) && !E.unitAt(s, x.q, x.r));
     const order = [];
-    for (const row of [2, 3, 1, 4, 0, 5, 6]) for (const c of [4, 3, 5, 2, 6, 1, 7, 0, 8]) order.push(H.fromOffset(c, row));
+    const cx = Math.floor(IK.W / 2); for (const row of [2, 3, 1, 4, 0, 5, 6]) for (let d = 0; d <= cx + 1; d++) for (const c of d ? [cx - d, cx + d] : [cx]) if (c >= 0 && c < IK.W) order.push(H.fromOffset(c, row));
     for (const p of order) if (free(p, true)) return E.spawn(s, type, p.q, p.r, null, extra);
     for (const p of order) if (free(p, false)) { // 地形が合う場所がなければ、空いている場所の足元を平地にする
       for (const x of E.cellsAt(type, p.q, p.r)) s.tiles[H.key(x.q, x.r)] = 'plain';
@@ -166,19 +224,21 @@
     const stage = opts.stage ? IK.CAMPAIGN.find(x => x.id === opts.stage) : null;
     if (opts.stage && !stage) throw new Error('unknown stage ' + opts.stage);
     if (stage) opts = Object.assign({}, opts, { seed: stage.seed, mission: stage.mission, diff: stage.diff, map: stage.map, event: stage.event });
+    if (opts.size !== undefined && opts.size !== null && !own(IK.SIZES, opts.size)) throw new Error('unknown size');
+    const size = (opts.stage || opts.map) ? 'S' : (opts.size || 'S'), z = B.setSize(size);   // キャンペーンと固定マップは小のまま
     const seed = opts.seed | 0, diff = IK.DIFF[opts.diff || 'normal'], mtype = opts.mission || 'annihilate', M = IK.MISSIONS[mtype];
     const s = { seed, aseed: (seed ^ 0x5bd1e995) | 0, tiles: {}, units: [], side: 'blue', turn: 1, winner: null, reason: null, nextId: 1, log: [], waves: [],
-      stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null } };
+      stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size } };
     const theme = opts.theme || pick(s, THEME_KEYS);
     const map = opts.map ? B.fixedMap(opts.map, mtype) : genMap(s, theme, mtype);
     s.tiles = map.tiles; s.hq = map.hq; s.theme = opts.map ? map.theme : theme;
     const evRoll = E.rand(s), evPick = Math.floor(E.rand(s) * 3); // 乱数の消費数は opts.event の有無に関わらず同じ
     s.opts.event = opts.event !== undefined && opts.event !== null ? opts.event : (evRoll < IK.EVENT_CHANCE ? ['fog', 'storm', 'reinforce'][evPick] : 'none');
-    s.mission = { type: mtype, name: M.name, turns: (stage && stage.turns) || M.turns, points: map.points, flagId: null };
+    s.mission = { type: mtype, name: M.name, turns: (stage && stage.turns) || Math.round(M.turns * z.turns), points: map.points, flagId: null };
     deploy(s, opts.deck);
     if (stage) { stageEnemies(s, stage, diff); return finish(s); }
-    const cost = B.deckCost(opts.deck);
-    let budget = cost * diff.enemy * M.enemyMul * IK.ENEMY_SCALE * (mtype === 'defense' && diff.defMul ? diff.defMul : 1);
+    const cost = B.deckPower(opts.deck);   // 強化した分だけ敵も少し増える（POWER_UPG）
+    let budget = cost * diff.enemy * M.enemyMul * IK.ENEMY_SCALE * z.enemy * (mtype === 'defense' && diff.defMul ? diff.defMul : 1);
     const tend = pick(s, IK.TENDENCY), bossHp = diff.boss >= 2 ? IK.BOSS_HP_EXTREME : 1;
     const bosses = Object.keys(IK.UNITS).filter(t => D(t).boss);
     const enemies = [];
@@ -191,18 +251,21 @@
       const b = placeBoss(s, type, bossHp); budget -= D(type).cost; s.bossId = b.id; enemies.push(type);
     } else if (diff.boss && mtype === 'defense') {
       const type = pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.5)));
-      s.waves.push({ turn: Math.max(3, Math.floor(M.turns / 2)), types: [type], boss: true, hpMul: bossHp }); budget -= D(type).cost;
+      s.waves.push({ turn: Math.max(3, Math.floor(s.mission.turns / 2)), types: [type], boss: true, hpMul: bossHp }); budget -= D(type).cost;
     }
     let rb = 0; // 増援イベント: 予算の 25% を 3 ターン目の増援に回す（総量は変えない）
     if (s.opts.event === 'reinforce') { rb = budget * 0.25; budget -= rb; }
     const list = compose(s, Math.max(2, budget), tend, diff.elite);
+    const anchors = [flag, s.bossId ? E.get(s, s.bossId) : null].filter(Boolean);   // 旗艦・ボスは最初の塊の中心に置く
     if (mtype === 'defense') {
       const first = Math.ceil(list.length * 0.4);
-      list.slice(0, first).forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
-      const rest = list.slice(first), turns = [2, 3, 5, 7].filter(t => t < M.turns);
+      if (z.groups) placeGroups(s, list.slice(0, first), z, [], g => Math.round(3 * z.turns) + g * Math.round(2 * z.turns));   // 防衛は塊も時間が来れば動き出す
+      else list.slice(0, first).forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
+      const rest = list.slice(first), turns = [2, 3, 5, 7].map(t => Math.round(t * z.turns)).filter(t => t < s.mission.turns);
       rest.forEach((t, i) => { const w = s.waves.find(x => x.turn === turns[i % turns.length] && !x.boss); if (w) w.types.push(t); else s.waves.push({ turn: turns[i % turns.length], types: [t] }); });
-    } else list.forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
-    if (s.opts.event === 'reinforce') s.waves.push({ turn: 3, types: compose(s, Math.max(2, rb), tend, diff.elite), event: true });
+    } else if (z.groups) placeGroups(s, list, z, anchors, null);
+    else list.forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
+    if (s.opts.event === 'reinforce') s.waves.push({ turn: Math.round(3 * z.turns), types: compose(s, Math.max(2, rb), tend, diff.elite), event: true });
     s.tend = tend; s.flagUnit = flag;
     return finish(s);
   };
@@ -223,7 +286,7 @@
       s.waves.reduce((a, w) => a + w.types.reduce((b, t) => b + (D(t).cost || 1), 0), 0);
     for (const u of s.units) u.done = u.side !== s.side;
     const flag = s.flagUnit;
-    s.intel = { tendency: (s.tend || { name: '固定' }).name, theme: B.THEMES[s.theme] ? B.THEMES[s.theme].name : IK.MAPS[s.theme].name, boss: !!(s.bossId || s.waves.some(w => w.boss) || (flag && D(flag.type).boss)),
+    s.intel = { groups: (s.groups || []).length, tendency: (s.tend || { name: '固定' }).name, theme: B.THEMES[s.theme] ? B.THEMES[s.theme].name : IK.MAPS[s.theme].name, boss: !!(s.bossId || s.waves.some(w => w.boss) || (flag && D(flag.type).boss)),
       seen: s.units.filter(u => u.side === 'red').map(u => u.type).sort().slice(0, 3) };
     return s;
   }

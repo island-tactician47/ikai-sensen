@@ -5,7 +5,7 @@ body{margin:0;background:#161a22;color:#e8eaf0;font-family:system-ui,"Hiragino S
 #hud b{font-size:15px}
 .chip{padding:2px 8px;border-radius:10px;font-weight:700;color:#fff}
 #board{margin:6px 0;text-align:center;background:#0e1118;border-radius:8px;padding:2px 0}
-canvas{display:block;margin:0 auto;touch-action:none}
+canvas{display:block;margin:0 auto;touch-action:pan-x pan-y}
 #info{min-height:78px;background:#222836;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.55}
 #info .t{font-size:15px;font-weight:700}
 #info .sub{color:#aeb6c8}
@@ -71,3 +71,6 @@ textarea{width:100%;background:#161a22;color:#cfd5e2;border:1px solid #34405a;bo
 #ov .dtl .wp{background:#161a22;border-radius:8px;padding:8px 10px}#ov .dtl .wn{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
 #ov .dtl .wn span{color:#cfd5e2}#ov .dtl .mut{font-size:11px;color:#8e97ad;margin-top:3px}
 .ic{cursor:pointer}
+
+#board{position:relative}#board.scroll{overflow:auto;max-height:64vh;-webkit-overflow-scrolling:touch;text-align:left}#board.scroll canvas{margin:0}
+.szrow{display:flex;gap:6px;flex-wrap:wrap}

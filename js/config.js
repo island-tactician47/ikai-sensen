@@ -1,8 +1,15 @@
 // データと調整値。ユニットの差はここだけで表す。名前空間は IK。
 (function (G) {
   const IK = G.IK = G.IK || {};
-  IK.W = 9; IK.H = 11; IK.ZOC = true;   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
-IK.VERSION = '0.4';
+  IK.W = 9; IK.H = 11; IK.ZOC = true;
+  // マップの広さ（fuel は燃料の最大値の倍率。広いと燃料が足りなくなるため）。w×h は六角マスの列×行、enemy は敵の量の倍率、turns はターン数の倍率、pts は戦勝点（基本点）の倍率、groups は敵の塊の数（0=すべて最初から動く）
+  IK.SIZES = {
+    S: { name: '小', w: 9,  h: 11, enemy: 1,   turns: 1,   pts: 1,   fuel: 1,   groups: 0, text: '従来の広さ（9×11）' },
+    M: { name: '中', w: 15, h: 18, enemy: 1.15, turns: 1.5, pts: 1.6, fuel: 1.6, groups: 3, text: '約2.7倍（15×18）。敵は塊に分かれて待ち構える' },
+    L: { name: '大', w: 22, h: 26, enemy: 1.1, turns: 2.4, pts: 2.4, fuel: 2.4, groups: 5, text: '約5.8倍（22×26）。機動力の高い部隊が活きる' },
+  };
+  IK.WAKE_DIST = 6;   // 敵の塊は、自軍がこの距離まで近づく（または攻撃を受ける）と動き出す   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
+IK.VERSION = '0.5';
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
@@ -67,7 +74,7 @@ IK.VERSION = '0.4';
 
   // 部隊。vis 視界（歩兵=3が基準、索敵用は4〜5。山の上は+1）
   // hp 体力 / mov 移動 / armor 装甲 / weapons 武器 / ammo 弾薬 / fuel 燃料 / mp 魔力（99=無制限）
-  // fly 飛行 / noTank 山に入れない / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員）
+  // fly 飛行 / noTank 山に入れない / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員） / supplier 補給部隊（行動で隣の味方の弾薬・燃料を満タン・HP+1/4）
   // cost 出撃コスト（敵は敵編成の予算計算に使う）/ kind 兵種 foot|veh|air|mon / front 配置の前寄り度(大きいほど前)
   // cells 占有マス（ボス。[0,0] が基準マス）/ weak 弱点マス（その位置が射程に入る攻撃は weakMul 倍）
   // boss 敵専用ボス / flagship 旗艦 / summon 毎ターン呼ぶ部隊 / ward 周囲2マスの味方の被ダメージ軽減 / phase2 HP半分で強化
@@ -82,8 +89,7 @@ IK.VERSION = '0.4';
     heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, weapons: ['rocket', 'gun'], ammo: 5,  fuel: 14, fly: true, cost: 3, front: 1 },
     scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
     drone: { side: 'blue', name: 'ドローン', kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
-    engineer:{ side: 'blue', name: '工兵',   kind: 'foot', vis: 3, hp: 16,  mov: 3, armor: 0, weapons: ['pistol'], ammo: 99, fuel: 99, heal: 8, healKinds: ['veh', 'air'], cost: 2, front: 1 },
-    medic: { side: 'blue', name: '衛生兵',   kind: 'foot', vis: 3, hp: 14,  mov: 3, armor: 0, weapons: ['pistol'], ammo: 99, fuel: 99, heal: 8, healKinds: ['foot'], cost: 2, front: 1 },
+    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, cost: 3, front: 1 },
     // ---- 王国軍（敵）
     skel:  { side: 'red', name: '骸骨兵',   kind: 'foot', vis: 2, hp: 12,  mov: 3, armor: 0, weapons: ['bone'], ammo: 99, fuel: 99, cost: 1, front: 2 },
     guard: { side: 'red', name: '重装兵',   kind: 'foot', vis: 2, hp: 24, mov: 2, armor: 3, weapons: ['axe'], ammo: 99, fuel: 99, cost: 2, front: 3 },
@@ -219,7 +225,7 @@ IK.VERSION = '0.4';
     { id: 'c3', name: '湖畔の橋頭堡', story: '二つの池に挟まれた砦を取れば、敵の補給線を断てる。', mission: 'capture', diff: 'normal', map: 'lake', seed: 103, event: 'none', cap: 14, slots: 5,
       enemies: ['skel', 'skel', 'skel', 'guard', 'guard', 'knight', 'knight', 'ballista'], waves: [], reward: { points: 10, unlock: 'aa' } },
     { id: 'c4', name: '山間の砦を守れ', story: '補給路の要を守り抜け。敵は波状に押し寄せる。', mission: 'defense', diff: 'normal', map: 'peaks', seed: 104, event: 'none', cap: 14, slots: 6, turns: 8,
-      enemies: ['guard', 'knight', 'skel', 'skel', 'skel', 'skel'], waves: [{ turn: 2, types: ['skel', 'skel', 'ranger', 'ranger'] }, { turn: 3, types: ['knight', 'mage'] }, { turn: 5, types: ['guard', 'wyvern'] }, { turn: 7, types: ['knight', 'mage'] }], reward: { points: 12, unlock: 'medic' } },
+      enemies: ['guard', 'knight', 'skel', 'skel', 'skel', 'skel'], waves: [{ turn: 2, types: ['skel', 'skel', 'ranger', 'ranger'] }, { turn: 3, types: ['knight', 'mage'] }, { turn: 5, types: ['guard', 'wyvern'] }, { turn: 7, types: ['knight', 'mage'] }], reward: { points: 12, unlock: 'supply' } },
     { id: 'c5', name: '翼の群れ', story: '島々の空を覆う飛行部隊。対空の備えがなければ落とされる。', mission: 'annihilate', diff: 'normal', map: 'isles', seed: 105, event: 'storm', cap: 16, slots: 6,
       enemies: ['wyvern', 'wyvern', 'wyvern', 'wyvern', 'griffon', 'griffon', 'griffon', 'ranger', 'mage', 'mage'], waves: [], reward: { points: 12, unlock: 'heli' } },
     { id: 'c6', name: '魔王軍将の陣', story: '異界の門の前に陣取る魔王軍将。護衛ごと討ち取れ。', mission: 'flagship', diff: 'hard', map: 'gate', seed: 106, event: 'none', cap: 18, slots: 7, flag: 'general',
@@ -286,7 +292,7 @@ IK.VERSION = '0.4';
   IK.META = {
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
-    unlock: { mech: 8, aa: 8, medic: 10, engineer: 10, drone: 12, heli: 16, mlrs: 20,
+    unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20,
       infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };
@@ -308,6 +314,7 @@ IK.VERSION = '0.4';
   };
   IK.DMG_SCALE = 1.0;      // 全ダメージの倍率（HP を2倍にして表示の刻みを細かくした。1戦の長さの調整に使う）
   IK.STAGE_ENEMY_MUL = 0.85;   // キャンペーンの敵の数の倍率（シミュで調整）
+  IK.POWER_UPG = 0.15;     // 強化の「戦力値」への換算率。出撃コストは強化で変わらず、敵の量だけが（強化コスト×この値）の分だけ増える
   IK.ENEMY_SCALE = 1.5;   // 敵予算の全体倍率（シミュで調整）
   IK.BOSS_HP_EXTREME = 1.25;
   // 敵編成の傾向（種類ごとの重み）

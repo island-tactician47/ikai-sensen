@@ -26,6 +26,7 @@
     const bonus = (v, b, unit) => b ? ' <span class="up">(' + v + '+' + b + (unit || '') + ')</span>' : '';
     const feat = [];
     if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない');
+    if (d.supplier) feat.push('補給：行動で、隣り合う味方すべての弾薬・燃料を満タンにし、HPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.elite) feat.push('上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
     const stat = (n, v) => '<div class="st"><small>' + n + '</small><b>' + v + '</b></div>';
@@ -56,6 +57,7 @@
       '<div class="lbl">ミッション</div><div class="chips">' + missions.map(([k, n]) => chip('', n, g.mission === k, 'data-m="' + k + '"')).join('') + '</div>' +
       '<div class="lbl">マップ <span class="mut">' + (g.map === 'random' ? '毎回ランダムに生成' : IK.MAPS[g.map].text) + '</span></div><div class="chips">' + [['random', 'ランダム']].concat(Object.keys(IK.MAPS).map(k => [k, IK.MAPS[k].name])).map(([k, n]) => chip('', n, g.map === k, 'data-map="' + k + '"')).join('') + '</div>' +
       '<div class="lbl">難易度 <span class="mut">' + IK.DIFF[g.diff].text + '／戦勝点 ×' + IK.DIFF[g.diff].mult + '</span></div><div class="chips">' + Object.keys(IK.DIFF).map(k => chip('', IK.DIFF[k].name, g.diff === k, 'data-d="' + k + '"')).join('') + '</div>' +
+      '<div class="lbl">広さ <span class="mut">' + (g.map !== 'random' ? '固定マップは小のみ' : IK.SIZES[g.size].text + '／戦勝点 ×' + IK.SIZES[g.size].pts) + '</span></div><div class="chips">' + Object.keys(IK.SIZES).map(k => chip('', IK.SIZES[k].name, (g.map !== 'random' ? 'S' : g.size) === k, g.map !== 'random' ? 'disabled' : 'data-sz="' + k + '"')).join('') + '</div>' +
       '<div class="lbl">出撃編成 <span class="mut">' + g.deck.length + '/' + g.slots + '枠　コスト ' + v.cost + '/' + v.cap + '</span></div><div class="deckrow">' + g.deck.map(t => icon(t)).join('') + '</div>' +
       (v.ok ? '' : '<div class="err">' + v.errors.join(' ／ ') + '</div>') +
       '<button class="pri big" id="go" ' + (v.ok ? '' : 'disabled') + '>出撃</button>' + (saved ? '<button class="big" id="resume">戦闘を再開する</button>' : '') + '</div>' +
@@ -64,10 +66,11 @@
       '<div class="grid2"><button id="deck">編成</button><button id="shop">強化・解禁</button><button id="ach">実績 <small>' + IK.ACH.filter(a => g.ach[a.id]).length + '/' + IK.ACH.length + '</small></button><button id="help">遊び方</button><button id="cfg">設定</button></div>' + trophyHtml(g) + '</div>');
     el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { g.mission = b.dataset.m; M.put(); S.home(); });
     el.querySelectorAll('[data-map]').forEach(b => b.onclick = () => { g.map = b.dataset.map; M.put(); S.home(); });
+    el.querySelectorAll('[data-sz]').forEach(b => b.onclick = () => { g.size = b.dataset.sz; M.put(); S.home(); });
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { g.diff = b.dataset.d; M.put(); S.home(); });
     $('go').onclick = () => {
       const typed = ($('seed').value || '').replace(/[^0-9]/g, ''), seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), m = g.mission === 'random' ? Object.keys(IK.MISSIONS)[seed % 4] : g.mission;
-      IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, deck: M.deckList() }, true);
+      IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckList() }, true);
     };
     if (saved) $('resume').onclick = () => { if (!IK.ui.resume()) S.home(); };
     $('camp').onclick = S.campaign; $('ach').onclick = S.ach;
@@ -115,7 +118,7 @@
             const U = IK.UPG[k], lv = u[k] || 0, c = M.upgNext(t, k), pips = U.costs.map((_, i) => '<i class="' + (i < lv ? 'f' : '') + '"></i>').join('');
             return '<div class="ur"><span>' + U.name + '</span><span class="pips">' + pips + '</span><button data-up="' + t + ':' + k + '" ' + (c === null || g.points < c ? 'disabled' : '') + '>' + (c === null ? '最大' : c + '点') + '</button></div>';
           }).join('') + '</div></div>';
-      }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動・索敵は1違うだけで戦い方が変わるため高価です。強化した部隊は出撃コストが上がります。</div>';
+      }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動・索敵は1違うだけで戦い方が変わるため高価です。強化しても出撃コストは変わりません（敵の数だけ、強化に応じて少し増えます）。</div>';
     } else if (tab === 'unlock') {
       const locked = blue().filter(t => !g.owned.includes(t)).sort((a, b) => (IK.UNITS[a].elite ? 1 : 0) - (IK.UNITS[b].elite ? 1 : 0));
       body = '<div class="list">' + (locked.map(t => {
@@ -170,7 +173,8 @@
       '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。</p>' +
       '<h3>武器</h3><p>白兵（射程1）は強い代わりに、命中すると自分も反動を受けます。射撃は射程2〜3、榴弾砲などは2〜4。近すぎると撃てません。撃たれた側は生き残れば反撃します。</p>' +
       '<h3>索敵</h3><p>暗いマスは視界の外で、敵は見えず狙えません。視界は味方で共有。偵察車・ドローンなどが遠くまで見えます。</p>' +
-      '<h3>補給</h3><p>本陣の周囲・街・砦で弾薬・燃料が満タン。街と砦では体力も回復します。</p>' +
+      '<h3>補給</h3><p>本陣の周囲・街・砦で弾薬・燃料が満タン。街と砦では体力も回復します。<b>補給部隊</b>は、行動で隣り合う味方すべての弾薬・燃料を満タンにし、体力を1/4回復します（攻撃の代わり。自身の弾薬・燃料は無限）。</p>' +
+      '<h3>広いマップ</h3><p>ホームで広さ（小・中・大）を選べます。広いと機動力の高い部隊が活き、敵は塊に分かれて待ち構えます。塊は、自軍が近づく・攻撃される・（防衛は）時間が来ると動き出し、一度に全部が襲ってくることはありません。敵が増えるぶん戦勝点も増え、ターン数と燃料も増えます。「全体表示」ボタンで地図全体を見られます。</p>' +
       '<h3>ミッション</h3><p>占領：砦をすべて確保。殲滅：敵を全滅。旗艦撃破：敵の旗艦を倒す（難以上はボス）。防衛：指定ターン耐える。<br>敗北：本陣のマスで敵の地上部隊にターンを終えられる／全滅／ターン切れ。<b>飛行部隊は占領できません。</b></p>' +
       '<h3>投了</h3><p>勝ち目がなければ投了できます。得られる戦勝点は、勝利の基本点の1/4×進行率です。</p>' +
       '<h3>ボス</h3><p>複数マスにまたがる巨大な敵。黄色い点の弱点に射程が届く位置から撃つと大ダメージです。ヒュドラは首が切れるほど弱まりますが、2ターンごとに1本再生します。浮遊城は動きませんが、ワイバーンを呼びます。</p>' +

@@ -13,10 +13,18 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {} });
   let save = null;
   function sanitize(x) {
     const d = M.defaults(); x = Object.assign(d, x && typeof x === 'object' ? x : {});
+    // 旧版の工兵・衛生兵は補給部隊に統合した（所持・編成・強化を引き継ぐ。強化は大きいほうを取る）
+    const OLD = { medic: 'supply', engineer: 'supply' }, remap = a => Array.isArray(a) ? a.map(t => (typeof t === 'string' && hasOwn(OLD, t)) ? OLD[t] : t) : a;
+    x.owned = remap(x.owned); x.deck = remap(x.deck);
+    if (x.upg && typeof x.upg === 'object' && !Array.isArray(x.upg)) for (const o in OLD) if (hasOwn(x.upg, o)) {
+      const a = x.upg[o] && typeof x.upg[o] === 'object' ? x.upg[o] : {}, b = x.upg.supply && typeof x.upg.supply === 'object' ? x.upg.supply : {}, mx = {};
+      for (const k in IK.UPG) mx[k] = Math.max(a[k] | 0, b[k] | 0);
+      x.upg.supply = mx; delete x.upg[o];
+    }
     x.owned = (Array.isArray(x.owned) ? x.owned : []).filter((t, i, a) => typeof t === 'string' && hasOwn(IK.UNITS, t) && IK.UNITS[t].side === 'blue' && a.indexOf(t) === i);
     for (const t of IK.START_OWNED) if (!x.owned.includes(t)) x.owned.push(t);
     x.slots = Math.max(IK.META.slotsStart, Math.min(IK.META.slotsMax, x.slots | 0));
@@ -40,9 +48,11 @@
     for (const t of x.owned) { const u = (x.upg && x.upg[t]) || {}; up[t] = {}; for (const k in IK.UPG) up[t][k] = IK.upgApplies(t, k) ? Math.max(0, Math.min(IK.UPG[k].costs.length, u[k] | 0)) : 0; }
     x.upg = up;
     x.deck = (Array.isArray(x.deck) ? x.deck : []).filter(t => x.owned.includes(t)).slice(0, x.slots);
+    { const cap = IK.META.capStart + IK.META.capStep * x.capLevel; let c = 0; x.deck = x.deck.filter(t => (c += IK.UNITS[t].cost) <= cap || (c -= IK.UNITS[t].cost, false)); }   // 移行でコストが増えて上限を超えたら、入らない部隊を外す
     if (typeof x.diff !== 'string' || !has(IK.DIFF, x.diff)) x.diff = 'easy';
     if (x.mission !== 'random' && (typeof x.mission !== 'string' || !has(IK.MISSIONS, x.mission))) x.mission = 'random';
     if (x.map !== 'random' && (typeof x.map !== 'string' || !has(IK.MAPS, x.map))) x.map = 'random';
+    if (typeof x.size !== 'string' || !has(IK.SIZES, x.size)) x.size = 'S';
     return x;
   }
   M.get = function () {
@@ -56,7 +66,7 @@
   M.cap = () => IK.META.capStart + IK.META.capStep * M.get().capLevel;
   M.slots = () => M.get().slots;
   M.upgOf = t => M.get().upg[t] || {};
-  M.unitCost = t => IK.battle.unitCost(t, M.upgOf(t));
+  M.unitCost = t => IK.battle.unitCost(t);
   M.deckCost = types => types.reduce((a, t) => a + M.unitCost(t), 0);
   M.validateDeck = function (types) {
     const g = M.get(), cost = M.deckCost(types), errors = [];
@@ -91,7 +101,7 @@
 
   // ---- 戦勝点。投了・敗北は 勝利基本点 ×1/4 ×進行率
   M.calcPoints = function (s) {
-    const MI = IK.MISSIONS[s.mission.type], DF = IK.DIFF[s.opts.diff], SC = IK.POINT_SCALE === undefined ? 1 : IK.POINT_SCALE, base = MI.base * DF.mult * SC, turnsMax = s.mission.turns;
+    const MI = IK.MISSIONS[s.mission.type], DF = IK.DIFF[s.opts.diff], SC = IK.POINT_SCALE === undefined ? 1 : IK.POINT_SCALE, base = MI.base * DF.mult * SC * ((IK.SIZES[s.opts.size || 'S'] || IK.SIZES.S).pts), turnsMax = s.mission.turns;
     if (s.winner === 'blue') {
       const deckCost = IK.battle.deckCost(s.opts.deck) || 1;
       const early = Math.max(0, Math.floor((turnsMax - s.turn) / 2)) * DF.mult * SC, kills = Math.floor(s.stats.dead.red / 4) * DF.mult * SC,
@@ -169,16 +179,16 @@
   // ---- 自動セーブ（戦闘の途中再開）
   M.saveBattle = function (s) { if (s && !s.winner) { s.ver = IK.VERSION; store.set(BKEY, IK.engine.serialize(s)); } };
   function validBattle(b) {
-    if (!b || b.ver !== IK.VERSION || !Array.isArray(b.units) || !b.tiles || !b.mission || !b.hq || !b.opts || !Array.isArray(b.log) || !Array.isArray(b.waves)) return false;
+    if (!b || b.ver !== IK.VERSION || !Array.isArray(b.units) || !b.tiles || !b.mission || !b.hq || !b.opts || !Array.isArray(b.log) || !Array.isArray(b.waves) || (b.groups !== undefined && !(Array.isArray(b.groups) && b.groups.every(g => g && typeof g === 'object' && Number.isFinite(g.id))))) return false;
     const o = b.opts, evOk = typeof o.event === 'string' && hasOwn(IK.EVENTS, o.event), isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
     if (!isObj(o) || !isObj(b.stats) || !isObj(b.tiles) || !isObj(b.mission) || !isObj(b.hq) || !Array.isArray(o.deck) || !Array.isArray(b.mission.points || []) || !Object.values(b.tiles).every(t => typeof t === 'string' && hasOwn(IK.TERRAIN, t))) return false;
     if (!b.waves.every(w => isObj(w) && Array.isArray(w.types) && w.types.every(t => typeof t === 'string' && hasOwn(IK.UNITS, t)))) return false;
-    if (!evOk || (o.stage && !IK.CAMPAIGN.some(c => c.id === o.stage)) || (o.map && !hasOwn(IK.MAPS, o.map)) || !Number.isFinite(b.mission.turns) || !b.stats) return false;
+    if (!evOk || (o.size !== undefined && !hasOwn(IK.SIZES, o.size)) || (o.stage && !IK.CAMPAIGN.some(c => c.id === o.stage)) || (o.map && !hasOwn(IK.MAPS, o.map)) || !Number.isFinite(b.mission.turns) || !b.stats) return false;
     return b.units.every(u => isObj(u) && typeof u.type === 'string' && hasOwn(IK.UNITS, u.type) && (u.side === 'blue' || u.side === 'red') && [u.hp, u.maxhp, u.q, u.r, u.ammo, u.fuel].every(Number.isFinite)) && hasOwn(IK.MISSIONS, b.mission.type) && hasOwn(IK.DIFF, o.diff);
   }
   // 壊れた・古いセーブは捨てて null を返す
   M.loadBattle = function () {
-    let b = null; try { const raw = store.get(BKEY); b = raw ? IK.engine.restore(raw) : null; if (b && !validBattle(b)) b = null; } catch (e) { b = null; }
+    let b = null; try { const raw = store.get(BKEY); b = raw ? IK.engine.restore(raw) : null; if (b && !validBattle(b)) b = null; if (b) IK.battle.setSize(b.opts.size); } catch (e) { b = null; }
     if (!b && store.get(BKEY) !== null) store.del(BKEY);
     return b;
   };

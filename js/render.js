@@ -24,10 +24,15 @@
     }
   }
 
+  const NEAR = 22;
+  R.zoom = 'near';
   R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); R.layout(); };
   R.layout = function () {
     const w = Math.min(cv.parentElement.clientWidth || 390, 560);
     size = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
+    const big = IK.W > 9 || IK.H > 11;   // 広い地図: 「拡大」は小さい地図と同じ大きさで描いて盤をスクロール、「全体」は全部が入る大きさ（最小 8）
+    if (big && R.zoom !== 'fit') size = NEAR; else if (big) size = Math.max(8, size);
+    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', big);
     W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
     Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -44,6 +49,13 @@
     return { x: x / cs.length, y: y / cs.length };
   };
   R.size = () => size;
+  // 盤（スクロール領域）を、指定の点が中央付近に来るように動かす。force=false なら見えていないときだけ
+  R.focus = function (x, y, force) {
+    const b = cv.parentElement; if (!b || b.scrollWidth <= b.clientWidth + 1 && b.scrollHeight <= b.clientHeight + 1) return;
+    const mx = b.clientWidth * 0.2, my = b.clientHeight * 0.2;
+    const out = x < b.scrollLeft + mx || x > b.scrollLeft + b.clientWidth - mx || y < b.scrollTop + my || y > b.scrollTop + b.clientHeight - my;
+    if (force || out) { b.scrollLeft = Math.max(0, x - b.clientWidth / 2); b.scrollTop = Math.max(0, y - b.clientHeight / 2); }
+  };
   R.pick = function (clientX, clientY) {
     const b = cv.getBoundingClientRect(), x = (clientX - b.left) * (W / b.width) - pad - S3 * size / 2, y = (clientY - b.top) * (Hh / b.height) - pad - size;
     const fq = (S3 / 3 * x - y / 3) / size, fr = (2 / 3 * y) / size;

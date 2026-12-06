@@ -46,7 +46,7 @@
   const F = k => !(IK.AI_OFF && IK.AI_OFF[k]);   // 既定は有効。IK.AI_ON は既定で切っている機能（expo）を試すとき用
   const maxRange = u => Math.max(...E.weaponsOf(u).map(w => w.rmax));
   const isSpotter = u => D(u).vis >= 4;                                      // 索敵役（偵察車・斥候・ドローン）
-  const fragile = u => !!D(u).heal || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
+  const fragile = u => !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
   const isArty = u => maxRange(u) >= 4;
   const visFoes = (s, side) => s.units.filter(o => o.side !== side && E.canSee(s, side, o));
 
@@ -88,7 +88,21 @@
   const nearestOf = (arr, p) => arr.reduce((b, o) => { const d = H.dist(o, p); return !b || d < b.d ? { o, d } : b; }, null);
 
   const SWEEP = [[4, 1], [1, 2], [7, 2], [4, 3]];
+  // 広い地図: 地図全体に点を並べ、自軍が一度近づいた点は「調べ済み」にして、まだの点を順に探す
+  function sweepGrid() {
+    const pts = [];
+    for (const fr of [0.08, 0.2, 0.32, 0.44, 0.56, 0.68]) for (const fc of [0.15, 0.4, 0.62, 0.85]) pts.push(H.fromOffset(Math.round((IK.W - 1) * fc), Math.round((IK.H - 1) * fr)));
+    return pts;
+  }
   function sweepGoal(s, u) {
+    if (IK.W !== 9 || IK.H !== 11) {
+      const pts = sweepGrid(), done = ((s._swept = s._swept || {})[u.side] = (s._swept[u.side] || {}));
+      for (const p of pts) if (s.units.some(o => o.side === u.side && H.dist(o, p) <= 3)) done[H.key(p.q, p.r)] = 1;
+      let pool = pts.filter(p => !done[H.key(p.q, p.r)]);
+      if (!pool.length) { s._swept[u.side] = {}; pool = pts; }
+      pool.sort((a, b) => H.dist(u, a) - H.dist(u, b));
+      return pool[u.id % Math.min(pool.length, 3)];   // 近い 3 点に部隊を散らして、手分けして探す
+    }
     const pts = SWEEP.map(([c, r]) => H.fromOffset(c, r));
     const unseen = pts.filter(p => !s.units.some(o => o.side === u.side && H.dist(o, p) <= 2));
     const pool = unseen.length ? unseen : pts;
@@ -120,10 +134,10 @@
       return nearest(seen);
     }
     // 連合（検査用AI／観戦）
-    if ((E.needsSupply(u) || (d.fuel < 99 && u.fuel <= E.movOf(s, u))) && s.hq) return s.hq;
-    if (d.heal) {
-      const hurt = s.units.filter(o => o.side === side && o !== u && o.hp < o.maxhp);
-      const g = nearest(hurt.length ? hurt : s.units.filter(o => o.side === side && o !== u && !D(o).heal));
+    if ((E.needsSupply(u) || (d.fuel < 99 && u.fuel <= E.movOf(s, u))) && s.hq && !(IK.W > 9 && H.dist(u, s.hq) > 12 && !D(u).supplier)) return s.hq;   // 広い地図で本陣が遠いときは戻らず探索を続ける
+    if (d.supplier) {   // 補給部隊: 補給が要る味方へ。いなければ前線の味方についていく
+      const need = s.units.filter(o => o.side === side && o !== u && !D(o).supplier && (o.hp < o.maxhp || (D(o).ammo < 99 && o.ammo < E.maxAmmo(o)) || (D(o).fuel < 99 && o.fuel < E.maxFuel(o))));
+      const g = nearest(need.length ? need : s.units.filter(o => o.side === side && o !== u && !D(o).supplier));
       if (g) return g;
     }
     if (m.type === 'capture' && grounded(u)) {
@@ -177,6 +191,25 @@
     if (best) E.move(s, u, best.q, best.r);
   }
 
+  // 補給部隊: 到達できるマスのうち、隣の味方の「足りなさ」が最も大きいマスへ動いて補給する。なければ歩いて追従し、待機
+  function supplyPlan(s, u) {
+    const reach = E.reach(s, u), q0 = u.q, r0 = u.r, from = { q: q0, r: r0 };
+    let best = null;
+    for (const k in reach) {
+      const [q, r] = k.split(',').map(Number), ts = E.supplyTargets(s, u, { q, r });
+      if (!ts.length) continue;
+      const sc = ts.reduce((a, o) => a + (1 - o.hp / o.maxhp) * 2 + ((D(o).ammo < 99 && o.ammo < E.maxAmmo(o)) ? 1 : 0) + ((D(o).fuel < 99 && o.fuel < E.maxFuel(o)) ? 0.7 : 0), 0) - 0.02 * H.dist({ q, r }, from);
+      if (sc > 0.45 && (!best || sc > best.sc)) best = { q, r, sc };
+    }
+    if (best) {
+      E.move(s, u, best.q, best.r);
+      const res = E.supply(s, u);
+      if (res) return { kind: 'supply', unit: u, from, res };
+    }
+    advance(s, u);
+    if (!u.done && s.units.includes(u)) E.wait(s, u);
+    return { kind: 'move', unit: u, from };
+  }
   AI.step = function (s) {
     if (s.winner) return null;
     const side = s.side, foeSide = other(side), lv = level(s, side);
@@ -184,9 +217,14 @@
     const dd = u => foes.length ? Math.min(...foes.map(f => H.dist(u, f))) : 0;
     if (lv >= 2) { remember(s, side); buildThreat(s, side); } else TC = null;   // 難しいAIだけ、記憶と実際の脅威を使う
     const spotFirst = lv >= 2 && F('ord') && !visFoes(s, side).length;   // 敵が見えないときは索敵役を先に動かし、見えた情報で残りの部隊が動く
-    const todo = s.units.filter(u => u.side === side && !u.done).sort((a, b) => (spotFirst ? (isSpotter(b) ? 1 : 0) - (isSpotter(a) ? 1 : 0) : 0) || dd(a) - dd(b) || a.id - b.id);
+    const todo = s.units.filter(u => u.side === side && !u.done && !u.dorm).sort((a, b) => (spotFirst ? (isSpotter(b) ? 1 : 0) - (isSpotter(a) ? 1 : 0) : 0) || dd(a) - dd(b) || a.id - b.id);
     if (!todo.length) return null;
     let u = todo[0], atk;
+    const sup = todo.find(c => D(c).supplier && !c.dorm);   // 補給部隊（連合の検査用AI／観戦）は、補給できるなら先に補給する
+    if (sup && side === 'blue') {
+      const r = supplyPlan(s, sup);
+      if (r) return r;
+    }
     if (lv >= 2 && F('best')) {   // 難しいAI: 全部隊の攻撃案を比べ、最も得な攻撃から順に実行する
       let bu = null, ba = null;
       for (const c of todo) { const a = bestAttack(s, c); if (a && a.score > -0.3 && (!ba || a.score > ba.score)) { ba = a; bu = c; } }
