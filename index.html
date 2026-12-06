@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>異界戦線（仮）</title><meta name="theme-color" content="#161a22"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="stylesheet" href="css/style.css"></head>
+<body><div id="app">
+ <div id="screen"></div>
+ <div id="battle" style="display:none">
+  <div id="hud"></div>
+  <div id="board"><canvas id="cv"></canvas></div>
+  <div id="info"></div>
+  <div id="btns"></div>
+  <div class="legend">青い範囲=移動できるマス　赤枠=攻撃できる敵（予想ダメージ付き）　黄点=ボスの弱点　点線の輪=飛行　青い縁=本陣　暗いマス=視界の外</div>
+ </div>
+</div>
+<div id="ov"><div class="box" id="ovbox"></div></div>
+<div id="banner"></div>
+<script src="js/config.js"></script><script src="js/hex.js"></script><script src="js/engine.js"></script><script src="js/battle.js"></script><script src="js/ai.js"></script><script src="js/meta.js"></script>
+<script src="js/icons.js"></script><script src="js/render.js"></script><script src="js/audio.js"></script><script src="js/screens.js"></script><script src="js/ui.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+</body></html>

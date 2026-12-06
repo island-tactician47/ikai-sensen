@@ -1,0 +1,5 @@
+CLAUDE.md
+.claude/
+*.old.md
+__pycache__/
+*.pyc

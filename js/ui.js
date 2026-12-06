@@ -1,0 +1,295 @@
+// 戦闘画面の入力・HUD・ターン進行・演出・リプレイ。ゲームロジックは engine / ai に任せる。ホーム系の画面は screens.js。
+(function (G) {
+  const IK = G.IK, H = IK.hex, E = IK.engine, R = IK.render, M = IK.meta;
+  const $ = id => document.getElementById(id);
+  const P = new URLSearchParams(location.search);
+  const D = u => IK.UNITS[u.type];
+  let s = null, player = 'blue', rp = null, wsel = null, tw = {}, mode = 'idle', sel = null, reach = null, targets = [], forecast = {}, inspect = null, inspectHq = false,
+    busy = false, fx = [], timer = null, loop = 0, anim = {}, resultTimer = null, sizeKey = '', epoch = 0;
+  const UI = {};
+  IK.ui = UI;
+
+  window.addEventListener('error', e => document.body.setAttribute('data-err', (document.body.getAttribute('data-err') || '') + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno + ' '));
+  const snd = n => { if (IK.audio) IK.audio.play(n); };
+
+  // ---- 画面切り替え・オーバーレイ
+  UI.show = function (name) { $('battle').style.display = name === 'battle' ? '' : 'none'; $('screen').style.display = name === 'battle' ? 'none' : ''; if (name === 'battle') { R.layout(); } };
+  UI.overlay = function (html) { $('ovbox').innerHTML = html; $('ov').classList.add('on'); return $('ovbox'); };
+  UI.closeOverlay = function () { $('ov').classList.remove('on'); };
+  function banner(text, ms) { const b = $('banner'); b.textContent = text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), ms || 1300); }
+  UI.banner = banner;
+
+  // ---- 戦闘の開始・再開
+  function reset() {
+    epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; busy = false; fx = []; anim = {}; rp = null;
+  }
+  // opts: { seed, mission, diff, deck }。brief=true で開始前の作戦説明を出す
+  UI.begin = function (opts, brief) {
+    reset();
+    try { s = IK.battle.create(opts); } catch (e) { s = null; UI.home(); UI.overlay('<h2>戦闘を始められません</h2><p>' + String(e.message || e).replace(/[<>&]/g, '') + '</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = UI.closeOverlay; return; }
+    player = 'blue';
+    const g = M.get(); g.lastOpts = { mission: s.opts.mission, diff: s.opts.diff, seed: s.opts.seed }; M.put();
+    UI.show('battle'); R.layout(); refresh(); M.saveBattle(s);
+    const go = () => { UI.closeOverlay(); banner('作戦開始', 900); snd('start'); };
+    if (brief === false) { UI.closeOverlay(); return; }
+    const m = IK.MISSIONS[s.opts.mission], df = IK.DIFF[s.opts.diff], it = s.intel, st = s.opts.stage ? M.stage(s.opts.stage) : null, ev = s.opts.event !== 'none' ? IK.EVENTS[s.opts.event] : null, turns = s.mission.turns;
+    const box = UI.overlay('<h2>' + (st ? '第' + (IK.CAMPAIGN.indexOf(st) + 1) + '面 ' + st.name : m.name + '（' + df.name + '）') + '</h2>' + (st ? '<p class="story">' + st.story + '</p>' : '') + (ev ? '<p class="evtline"><b>戦場イベント：' + ev.name + '</b>　' + ev.text + '</p>' : '') + '<p>' + (st ? m.name + '（' + df.name + '）　' : '') + m.text + (s.opts.mission === 'defense' ? '（' + turns + 'ターン）' : '（' + turns + 'ターン以内）') + '<br>敗北条件：本陣を敵の地上部隊に占領される／全滅<br>' +
+      '地形：' + it.theme + '　敵の傾向：' + it.tendency + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + it.seen.map(t => IK.UNITS[t].name).join('・') + ' など' + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
+    box.querySelector('#go').onclick = () => { go(); if (!M.get().tutorial) tutorial(); };
+  };
+  UI.resume = function () {
+    const st = M.loadBattle(); if (!st) return false;
+    reset(); s = st; s.log = s.log || []; player = 'blue'; UI.show('battle'); R.layout(); refresh(); UI.closeOverlay();
+    if (s.side !== 'blue') aiRun();
+    return true;
+  };
+  // 観戦（検査用）: 両軍 AI
+  UI.watch = function (opts) { reset(); s = IK.battle.create(opts); player = 'none'; UI.show('battle'); R.layout(); refresh(); UI.closeOverlay(); aiRun(); };
+
+  function tutorial() {
+    const steps = ['<b>① 選ぶ</b><br>光っている自軍の部隊をタップします。', '<b>② 動く</b><br>青いマスをタップすると移動します。移動後は「取り消し」できます。', '<b>③ 撃つ</b><br>下のボタンで武器を選び、赤枠の敵をタップして攻撃します。全部動かしたら「ターン終了」。'];
+    let i = 0;
+    const show = () => { const b = UI.overlay('<h2>遊び方 ' + (i + 1) + '/3</h2><p>' + steps[i] + '</p><button class="pri" id="nx">' + (i < 2 ? '次へ' : 'はじめる') + '</button>'); b.querySelector('#nx').onclick = () => { if (++i < 3) show(); else { UI.closeOverlay(); M.get().tutorial = true; M.put(); } }; };
+    show();
+  }
+  UI.tutorial = tutorial;
+
+  // ---- 表示
+  const rng = w => w.rmin === w.rmax ? w.rmin : w.rmin + '〜' + w.rmax;
+  const wDesc = (w, u) => w.name + ' 射程' + rng(w) + ' 攻' + w.atk + ' 命中' + Math.round((u ? E.accOf(s, w, u) : w.acc) * 100) + '%' + (w.recoil ? ' 反動' + Math.round(w.recoil * 100) + '%' : '') + (w.cost === 'ammo' ? ' 弾' : w.cost === 'mp' ? ' 魔力' : '') + (w.moveFire === false ? ' 移動後不可' : '') + (w.pierce >= 99 ? ' 装甲無視' : w.pierce >= 3 ? ' 対装甲' : '') + (w.vsFly ? ' 対空' : '');
+  function unitInfo(u) {
+    const d = D(u), t = [];
+    t.push('HP ' + u.hp + '/' + u.maxhp);
+    if (d.ammo < 99) t.push('弾薬 ' + u.ammo + '/' + d.ammo);
+    if (d.fuel < 99) t.push('燃料 ' + u.fuel + '/' + d.fuel);
+    if (d.mp) t.push('魔力 ' + u.mp + '/' + d.mp);
+    const feat = [];
+    if (d.fly) feat.push('飛行'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
+    if (d.noTank) feat.push('山に入れない'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
+    if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
+    if (d.heads) feat.push('首' + u.heads + '/' + d.heads + '本（切れた分だけ攻撃力低下。2ターンで1本再生）'); if (d.summonEvery) feat.push(d.summonEvery + 'ターンごとに召喚');
+    if (d.phase2) feat.push('HP半分で強化'); if (u.atkMul > 1.001) feat.push('攻撃+' + Math.round((u.atkMul - 1) * 100) + '%');
+    return '<div class="t" style="color:' + (u.side === 'blue' ? '#8db7ff' : '#ff9d92') + '">' + d.name + '</div><div>' + t.join('　') + '</div><div class="sub">移動' + E.movOf(s, u) + '　視界' + E.visOf(s, u) + '　装甲' + d.armor + (feat.length ? '　' + feat.join('・') : '') + '<br>' + E.weaponsOf(u).map(w => wDesc(w, u)).join('<br>') + '</div>';
+  }
+  function objective() {
+    const m = s.mission;
+    if (m.type === 'capture') return '拠点 ' + m.points.filter(p => p.owner === 'blue').length + '/' + m.points.length;
+    if (m.type === 'annihilate') { const n = s.units.filter(u => u.side === 'red' && E.canSee(s, 'blue', u)).length; return '撃破 ' + s.stats.deadN.red + '（視界内の敵 ' + n + '）'; }
+    if (m.type === 'flagship') { const f = E.get(s, m.flagId); return f && (player === 'none' || E.canSee(s, 'blue', f)) ? '旗艦HP ' + f.hp + '/' + f.maxhp : '旗艦：未発見'; }
+    return '残り ' + Math.max(0, m.turns - s.turn + 1) + 'ターン';
+  }
+  // 共有用の文字列。同じシード・マップ・ミッションなら地形と本陣・砦の位置が同じになる（敵の編成は編成コストと難易度でも変わる）
+  const seedTag = () => s.opts.stage ? '' : 'シード ' + s.opts.seed + '・' + (s.opts.map ? IK.MAPS[s.opts.map].name : (IK.battle.THEMES[s.theme] ? IK.battle.THEMES[s.theme].name : '')) + '・' + IK.MISSIONS[s.mission.type].name + '・' + IK.DIFF[s.opts.diff].name;
+  function resultText() {
+    const r = s.reason, w = s.winner === 'blue';
+    if (w) return r === 'survive' ? '防衛成功' : '作戦成功';
+    return { hq: '本陣を占領された', wipe: '部隊が全滅', timeout: 'ターン切れ', resign: '投了' }[r] || '敗北';
+  }
+  function info() {
+    const el = $('info');
+    if (rp) { el.innerHTML = '<div class="t">リプレイ</div><div class="sub">' + rp.n + ' / ' + rp.log.length + ' 手' + (s.winner ? '（決着）' : '') + '</div>'; return; }
+    if (s.winner) { el.innerHTML = '<div class="t">' + resultText() + '</div>'; return; }
+    if (busy) { el.innerHTML = '<div class="t">' + IK.SIDES[s.side].name + 'の行動中…</div>'; return; }
+    const u = sel || inspect;
+    if (u && s.units.includes(u)) { el.innerHTML = unitInfo(u); return; }
+    if (inspectHq) { el.innerHTML = '<div class="t">本陣</div><div class="sub">敵の地上部隊がここでターンを終えると占領され、敗北。自軍の部隊が立っていれば占領されない。周囲1マスは補給（弾薬・燃料）。</div>'; return; }
+    el.innerHTML = '<div class="t">' + IK.SIDES[s.side].name + 'のターン</div><div class="sub">光っている部隊をタップ → 青いマスへ移動 → 武器を選び、赤枠の敵をタップして攻撃。<br>補給：本陣の周囲・街・砦で弾薬燃料魔力が満タン、街と砦では体力も回復。暗いマスは視界の外で、敵は見えず狙えない。</div>';
+  }
+  function hud() {
+    const c = IK.SIDES[s.side], m = IK.MISSIONS[s.mission.type], df = IK.DIFF[s.opts.diff];
+    $('hud').innerHTML = '<span><b>' + Math.min(s.turn, s.mission.turns) + '</b>/' + s.mission.turns + 'T</span><span class="chip" style="background:' + c.color + '">' + (rp ? 'リプレイ' : c.name) + '</span><span>' + m.name + '・' + df.name + '</span>' + (s.opts.event && s.opts.event !== 'none' ? '<span class="evt">' + IK.EVENTS[s.opts.event].name + '</span>' : '') + '<span class="obj">' + objective() + '</span>';
+  }
+  function btn(label, cls, fn, dis) {
+    const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.disabled = !!dis; b.onclick = fn; $('btns').appendChild(b);
+  }
+  function buttons() {
+    $('btns').innerHTML = '';
+    if (rp) {
+      btn(rp.playing ? '一時停止' : '再生', 'pri', () => { rp.playing = !rp.playing; if (rp.playing) rpTick(); refresh(); });
+      btn('速度 x' + rp.speed, '', () => { rp.speed = rp.speed >= 4 ? 1 : rp.speed * 2; refresh(); });
+      btn('最初から', '', () => { UI.replay(rp.src); });
+      btn('閉じる', 'warn', () => { clearTimeout(timer); rp = null; UI.home(); });
+      return;
+    }
+    if (s.winner) { return; }
+    if (busy || player === 'none') { if (player === 'none') btn('ホームへ', '', () => { clearTimeout(timer); UI.home(); }); return; }
+    if (mode === 'moved' || mode === 'sel') {
+      for (const w of E.weaponsOf(sel)) btn(w.name + ' 射' + rng(w) + (w.cost === 'ammo' ? ' 弾' + sel.ammo : w.cost === 'mp' ? ' 魔' + sel.mp : ''), w.id === wsel ? 'pri' : '', () => { wsel = w.id; setTargets(sel, sel, true); refresh(); }, !E.usable(sel, w));
+    }
+    if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); }); return; }
+    if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); return; }
+    btn('ターン終了', 'pri', endPlayerTurn);
+    btn('投了', 'warn', askResign);
+  }
+  function deselect() { mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
+  const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
+  // keep=true: プレイヤーが選んだ武器を、標的がなくてもそのまま使う
+  function setTargets(u, pos, keep) {
+    const ws = E.weaponsOf(u); tw = {};
+    for (const w of ws) tw[w.id] = E.targetsFor(s, u, pos, w);
+    if (!keep) {
+      let best = null;
+      for (const w of ws) for (const t of tw[w.id]) { const pv = E.preview(s, u, pos, t, w), e = pv.acc * pv.dmg; if (!best || e > best.e) best = { e, id: w.id }; }
+      if (!ws.some(w => w.id === wsel) || (!(tw[wsel] || []).length && best)) wsel = best ? best.id : (ws.find(w => E.usable(u, w)) || ws[0]).id;
+    }
+    const w = ws.find(x => x.id === wsel); targets = tw[wsel] || []; forecast = {};
+    for (const t of targets) {
+      const pv = E.preview(s, u, pos, t, w);
+      let txt = (pv.weak ? '弱点! ' : '') + Math.round(pv.acc * 100) + '% -' + Math.min(pv.dmg, t.hp);
+      if (pv.counter) txt += ' 反撃-' + pv.counter.dmg;
+      if (pv.recoil) txt += ' 反動-' + pv.recoil;
+      forecast[t.id] = txt;
+    }
+  }
+  function refresh() { if (!s) return; hud(); info(); buttons(); draw(); }
+  UI.refresh = refresh;
+  function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
+  function draw() { if (s) R.draw(s, { sel, reach, targets, forecast, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
+  function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
+  function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
+  function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }
+  function ring(u, color, delay) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'ring', x: c.x, y: c.y, color, t0: performance.now() + (delay || 0), dur: 420 }); animate(); }
+  function shot(a, t, color) { if (!visibleUnit(t) && !visibleUnit(a)) return; const x = R.unitCenter(a), y = R.unitCenter(t); fx.push({ kind: 'line', x: x.x, y: x.y, x2: y.x, y2: y.y, color, t0: performance.now(), dur: 240 }); animate(); }
+  // 移動の補間: 状態は先に更新済み。見た目だけ from から現在地へ滑らせる
+  function tween(u, from) {
+    if (!from || !M.get().settings.anim || (from.q === u.q && from.r === u.r)) return;
+    const a = R.center(from.q, from.r), t0 = performance.now(), dur = 180, ep = epoch;
+    const step = () => {
+      if (ep !== epoch) return;
+      const k = Math.min(1, (performance.now() - t0) / dur), b = R.unitCenter(u);
+      if (k >= 1) { delete anim[u.id]; draw(); return; }
+      anim[u.id] = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; draw(); requestAnimationFrame(step);
+    };
+    anim[u.id] = a; snd('move'); requestAnimationFrame(step);
+  }
+  function showAttack(a, t, res) {
+    if (!res) return;
+    const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), melee = res.w.melee;
+    const col = res.w.pierce >= 99 ? '#c58bff' : melee ? '#ffffff' : '#ffd24a';
+    if (!melee) { shot(a, t, col); snd('shot'); } else snd('slash');
+    later(melee ? 0 : 200, () => {
+      if (res.hit) { ring(t, col); snd(res.killed ? 'boom' : 'hit'); } else snd('miss');
+      pop(t, res.hit ? '-' + res.dmg : 'MISS', res.hit ? '#ffd24a' : '#cfd5e2');
+      if (res.weak) pop(t, '弱点!', '#ffe14a', 28);
+    });
+    if (res.recoil) later(500, () => pop(a, '反動-' + res.recoil, '#ffa84a'));
+    if (res.counter) {
+      later(700, () => { if (!res.counter.w.melee) shot(t, a, '#ff9a8a'); if (res.counter.hit) { ring(a, '#ff7a6a'); snd('hit'); } pop(a, res.counter.hit ? '-' + res.counter.dmg : 'MISS', res.counter.hit ? '#ff7a6a' : '#cfd5e2'); });
+      if (res.counter.recoil) later(950, () => pop(t, '反動-' + res.counter.recoil, '#ffa84a'));
+    }
+  }
+
+  // ---- 決着・投了
+  function checkEnd() { if (s.winner && !rp) { busy = false; refresh(); clearTimeout(resultTimer); resultTimer = setTimeout(showResult, 900); return true; } return false; }
+  function showResult() {
+    if (player === 'none') { refresh(); return; }
+    const p = M.award(s), win = s.winner === 'blue', st = s.opts.stage ? M.stage(s.opts.stage) : null, nextSt = st && win ? IK.CAMPAIGN[IK.CAMPAIGN.indexOf(st) + 1] : null;
+    const extra = (p.stage ? '<br><b style="color:#ffcf4a">初回クリア！ +' + p.stage.points + '点' + (p.stage.unlock ? '　新部隊：' + IK.UNITS[p.stage.unlock].name : '') + '</b>' : '') + (p.ach && p.ach.length ? '<br>' + p.ach.map(a => '<b style="color:#9be08d">実績「' + a.name + '」' + (a.reward ? ' +' + a.reward + '点' : '') + '</b>').join('<br>') : '');
+    snd(win ? 'win' : 'lose');
+    const rows = p.kind === 'win' ? '基本 ' + p.base + '　早期決着 +' + p.early + '　撃破 +' + p.kills + '　損耗なし +' + p.lossless : '基本の1/4 × 進行率 ' + Math.round(p.progress * 100) + '%';
+    const box = UI.overlay('<h2>' + (win ? '勝利' : '敗北') + '：' + resultText() + '</h2><p>戦勝点 <b style="font-size:20px">+' + p.total + '</b><br><span style="color:#8e97ab">' + rows + '</span>' + extra + '<br>所持 ' + M.get().points + ' 点　撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p>' +
+      (nextSt ? '<button class="pri" id="next">次の面へ（' + nextSt.name + '）</button>' : '') + '<button ' + (nextSt ? '' : 'class="pri" ') + 'id="again">' + (st ? 'もう一度挑む' : 'もう一度（同じ設定・別マップ）') + '</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
+    const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck }, true); };
+    if (nextSt) box.querySelector('#next').onclick = () => stageGo(nextSt.id);
+    box.querySelector('#again').onclick = () => { const o = s.opts; if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, deck: M.deckList() }); else UI.home(); };
+    box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
+    box.querySelector('#home').onclick = () => { UI.home(); };
+  }
+  function askResign() {
+    const g = IK.MISSIONS[s.mission.type].base * IK.DIFF[s.opts.diff].mult * 0.25 * E.progress(s);
+    const box = UI.overlay('<h2>投了しますか？</h2><p>この戦闘は敗北になります。得られる戦勝点は約 <b>' + Math.round(g) + '</b>（勝利の基本点の1/4 × 進行率 ' + Math.round(E.progress(s) * 100) + '%）です。</p><button class="warn" id="yes">投了する</button><button id="no">続ける</button>');
+    box.querySelector('#yes').onclick = () => { UI.closeOverlay(); E.resign(s); deselect(); refresh(); checkEnd(); };
+    box.querySelector('#no').onclick = UI.closeOverlay;
+  }
+  UI.home = function () { clearTimeout(timer); clearTimeout(resultTimer); rp = null; busy = false; UI.closeOverlay(); UI.show('home'); if (IK.screens) IK.screens.home(); };
+
+  // ---- ターン進行
+  function endPlayerTurn() {
+    deselect(); const before = s.units.filter(u => u.side === 'red').length;
+    E.endTurn(s); refresh(); autosave();
+    if (checkEnd()) return;
+    snd('turn'); banner('敵のターン', 900);
+    if (s.units.filter(u => u.side === 'red').length > before && s.mission.type === 'defense') banner('敵の増援！', 1200);
+    aiRun();
+  }
+  function aiRun() {
+    busy = true; refresh();
+    const tick = () => {
+      if (s.winner) { busy = false; refresh(); checkEnd(); return; }
+      const a = IK.ai.step(s);
+      if (!a) {
+        E.endTurn(s);
+        if (s.winner) { busy = false; refresh(); checkEnd(); return; }
+        if (player === 'none' || s.side !== player) { refresh(); timer = setTimeout(tick, 300); }
+        else { busy = false; refresh(); autosave(); banner('あなたのターン ' + s.turn, 900); snd('turn'); }
+        return;
+      }
+      if (a.kind === 'attack') { tween(a.unit, a.from); showAttack(a.unit, a.target, a.res); }
+      else tween(a.unit, a.from);
+      refresh();
+      timer = setTimeout(tick, a.kind === 'attack' ? 800 : (visibleUnit(a.unit) ? 320 : 40));
+    };
+    timer = setTimeout(tick, 400);
+  }
+
+  // ---- リプレイ（行動ログを新しい戦闘へ再生）
+  UI.replay = function (src) {
+    reset(); const o = src.opts, log = src.log.slice();
+    s = IK.battle.create(o); s.log = []; player = 'none';
+    rp = { src, log, n: 0, playing: true, speed: 1 }; UI.show('battle'); R.layout(); refresh(); rpTick();
+  };
+  function rpTick() {
+    clearTimeout(timer); if (!rp || !rp.playing) return;
+    if (rp.n >= rp.log.length) { rp.playing = false; refresh(); return; }
+    const a = rp.log[rp.n++], u = typeof a[1] === 'number' ? E.get(s, a[1]) : null, from = u && { q: u.q, r: u.r };
+    let t = null; if (a[0] === 'a') t = E.get(s, a[2]);
+    E.applyLog(s, a);
+    if (a[0] === 'm' && u) tween(u, from);
+    refresh();
+    timer = setTimeout(rpTick, 450 / rp.speed);
+  }
+
+  // ---- 入力
+  function onTap(ev) {
+    if (!s || busy || s.winner || player === 'none' || rp) return;
+    const p = R.pick(ev.clientX, ev.clientY); if (!p) return;
+    let at = E.unitAt(s, p.q, p.r); const k = H.key(p.q, p.r);
+    if (at && at.side !== player && !E.canSee(s, player, at)) at = null; // 視界の外の敵は見えない
+    const atWeapon = () => E.weaponsOf(sel).find(w => w.id === wsel);
+    if (mode === 'moved') {
+      if (at && targets.includes(at)) { const res = E.attack(s, sel, at, atWeapon()), a = sel; showAttack(a, at, res); deselect(); refresh(); autosave(); checkEnd(); }
+      return;
+    }
+    if (mode === 'sel') {
+      if (at && targets.includes(at)) { const res = E.attack(s, sel, at, atWeapon()), a = sel; showAttack(a, at, res); deselect(); refresh(); autosave(); checkEnd(); return; }
+      if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); return; }
+      if (at && at.side === player && !at.done && at !== sel) { select(at); return; }
+      deselect(); inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh(); return;
+    }
+    if (at && at.side === player && !at.done) { select(at); return; }
+    inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh();
+  }
+  function select(u) { sel = u; wsel = null; inspect = null; inspectHq = false; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    R.init($('cv'));
+    $('cv').addEventListener('pointerup', onTap);
+    window.addEventListener('resize', () => { const k = innerWidth + 'x' + innerHeight; if (k === sizeKey) return; sizeKey = k; R.layout(); if (s) draw(); });
+    sizeKey = innerWidth + 'x' + innerHeight;
+    if (P.get('demo') !== null) { // 検査・撮影用: ?demo=ステップ数&mission=&diff=&seed=&pick=1&near=type
+      const deck = IK.battle.autoDeck({ aseed: +(P.get('seed') || 7) }, IK.START_OWNED.concat(['heli', 'mech', 'aa', 'medic']), 18, 6);
+      s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck }); player = P.get('side') || 'blue';
+      let n = +P.get('demo'), g = 0;
+      while (n-- > 0 && !s.winner && g++ < 2000) { if (!IK.ai.step(s)) E.endTurn(s); }
+      if (P.get('near')) {
+        const me = s.units.find(x => x.side === s.side && x.type === P.get('near')), foe = s.units.find(x => x.side !== s.side);
+        const spot = me && foe && H.ring(me, 2, 2).find(p => H.inMap(p.q, p.r) && !E.unitAt(s, p.q, p.r) && s.tiles[H.key(p.q, p.r)] !== 'water');
+        if (spot) { foe.q = spot.q; foe.r = spot.r; me.done = false; select(me); }
+      } else if (P.get('pick')) { const u = s.units.find(x => x.side === s.side && !x.done); if (u) select(u); }
+      UI.show('battle'); UI.closeOverlay(); R.layout(); refresh(); return;
+    }
+    UI.show('home'); if (IK.screens) IK.screens.home();
+    if (P.get('resume') !== null && M.hasBattle()) UI.resume();
+  });
+  UI.dbg = () => ({ s, mode, sel, busy, player, rp });
+})(globalThis);

@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset="utf-8"><body><pre id="o">running</pre>
+<script>
+(async () => {
+  const o = []; const put = () => document.body.setAttribute('data-result', o.join(' | ').replace(/"/g, "'"));
+  try {
+    o.push('start'); put(); const reg = await navigator.serviceWorker.register('../sw.js'); o.push('reg'); put(); await new Promise(r => { const w = reg.installing || reg.waiting || reg.active; if (!w || w.state === 'activated') return r(); w.addEventListener('statechange', () => { if (w.state === 'activated') r(); }); });
+    o.push('registered scope=' + reg.scope); put();
+    const keys = await caches.keys(); o.push('caches=' + keys.join(','));
+    const c = await caches.open(keys[0]), list = await c.keys(); o.push('cached=' + list.length);
+    const m = await fetch('../manifest.webmanifest').then(r => r.json()); o.push('manifest=' + m.short_name);
+  } catch (e) { o.push('ERR ' + e); }
+  put();
+})();
+</script>
+<script src="/__slow.js"></script>

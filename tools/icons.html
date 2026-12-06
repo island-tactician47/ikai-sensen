@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#161a22"><canvas id="c" width="1100" height="560"></canvas>
+<script src="../js/config.js"></script><script src="../js/icons.js"></script>
+<script>
+const c = document.getElementById('c').getContext('2d'); c.textAlign = 'center'; c.font = '12px sans-serif';
+const types = Object.keys(IK.UNITS), miss = types.filter(t => !IK.icons.has(t));
+types.forEach((t, i) => {
+  const x = 60 + (i % 9) * 120, y = 60 + Math.floor(i / 9) * 130, d = IK.UNITS[t], col = IK.SIDES[d.side].color, R = d.boss ? 50 : 42;
+  c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 2; c.strokeStyle = d.boss ? '#ffcf4a' : '#ffe9a0'; c.stroke();
+  IK.icons.draw(c, t, x, y - 2, R * 0.76, col); c.fillStyle = '#ccc'; c.fillText(d.name, x, y + R + 14);
+});
+document.body.setAttribute('data-result', 'missing=' + miss.join(',') + ' total=' + types.length);
+</script>

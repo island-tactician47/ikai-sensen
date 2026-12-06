@@ -1,0 +1,366 @@
+// シミュレーション・コア（DOM なし）。移動・攻撃・反撃・補給・ミッション判定。戦闘の生成は battle.js。
+// 乱数: E.rand は戦闘（命中・召喚）と生成専用。AI の評価は E.arand（別系統）を使う → 行動ログだけでリプレイできる。
+(function (G) {
+  const IK = G.IK, H = IK.hex, E = {};
+  IK.engine = E;
+  const D = u => IK.UNITS[u.type];
+
+  function mul32(seed) {
+    let t = (seed + 0x6D2B79F5) | 0;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return { seed: (seed + 0x6D2B79F5) | 0, v: ((t ^ (t >>> 14)) >>> 0) / 4294967296 };
+  }
+  E.rand = function (s) { const r = mul32(s.seed); s.seed = r.seed; return r.v; };
+  E.arand = function (s) { const r = mul32(s.aseed = s.aseed === undefined ? 12345 : s.aseed); s.aseed = r.seed; return r.v; };
+
+  // ---- 占有マス（ボスは複数マス）
+  E.def = D;
+  E.cellsAt = (type, q, r) => (IK.UNITS[type].cells || [[0, 0]]).map(c => ({ q: q + c[0], r: r + c[1] }));
+  E.cells = u => E.cellsAt(u.type, u.q, u.r);
+  E.big = u => !!D(u).cells;
+  // a が pos にいると仮定したときの a の占有マスと u の占有マスの最短距離
+  E.unitDist = function (a, pos, u) {
+    let m = 99; const ac = E.cellsAt(a.type, pos.q, pos.r), uc = E.cells(u);
+    for (const x of ac) for (const y of uc) { const d = H.dist(x, y); if (d < m) m = d; }
+    return m;
+  };
+  E.ptDist = function (u, p) { let m = 99; for (const x of E.cells(u)) { const d = H.dist(x, p); if (d < m) m = d; } return m; };
+
+  E.terrainAt = (s, q, r) => s.tiles[H.key(q, r)];
+  E.unitAt = function (s, q, r) {
+    for (const u of s.units) {
+      if (u.q === q && u.r === r) return u;
+      const cs = D(u).cells;
+      if (cs) for (const c of cs) if (u.q + c[0] === q && u.r + c[1] === r) return u;
+    }
+    return null;
+  };
+  E.get = (s, id) => s.units.find(u => u.id === id) || null;
+  E.phase2 = u => !!(D(u).phase2 && u.hp <= u.maxhp / 2);
+  // 戦場イベントの補正はここに集約する（予想・実際・AI がすべて同じ値を使う）
+  const evOf = s => (s.opts && s.opts.event) || 'none';
+  E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0));
+  E.accOf = (s, w, a) => w.acc * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1);
+  E.headsMul = u => { const d = D(u); return d.heads ? Math.max(1 / d.heads, u.heads / d.heads) : 1; };
+
+  function passable(type, terr) {
+    const u = IK.UNITS[type];
+    if (u.fly) return true;
+    if (terr === 'water') return false;
+    if (terr === 'mountain' && u.noTank) return false;
+    return true;
+  }
+  E.passable = passable;
+  const stepCost = (type, terr) => IK.UNITS[type].fly ? 1 : IK.TERRAIN[terr].cost;
+  // type が (q,r) を基準マスにして立てるか（全マスが地図内・通行可）。占有の判定は呼び出し側
+  E.fits = function (s, type, q, r) {
+    for (const c of E.cellsAt(type, q, r)) {
+      if (!H.inMap(c.q, c.r) || !passable(type, E.terrainAt(s, c.q, c.r))) return false;
+    }
+    return true;
+  };
+
+  // ---- 部隊の生成。upg = { hp, atk, mov, vis }（段数）
+  E.spawn = function (s, type, q, r, upg, extra) {
+    const d = IK.UNITS[type], up = upg || {};
+    const maxhp = Math.round((d.hp + (up.hp || 0) * IK.UPG.hp.step) * ((extra && extra.hpMul) || 1));
+    const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step,
+      ammo: d.ammo, fuel: d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
+    if (d.heads) u.heads = d.heads;
+    if (extra && extra.by) u.by = extra.by;
+    s.units.push(u); return u;
+  };
+
+  // 移動範囲: Map key -> コスト（自分の位置を含む）。敵は通れず、味方は通過のみ可。
+  E.reach = function (s, u) {
+    const budget = Math.min(E.movOf(s, u), u.fuel);
+    const best = { [H.key(u.q, u.r)]: 0 }, open = [{ q: u.q, r: u.r, c: 0 }];
+    while (open.length) {
+      open.sort((a, b) => a.c - b.c);
+      const p = open.shift();
+      if (p.c > best[H.key(p.q, p.r)]) continue;
+      for (const n of H.neighbors(p.q, p.r)) {
+        if (!H.inMap(n.q, n.r) || !E.fits(s, u.type, n.q, n.r)) continue;
+        let blocked = false;
+        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && o.side !== u.side) { blocked = true; break; } }
+        if (blocked) continue;
+        const c = p.c + stepCost(u.type, E.terrainAt(s, n.q, n.r)), k = H.key(n.q, n.r);
+        if (c <= budget && (best[k] === undefined || c < best[k])) { best[k] = c; open.push({ q: n.q, r: n.r, c }); }
+      }
+    }
+    const out = {};
+    for (const k in best) {
+      const [q, r] = k.split(',').map(Number); let free = true;
+      for (const cell of E.cellsAt(u.type, q, r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u) { free = false; break; } }
+      if (free) out[k] = best[k];
+    }
+    return out;
+  };
+
+  // ---- 武器
+  E.weaponsOf = u => D(u).weapons.map(id => Object.assign({ id }, IK.WEAPONS[id]));
+  E.usable = function (u, w, moved) {
+    if (w.cost === 'ammo' && u.ammo <= 0) return false;
+    if (w.cost === 'mp' && u.mp <= 0) return false;
+    if (w.moveFire === false && (moved === undefined ? u.moved : moved)) return false;
+    return true;
+  };
+  // a が aPos（省略時は現在地）から b を武器 w で撃てる距離か。占有マス同士の最短距離で測る
+  E.inRange = function (w, a, b, aPos) { const d = E.unitDist(a, aPos || a, b); return d >= w.rmin && d <= w.rmax; };
+
+  // ---- 索敵: 味方の視界の和。視界の外の敵は見えず、狙えない（反撃は視界に関係なく可）
+  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, u.q, u.r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : 0));
+  E.visSet = function (s, side) {
+    const own = s.units.filter(u => u.side === side);
+    const sig = own.map(u => u.id + ':' + u.q + ',' + u.r).join('|');
+    s._vis = s._vis || {};
+    if (s._vis[side] && s._vis[side].sig === sig) return s._vis[side].set;
+    const set = new Set();
+    for (const u of own) {
+      for (const p of H.ring(u, 0, E.visOf(s, u))) set.add(H.key(p.q, p.r));
+    }
+    s._vis[side] = { sig, set }; return set;
+  };
+  E.canSee = function (s, side, u) {
+    if (!IK.FOG || u.side === side) return true;
+    const v = E.visSet(s, side);
+    for (const c of E.cells(u)) if (v.has(H.key(c.q, c.r))) return true;
+    return false;
+  };
+
+  // pos から武器 w で撃てる敵
+  E.targetsFor = function (s, u, pos, w, moved) {
+    if (!E.usable(u, w, moved)) return [];
+    return s.units.filter(o => o.side !== u.side && E.canSee(s, u.side, o) && E.inRange(w, u, o, pos));
+  };
+  E.needsSupply = u => E.weaponsOf(u).some(w => (w.cost === 'ammo' && u.ammo <= 0) || (w.cost === 'mp' && u.mp <= 0));
+
+  // 武器 w で攻撃側 a（体力 aHp）が、t に与えるダメージ（命中したとき）。a・t は現在の位置にいるものとして測る
+  E.dmgCalc = function (s, w, a, aHp, t) {
+    const ad = D(a), td = D(t);
+    let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * (0.4 + 0.6 * aHp / a.maxhp);
+    v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor - w.pierce));
+    if (!td.fly) v *= 1 - IK.TERRAIN[E.terrainAt(s, t.q, t.r)].def;
+    if (w.vsFly && td.fly) v *= w.vsFly;
+    if (w.vsGround && !td.fly) v *= w.vsGround;
+    if (td.weak) {
+      const d = E.ptDist(a, { q: t.q + td.weak[0], r: t.r + td.weak[1] });
+      if (d >= w.rmin && d <= w.rmax) v *= td.weakMul;
+    }
+    for (const o of s.units) if (o !== t && o.side === t.side && D(o).ward && H.dist(o, t) <= 2) { v *= 1 - D(o).ward; break; }
+    return Math.max(1, Math.round(v));
+  };
+  E.weakHit = function (w, a, t) {
+    const td = D(t); if (!td.weak) return false;
+    const d = E.ptDist(a, { q: t.q + td.weak[0], r: t.r + td.weak[1] });
+    return d >= w.rmin && d <= w.rmax;
+  };
+  const recoilOf = (w, dmg) => w.recoil ? Math.max(1, Math.round(dmg * w.recoil)) : 0;
+  function spend(u, w) { if (w.cost === 'ammo') u.ammo--; else if (w.cost === 'mp') u.mp--; }
+  // 防御側 d が、攻撃側 a へ返す武器（その距離で期待ダメージ最大）。移動はしていない扱い
+  E.counterWeapon = function (s, d, a, aPos, dHp) {
+    let best = null;
+    for (const w of E.weaponsOf(d)) {
+      if (!E.inRange(w, d, a) || !E.usable(d, w, false)) continue;
+      const e = E.accOf(s, w, d) * E.dmgCalc(s, w, d, dHp, a);
+      if (!best || e > best.e) best = { w, e };
+    }
+    return best && best.w;
+  };
+  // 予想（乱数なし）。a は（現在地の）pos から t を w で撃つ
+  E.preview = function (s, a, pos, t, w) {
+    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), counter: null };
+    if (!pv.kill) {
+      const t2 = Object.assign({}, t, { hp: t.hp - dmg }); E.cutHeads(t2); // 被弾後の首の数・HP半分の強化を反映する
+      const cw = E.counterWeapon(s, t2, a, pos, t2.hp);
+      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t), dmg: cd, recoil: recoilOf(cw, cd) }; }
+    }
+    return pv;
+  };
+
+  const log = (s, a) => { if (s.log) s.log.push(a); };
+  E.move = function (s, u, q, r) {
+    const reach = E.reach(s, u), k = H.key(q, r);
+    if (reach[k] === undefined) return false;
+    log(s, ['m', u.id, q, r]);
+    u.from = { q: u.q, r: u.r, fuel: u.fuel };
+    if (q !== u.q || r !== u.r) { u.moved = true; u.fuel -= reach[k]; }
+    u.q = q; u.r = r; return true;
+  };
+  E.undo = function (s, u) {
+    if (!u.from) return false;
+    log(s, ['u', u.id]);
+    u.q = u.from.q; u.r = u.from.r; u.fuel = u.from.fuel; u.moved = false; u.from = null; return true;
+  };
+  E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; };
+
+  // 攻撃。命中・反撃は seed 固定の乱数で決める。
+  // 戻り値 { w, hit, dmg, recoil, weak, killed, selfKilled, counter: {w,hit,dmg,recoil}|null, counterKilled }
+  E.attack = function (s, a, t, w) {
+    if (!w || !E.usable(a, w) || !E.inRange(w, a, t)) return null;
+    log(s, ['a', a.id, t.id, w.id]);
+    const res = { w, hit: E.rand(s) < E.accOf(s, w, a), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
+    spend(a, w);
+    if (res.hit) {
+      res.weak = E.weakHit(w, a, t);
+      res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg;
+      res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil;
+      if (t.hp <= 0) { res.killed = true; if (res.weak) s.stats.weakKills++; E.remove(s, t); } else res.cut = E.cutHeads(t);
+      if (a.hp <= 0) { res.selfKilled = true; E.remove(s, a); }
+    }
+    if (!res.killed && !res.selfKilled) {
+      const cw = E.counterWeapon(s, t, a, a, t.hp);
+      if (cw) {
+        const c = res.counter = { w: cw, hit: E.rand(s) < E.accOf(s, cw, t), dmg: 0, recoil: 0 };
+        spend(t, cw);
+        if (c.hit) {
+          c.dmg = E.dmgCalc(s, cw, t, t.hp, a); a.hp -= c.dmg; c.recoil = recoilOf(cw, c.dmg); t.hp -= c.recoil;
+          if (a.hp <= 0) { res.counterKilled = true; E.remove(s, a); }
+          if (t.hp <= 0) E.remove(s, t);
+        }
+      }
+    }
+    if (!res.selfKilled && !res.counterKilled) { a.done = true; a.from = null; }
+    for (const x of [a, t]) if (x.hp > 0 && s.units.includes(x)) { const n = E.cutHeads(x); if (x === t) res.cut = Math.max(res.cut, n); }
+    E.checkWin(s);
+    return res;
+  };
+  // ヒュドラ: HP が 25% 減るごとに首が 1 本切れる。切れた本数を返す
+  E.cutHeads = function (u) { // 首の上限は HP で決まる。再生した首も、HP が低いままなら次の被弾で切れる
+    const d = D(u); if (!d.heads || u.heads === undefined) return 0;
+    const cap = Math.max(1, d.heads - Math.floor((1 - Math.max(0, u.hp) / u.maxhp) * 4)), n = Math.max(0, u.heads - cap);
+    u.heads -= n; return n;
+  };
+  E.remove = function (s, u) {
+    const i = s.units.indexOf(u); if (i < 0) return;
+    s.units.splice(i, 1);
+    if (!u.by) { // 召喚された部隊は戦果に数えない
+      s.stats.dead[u.side] += D(u).cost || 1; s.stats.deadN[u.side]++;
+      const book = u.side === 'blue' ? s.stats.lost : s.stats.killed; book[u.type] = (book[u.type] || 0) + 1;
+    }
+    if (u.id === s.mission.flagId) s.flagDead = true;
+  };
+
+  // ---- ミッション判定
+  function finish(s, winner, reason) { s.winner = winner; s.reason = reason; }
+  const grounded = u => !D(u).fly;
+  const onPoint = (u, p) => E.cells(u).some(c => c.q === p.q && c.r === p.r);
+  E.checkWin = function (s) {
+    if (s.winner) return s.winner;
+    const m = s.mission, blue = s.units.filter(u => u.side === 'blue'), red = s.units.filter(u => u.side === 'red');
+    // 反動などの相打ちでは、ミッションの達成を全滅より先に見る（最後の1体が敵の最後の1体を倒して倒れても勝ち）
+    if (m.type === 'capture' && m.points.every(p => p.owner === 'blue')) finish(s, 'blue', 'mission');
+    else if (m.type === 'annihilate' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
+    else if (m.type === 'flagship' && s.flagDead) finish(s, 'blue', 'mission');
+    else if (m.type === 'defense' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
+    if (!s.winner && !blue.length) finish(s, 'red', 'wipe');
+    return s.winner;
+  };
+  // 手番を終える側の占領・本陣判定
+  E.settle = function (s, side) {
+    for (const p of s.mission.points || []) {
+      const holder = s.units.find(u => u.side === side && grounded(u) && onPoint(u, p));
+      if (holder) p.owner = side;
+    }
+    if (side === 'red' && s.units.some(u => u.side === 'red' && grounded(u) && onPoint(u, s.hq))) finish(s, 'red', 'hq');
+  };
+  E.resign = function (s) { if (s.winner) return; log(s, ['r']); finish(s, 'red', 'resign'); };
+
+  // 進行率 0〜1（投了・敗北の点数に使う）
+  E.progress = function (s) {
+    if (s.winner === 'blue') return 1;
+    const m = s.mission, kill = s.stats.enemyCost ? Math.min(1, s.stats.dead.red / s.stats.enemyCost) : 0;
+    let mp = 0;
+    if (m.type === 'capture') mp = m.points.filter(p => p.owner === 'blue').length / m.points.length;
+    else if (m.type === 'annihilate') mp = kill;
+    else if (m.type === 'flagship') { const f = E.get(s, m.flagId); mp = f ? 1 - f.hp / f.maxhp : 1; }
+    else if (m.type === 'defense') mp = Math.min(1, (s.turn - 1) / m.turns);
+    return Math.max(kill, mp);
+  };
+
+  E.armyValue = (s, side) => s.units.filter(u => u.side === side).reduce((a, u) => a + (D(u).cost || 1) * u.hp / u.maxhp, 0);
+
+  function spawnWave(s) {
+    for (let i = s.waves.length - 1; i >= 0; i--) {
+      const w = s.waves[i]; if (w.turn > s.turn) continue;
+      const left = [];
+      for (const type of w.types) {
+        const cells = []; for (let row = 0; row <= (IK.UNITS[type].cells ? 3 : 1); row++) for (let c = 0; c < IK.W; c++) cells.push(H.fromOffset(c, row));
+        const ok = cells.filter(p => E.fits(s, type, p.q, p.r) && E.cellsAt(type, p.q, p.r).every(c => !E.unitAt(s, c.q, c.r)));
+        if (!ok.length) { left.push(type); continue; } // 置けなければ次のターンに持ち越す
+        const p = ok[Math.floor(E.rand(s) * ok.length)], u = E.spawn(s, type, p.q, p.r, null, { hpMul: w.hpMul }); u.done = false;
+      }
+      if (left.length) { w.types = left; w.turn = s.turn + 1; } else s.waves.splice(i, 1);
+    }
+  }
+
+  E.endTurn = function (s) {
+    if (s.winner) return;
+    log(s, ['e']);
+    E.settle(s, s.side); E.checkWin(s); if (s.winner) return;
+    s.side = s.side === 'blue' ? 'red' : 'blue';
+    if (s.side === 'blue') {
+      s.turn++;
+      if (s.turn > s.mission.turns) { if (s.mission.type === 'defense') finish(s, 'blue', 'survive'); else finish(s, 'red', 'timeout'); return; }
+    }
+    const side = s.side;
+    if (side === 'red') spawnWave(s);
+    for (const u of s.units) {
+      if (u.side !== side) continue;
+      const d = D(u);
+      u.done = false; u.moved = false; u.from = null;
+      const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
+      const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
+      if (nearHq || onSupply) { u.ammo = d.ammo; u.fuel = d.fuel; if (d.mp) u.mp = d.mp; }
+      else {
+        if (d.mp) u.mp = Math.min(d.mp, u.mp + IK.MP_REGEN);
+        if (side === 'red' && d.ammo < 99) u.ammo = Math.min(d.ammo, u.ammo + IK.RED_AMMO_REGEN);
+      }
+      if (onSupply) u.hp = Math.min(u.maxhp, u.hp + IK.CITY_HEAL);
+    }
+    for (const h of s.units) {
+      const hd = D(h); if (h.side !== side || !hd.heal) continue;
+      for (const o of s.units) {
+        if (o === h || o.side !== side || E.unitDist(h, h, o) !== 1) continue;
+        if (hd.healKinds && !hd.healKinds.includes(D(o).kind)) continue;
+        o.hp = Math.min(o.maxhp, o.hp + hd.heal);
+      }
+    }
+    if (side === 'red') {
+      for (const h of s.units) { // ヒュドラの再生: 2 ターンごとに首 1 本、毎ターン HP 回復
+        const hd = D(h); if (h.side !== 'red' || !hd.heads) continue;
+        h.hp = Math.min(h.maxhp, h.hp + (hd.regen || 0)); if (s.turn % 2 === 0 && h.heads < hd.heads) h.heads++;
+      }
+      for (const b of s.units.slice()) {
+        const bd = D(b); if (b.side !== 'red' || !bd.summon) continue;
+        if (s.units.filter(o => o.by === b.id).length >= bd.summonMax || (bd.summonEvery && s.turn % bd.summonEvery !== 0)) continue;
+        const seen = {}, free = []; // 占有マス全体の周囲から探す（浮遊城は中心の隣がすべて自分のマス）
+        for (const c of E.cells(b)) for (const p of H.neighbors(c.q, c.r)) { const k = H.key(p.q, p.r); if (seen[k]) continue; seen[k] = true; if (H.inMap(p.q, p.r) && E.fits(s, bd.summon, p.q, p.r) && !E.unitAt(s, p.q, p.r)) free.push(p); }
+        if (!free.length) continue;
+        const p = free[Math.floor(E.rand(s) * free.length)], n = E.spawn(s, bd.summon, p.q, p.r, null, { by: b.id }); n.done = true;
+      }
+    }
+    E.checkWin(s);
+  };
+
+  // ---- 保存・再生
+  E.serialize = s => JSON.stringify(s, (k, v) => (k === '_vis' ? undefined : v));
+  E.restore = s => JSON.parse(s);
+  // 行動ログを新しい戦闘へ再生する（opts は IK.battle.create の引数）
+  E.replayTo = function (log, opts, n) {
+    const s = IK.battle.create(opts); s.log = [];
+    for (let i = 0; i < Math.min(n === undefined ? log.length : n, log.length); i++) E.applyLog(s, log[i]);
+    return s;
+  };
+  E.applyLog = function (s, a) {
+    const u = typeof a[1] === 'number' ? E.get(s, a[1]) : null;
+    if (typeof a[1] === 'number' && !u) return;
+    if (a[0] === 'm') E.move(s, u, a[2], a[3]);
+    else if (a[0] === 'u') E.undo(s, u);
+    else if (a[0] === 'w') E.wait(s, u);
+    else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
+    else if (a[0] === 'e') E.endTurn(s);
+    else if (a[0] === 'r') E.resign(s);
+  };
+})(globalThis);

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>異界戦線（仮）</title><meta name="theme-color" content="#161a22"><link rel="stylesheet" href="../css/style.css"></head>
+<body><div id="app">
+ <div id="screen"></div>
+ <div id="battle" style="display:none">
+  <div id="hud"></div>
+  <div id="board"><canvas id="cv"></canvas></div>
+  <div id="info"></div>
+  <div id="btns"></div>
+  <div class="legend">青い範囲=移動できるマス　赤枠=攻撃できる敵（予想ダメージ付き）　黄点=ボスの弱点　点線の輪=飛行　青い縁=本陣　暗いマス=視界の外</div>
+ </div>
+</div>
+<div id="ov"><div class="box" id="ovbox"></div></div>
+<div id="banner"></div>
+<script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/battle.js"></script><script src="../js/ai.js"></script><script src="../js/meta.js"></script><script src="../js/icons.js"></script><script src="../js/render.js"></script><script src="../js/audio.js"></script><script src="../js/screens.js"></script><script src="../js/ui.js"></script>
+<script>
+const q = new URLSearchParams(location.search), M = IK.meta; M.reset(); const g = M.get(); g.points = +(q.get('pts') || 40); g.owned.push('aa'); g.upg.inf.hp = 2; g.upg.tank.mov = 1; M.put();
+window.addEventListener('load', () => { IK.ui.show('home'); const n = q.get('s') || 'home'; if (n === 'shop') IK.screens.shop(q.get('tab') || 'up');
+  else if (n === 'brief' || n === 'result') { g.camp.c1 = true; M.put(); const st = M.stage(q.get('stage') || 'c2'); IK.ui.begin({ stage: st.id, deck: M.stageDeck(st).deck }, true);
+    if (n === 'result') { document.querySelector('#ovbox #go').click(); const b = IK.ui.dbg().s; for (const u of b.units.filter(x => x.side === 'red')) IK.engine.remove(b, u); b.waves = [];
+      [...document.querySelectorAll('#btns button')].find(x => x.textContent.indexOf('ターン終了') >= 0).click(); } }
+  else IK.screens[n](); });
+</script>

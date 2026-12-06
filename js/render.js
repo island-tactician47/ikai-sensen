@@ -1,0 +1,136 @@
+// Canvas 描画と座標変換。ゲームロジックは持たない。
+(function (G) {
+  const IK = G.IK, H = IK.hex, E = IK.engine, R = {}, S3 = Math.sqrt(3);
+  IK.render = R;
+  let cv, ctx, size = 20, pad = 6, dpr = 1, W = 0, Hh = 0;
+  // 地形の絵（低コントラスト。部隊の円と選択表示が目立つように、線は薄く細く描く）
+  const INK = 'rgba(20,28,20,.26)', SNOW = 'rgba(255,255,255,.28)';
+  function terrainArt(t, x, y, z) {
+    ctx.lineWidth = Math.max(1, z * 0.07); ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (t === 'forest') {
+      for (const [dx, dy, k] of [[-0.42, 0.18, 0.85], [0.4, 0.2, 0.85], [0, -0.1, 1]]) { const a = x + dx * z, b = y + dy * z, h = 0.5 * z * k;
+        ctx.beginPath(); ctx.moveTo(a, b - h); ctx.lineTo(a - 0.3 * z * k, b + h * 0.55); ctx.lineTo(a + 0.3 * z * k, b + h * 0.55); ctx.closePath(); ctx.fill(); ctx.fillRect(a - 0.04 * z, b + h * 0.5, 0.08 * z, 0.16 * z); }
+    } else if (t === 'mountain') {
+      for (const [dx, k] of [[-0.3, 0.8], [0.25, 1]]) { const a = x + dx * z, b = y + 0.32 * z;
+        ctx.beginPath(); ctx.moveTo(a - 0.5 * z * k, b); ctx.lineTo(a, b - 0.8 * z * k); ctx.lineTo(a + 0.5 * z * k, b); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = SNOW; ctx.beginPath(); ctx.moveTo(a - 0.14 * z * k, b - 0.56 * z * k); ctx.lineTo(a, b - 0.8 * z * k); ctx.lineTo(a + 0.14 * z * k, b - 0.56 * z * k); ctx.closePath(); ctx.fill(); ctx.fillStyle = INK; }
+    } else if (t === 'water') {
+      for (const dy of [-0.3, 0.05, 0.4]) { ctx.beginPath(); ctx.moveTo(x - 0.5 * z, y + dy * z);
+        ctx.quadraticCurveTo(x - 0.25 * z, y + (dy - 0.14) * z, x, y + dy * z); ctx.quadraticCurveTo(x + 0.25 * z, y + (dy + 0.14) * z, x + 0.5 * z, y + dy * z); ctx.stroke(); }
+    } else if (t === 'city') {
+      for (const [dx, w, h] of [[-0.4, 0.3, 0.5], [-0.05, 0.34, 0.8], [0.34, 0.28, 0.4]]) ctx.fillRect(x + (dx - w / 2) * z, y + (0.4 - h) * z, w * z, h * z);
+    } else if (t === 'fort') {
+      ctx.fillRect(x - 0.5 * z, y - 0.05 * z, z, 0.45 * z); for (const dx of [-0.5, -0.17, 0.16]) ctx.fillRect(x + dx * z, y - 0.3 * z, 0.18 * z, 0.28 * z);
+    }
+  }
+
+  R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); R.layout(); };
+  R.layout = function () {
+    const w = Math.min(cv.parentElement.clientWidth || 390, 560);
+    size = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
+    W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
+    Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = W + 'px'; cv.style.height = Hh + 'px';
+  };
+  R.center = function (q, r) {
+    const o = H.toOffset(q, r);
+    return { x: pad + S3 * size * (o.c + 0.5 * (o.row & 1)) + S3 * size / 2, y: pad + size * (1.5 * o.row + 1) };
+  };
+  // 部隊の見た目の中心（複数マスは重心）
+  R.unitCenter = function (u) {
+    const cs = E.cells(u); let x = 0, y = 0;
+    for (const c of cs) { const p = R.center(c.q, c.r); x += p.x; y += p.y; }
+    return { x: x / cs.length, y: y / cs.length };
+  };
+  R.size = () => size;
+  R.pick = function (clientX, clientY) {
+    const b = cv.getBoundingClientRect(), x = (clientX - b.left) * (W / b.width) - pad - S3 * size / 2, y = (clientY - b.top) * (Hh / b.height) - pad - size;
+    const fq = (S3 / 3 * x - y / 3) / size, fr = (2 / 3 * y) / size;
+    let rq = Math.round(fq), rr = Math.round(fr), rs = Math.round(-fq - fr);
+    const dq = Math.abs(rq - fq), dr = Math.abs(rr - fr), ds = Math.abs(rs + fq + fr);
+    if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
+    return H.inMap(rq, rr) ? { q: rq, r: rr } : null;
+  };
+  function hexPath(x, y, s) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); ctx.lineTo(x + s * Math.cos(a), y + s * Math.sin(a)); }
+    ctx.closePath();
+  }
+
+  // view: { sel, reach:{key:1}, targets:[unit], forecast:{id:text}, fx:[...], now, vis, viewSide, pos:{id:{x,y}}, hidden:{id:1}, tint }
+  R.draw = function (s, view) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, Hh);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
+      const p = H.fromOffset(c, row), k = H.key(p.q, p.r), t = s.tiles[k], ce = R.center(p.q, p.r);
+      hexPath(ce.x, ce.y, size * 0.98);
+      ctx.fillStyle = IK.TERRAIN[t].color; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
+      terrainArt(t, ce.x, ce.y, size * 0.62);
+      if (view.vis && !view.vis.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(8,12,22,.5)'; ctx.fill(); }
+      if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    }
+    // 本陣と占領地点
+    { const ce = R.center(s.hq.q, s.hq.r);
+      hexPath(ce.x, ce.y, size * 0.92); ctx.lineWidth = 3; ctx.strokeStyle = '#7fb2ff'; ctx.stroke();
+      ctx.save(); ctx.globalAlpha = 0.55; IK.icons.draw(ctx, 'hq', ce.x, ce.y, size * 0.5, '#2a3140'); ctx.restore(); }
+    for (const p of s.mission.points || []) {
+      const ce = R.center(p.q, p.r);
+      hexPath(ce.x, ce.y, size * 0.92); ctx.lineWidth = 3; ctx.setLineDash(p.owner ? [] : [4, 3]);
+      ctx.strokeStyle = p.owner === 'blue' ? '#7fb2ff' : p.owner === 'red' ? '#ff8a7a' : '#fff4c2'; ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const u of s.units) {
+      if (view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u)) continue; // 視界の外の敵は描かない
+      if (view.hidden && view.hidden[u.id]) continue;
+      const d = IK.UNITS[u.type], col = IK.SIDES[u.side].color, active = u.side === s.side && !u.done && !s.winner;
+      const ov = view.pos && view.pos[u.id], ce = ov || R.unitCenter(u), cs = E.cells(u), big = cs.length > 1;
+      ctx.globalAlpha = (u.side === s.side && u.done) ? 0.5 : 1;
+      if (big && !ov) for (const c of cs) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.96); ctx.fillStyle = col; ctx.globalAlpha *= 0.55; ctx.fill(); ctx.globalAlpha = (u.side === s.side && u.done) ? 0.5 : 1; }
+      const rad = size * (big ? 0.95 : 0.66);
+      ctx.beginPath(); ctx.arc(ce.x, ce.y, rad, 0, 7); ctx.fillStyle = col; ctx.fill();
+      ctx.lineWidth = (view.sel === u) ? 3 : (active ? 2 : 1); ctx.strokeStyle = view.sel === u ? '#fff' : (active ? '#ffe9a0' : 'rgba(0,0,0,.6)'); ctx.stroke();
+      if (d.fly) { ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.1, 0, 7); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
+      if (d.boss) { ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.2, 0, 7); ctx.strokeStyle = '#ffcf4a'; ctx.lineWidth = 2; ctx.stroke(); }
+      IK.icons.draw(ctx, u.type, ce.x, ce.y - size * 0.06, rad * 0.76, col);
+      if (d.weak && view.sel && view.sel.side !== u.side) { const wc = R.center(u.q + d.weak[0], u.r + d.weak[1]); ctx.beginPath(); ctx.arc(wc.x, wc.y, size * 0.2, 0, 7); ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
+      const frac = Math.max(0, u.hp / u.maxhp), bw = size * (big ? 1.6 : 1), by = ce.y + rad * 0.78;
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(ce.x - bw / 2, by, bw, size * 0.2);
+      ctx.fillStyle = frac > 0.5 ? '#6fd36f' : frac > 0.25 ? '#e6c84a' : '#e66a4a'; ctx.fillRect(ce.x - bw / 2, by, bw * frac, size * 0.2);
+      if (d.heads) { // ヒュドラの首の数
+        ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; const tx = '首' + u.heads + '/' + d.heads, tw = ctx.measureText(tx).width + 6;
+        ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(ce.x - tw / 2, ce.y - rad - size * 0.55, tw, size * 0.5); ctx.fillStyle = u.heads < d.heads ? '#ffb199' : '#fff'; ctx.fillText(tx, ce.x, ce.y - rad - size * 0.16);
+      }
+      ctx.globalAlpha = 1;
+    }
+    const ev = s.opts && s.opts.event; // 戦場イベントの色味
+    if (ev === 'fog' || ev === 'storm') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+    if (view.targets) for (const t of view.targets) {
+      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
+      const ce = R.unitCenter(t), f = view.forecast && view.forecast[t.id];
+      if (f) {
+        ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; const w = ctx.measureText(f).width + 6;
+        ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(ce.x - w / 2, ce.y - size * 1.12, w, size * 0.62);
+        ctx.fillStyle = '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
+      }
+    }
+    if (view.fx) for (const f of view.fx) {
+      const dur = f.dur || 900, a = (view.now - f.t0) / dur; if (a < 0 || a > 1) continue;
+      if (f.kind === 'line') { // 弾道
+        const x = f.x + (f.x2 - f.x) * a, y = f.y + (f.y2 - f.y) * a;
+        ctx.strokeStyle = f.color; ctx.lineWidth = Math.max(2, size * 0.14); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(f.x + (f.x2 - f.x) * Math.max(0, a - 0.25), f.y + (f.y2 - f.y) * Math.max(0, a - 0.25)); ctx.lineTo(x, y); ctx.stroke();
+      } else if (f.kind === 'ring') { // 爆発・命中
+        ctx.globalAlpha = 1 - a; ctx.strokeStyle = f.color; ctx.lineWidth = size * 0.2 * (1 - a) + 1;
+        ctx.beginPath(); ctx.arc(f.x, f.y, size * (0.2 + a * 0.9), 0, 7); ctx.stroke();
+        ctx.fillStyle = f.color; ctx.globalAlpha = (1 - a) * 0.4; ctx.beginPath(); ctx.arc(f.x, f.y, size * (0.1 + a * 0.5), 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      } else {
+        ctx.globalAlpha = 1 - a * a; ctx.font = 'bold ' + (size * 0.9) + 'px sans-serif';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(f.text, f.x, f.y - a * size * 1.2);
+        ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - a * size * 1.2); ctx.globalAlpha = 1;
+      }
+    }
+    ctx.globalAlpha = 1;
+  };
+})(globalThis);
