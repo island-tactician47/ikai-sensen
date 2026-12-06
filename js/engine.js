@@ -232,20 +232,23 @@
     u.q = u.from.q; u.r = u.from.r; u.fuel = u.from.fuel; u.moved = false; u.from = null; return true;
   };
   E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; };
-  // 補給部隊の行動（攻撃の代わり）: 隣り合う味方すべての弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
+  // 補給部隊の行動（攻撃の代わり）: 隣り合う味方を 1 体選んで、弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
   const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
   E.supplyTargets = function (s, u, pos) {
     if (!D(u).supplier) return [];
     return s.units.filter(o => o !== u && o.side === u.side && needSup(o) && E.unitDist(u, pos || u, o) === 1);
   };
-  E.supply = function (s, u) {
+  // t を指定して 1 体に補給する。t を省くと隣の対象すべて（v0.5.1 までのログの再生用）
+  E.supply = function (s, u, t) {
     if (!D(u).supplier || u.done) return null;
-    const ts = E.supplyTargets(s, u); if (!ts.length) return null;
-    log(s, ['s', u.id]);
+    const all = E.supplyTargets(s, u), ts = t === undefined ? all : all.filter(o => o === t); if (!ts.length) return null;
+    log(s, t === undefined ? ['s', u.id] : ['s', u.id, t.id]);
     const res = ts.map(o => { const d = D(o), hp0 = o.hp; o.hp = Math.min(o.maxhp, o.hp + Math.ceil(o.maxhp / 4)); const rec = { unit: o, hp: o.hp - hp0, ammo: d.ammo < 99 && o.ammo < E.maxAmmo(o), fuel: d.fuel < 99 && o.fuel < E.maxFuel(o) }; if (d.ammo < 99) o.ammo = E.maxAmmo(o); if (d.fuel < 99) o.fuel = E.maxFuel(o); return rec; });
     u.done = true; u.from = null;
     return { targets: res };
   };
+  // 補給で得られるものの大きさ（UI の予想と AI の評価で共用）
+  E.supplyGain = function (o) { const d = D(o); return { hp: Math.min(o.maxhp, o.hp + Math.ceil(o.maxhp / 4)) - o.hp, ammo: d.ammo < 99 && o.ammo < E.maxAmmo(o), fuel: d.fuel < 99 && o.fuel < E.maxFuel(o) }; };
 
   // 攻撃。命中・反撃は seed 固定の乱数で決める。
   // 戻り値 { w, hit, dmg, recoil, weak, killed, selfKilled, counter: {w,hit,dmg,recoil}|null, counterKilled }
@@ -425,7 +428,7 @@
     else if (a[0] === 'u') E.undo(s, u);
     else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
-    else if (a[0] === 's') return E.supply(s, u);
+    else if (a[0] === 's') { const t = a[2] === undefined ? undefined : s.units.find(x => x.id === a[2]); return a[2] !== undefined && !t ? null : E.supply(s, u, t); }
     else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) return E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);
     else if (a[0] === 'r') E.resign(s);

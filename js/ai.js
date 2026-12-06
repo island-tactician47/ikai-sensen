@@ -191,6 +191,7 @@
     if (best) E.move(s, u, best.q, best.r);
   }
 
+  const needScore = o => (1 - o.hp / o.maxhp) * 2 + ((D(o).ammo < 99 && o.ammo < E.maxAmmo(o)) ? 1 : 0) + ((D(o).fuel < 99 && o.fuel < E.maxFuel(o)) ? 0.7 : 0);
   // 補給部隊: 到達できるマスのうち、隣の味方の「足りなさ」が最も大きいマスへ動いて補給する。なければ歩いて追従し、待機
   function supplyPlan(s, u) {
     const reach = E.reach(s, u), q0 = u.q, r0 = u.r, from = { q: q0, r: r0 };
@@ -198,12 +199,13 @@
     for (const k in reach) {
       const [q, r] = k.split(',').map(Number), ts = E.supplyTargets(s, u, { q, r });
       if (!ts.length) continue;
-      const sc = ts.reduce((a, o) => a + (1 - o.hp / o.maxhp) * 2 + ((D(o).ammo < 99 && o.ammo < E.maxAmmo(o)) ? 1 : 0) + ((D(o).fuel < 99 && o.fuel < E.maxFuel(o)) ? 0.7 : 0), 0) - 0.02 * H.dist({ q, r }, from);
-      if (sc > 0.45 && (!best || sc > best.sc)) best = { q, r, sc };
+      let tb = null; for (const o of ts) { const v = needScore(o); if (!tb || v > tb.v) tb = { o, v }; }   // 1 体だけ選べるので、その場所で一番足りない味方を選ぶ
+      const sc = tb.v - 0.02 * H.dist({ q, r }, from);
+      if (sc > 0.45 && (!best || sc > best.sc)) best = { q, r, sc, t: tb.o };
     }
     if (best) {
       E.move(s, u, best.q, best.r);
-      const res = E.supply(s, u);
+      const res = E.supply(s, u, best.t);
       if (res) return { kind: 'supply', unit: u, from, res };
     }
     advance(s, u);

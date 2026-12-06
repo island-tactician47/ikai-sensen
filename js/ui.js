@@ -120,7 +120,7 @@
     }
     if ((mode === 'moved' || mode === 'sel') && D(sel).supplier) {
       const n = E.supplyTargets(s, sel).length;
-      btn('補給 ' + n + '体', n ? 'pri' : '', () => { const u0 = sel, res = E.supply(s, u0); if (res) showSupply(u0, res); deselect(); refresh(); autosave(); }, !n);
+      btn('補給（' + n + '体から選ぶ）', wsel === 'supply' ? 'pri' : '', () => { wsel = 'supply'; setTargets(sel, sel, true); refresh(); }, !n);
     }
     if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); if (sel.from) btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); }); zoomBtn(); return; }
     if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
@@ -138,12 +138,19 @@
   const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
   // keep=true: プレイヤーが選んだ武器を、標的がなくてもそのまま使う
   function setTargets(u, pos, keep) {
-    const ws = E.weaponsOf(u); tw = {};
+    const ws = E.weaponsOf(u), wasSup = wsel === 'supply'; tw = {};
     for (const w of ws) tw[w.id] = E.targetsFor(s, u, pos, w);
     if (!keep) {
       let best = null;
       for (const w of ws) for (const t of tw[w.id]) { const pv = E.preview(s, u, pos, t, w), e = pv.acc * pv.dmg; if (!best || e > best.e) best = { e, id: w.id }; }
       if (!ws.some(w => w.id === wsel) || (!(tw[wsel] || []).length && best)) wsel = best ? best.id : (ws.find(w => E.usable(u, w)) || ws[0]).id;
+    }
+    const sup = D(u).supplier ? E.supplyTargets(s, u, pos) : [];   // 補給部隊: 隣の味方を 1 体選んで補給する（武器の代わり）
+    if (!keep && sup.length && (wasSup || (mode === 'moved' && !Object.values(tw).some(a => a.length)))) wsel = 'supply';   // 選択直後は自動で補給にしない（味方をタップして選択を切り替えられるように）。移動後だけ自動
+    if (wsel === 'supply') {
+      targets = sup; forecast = {};
+      for (const t of sup) { const g = E.supplyGain(t); forecast[t.id] = '補給' + (g.hp ? ' +' + g.hp : '') + (g.ammo ? ' 弾' : '') + (g.fuel ? ' 燃' : ''); }
+      return;
     }
     const w = ws.find(x => x.id === wsel); targets = tw[wsel] || []; forecast = {};
     for (const t of targets) {
@@ -157,7 +164,7 @@
   function refresh() { if (!s) return; hud(); info(); buttons(); draw(); }
   UI.refresh = refresh;
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
-  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
+  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
   function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
   function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
   function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }
@@ -280,13 +287,18 @@
     let at = E.unitAt(s, p.q, p.r); const k = H.key(p.q, p.r);
     if (at && at.side !== player && !E.canSee(s, player, at)) at = null; // 視界の外の敵は見えない
     const atWeapon = () => E.weaponsOf(sel).find(w => w.id === wsel);
+    const act = t => {   // 標的をタップ: 補給モードなら補給、そうでなければ攻撃
+      const a = sel;
+      if (wsel === 'supply') { const res = E.supply(s, a, t); if (res) showSupply(a, res); deselect(); refresh(); autosave(); return; }
+      const res = E.attack(s, a, t, atWeapon()); showAttack(a, t, res); deselect(); refresh(); autosave(); checkEnd();
+    };
     if (mode === 'moved') {
-      if (at && targets.includes(at)) { const res = E.attack(s, sel, at, atWeapon()), a = sel; showAttack(a, at, res); deselect(); refresh(); autosave(); checkEnd(); }
+      if (at && targets.includes(at)) { act(at); }
       return;
     }
     if (mode === 'sel') {
       if (at === sel) { deselect(); refresh(); snd('select'); return; }   // もう一度タップで選択解除
-      if (at && targets.includes(at)) { const res = E.attack(s, sel, at, atWeapon()), a = sel; showAttack(a, at, res); deselect(); refresh(); autosave(); checkEnd(); return; }
+      if (at && targets.includes(at)) { act(at); return; }
       if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); if (!sel.from && (p.q !== from.q || p.r !== from.r)) { banner('敵と接触！移動確定', 1100); snd('select'); } return; }
       if (at && at.side === player && !at.done && at !== sel) { select(at); return; }
       deselect(); inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh(); return;
@@ -316,5 +328,5 @@
     UI.show('home'); if (IK.screens) IK.screens.home();
     if (P.get('resume') !== null && M.hasBattle()) UI.resume();
   });
-  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx });
+  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx, wsel, targets });
 })(globalThis);

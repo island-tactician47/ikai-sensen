@@ -12,7 +12,7 @@ def feats(u):
     if u.get('fly'): f.append('飛行')
     if u.get('noTank'): f.append('山に入れない')
     if u.get('heal'): f.append('隣の%sを毎ターン+%d'%({'foot':'歩兵','veh':'','air':''}.get('foot') if u.get('healKinds')==['foot'] else ('車両・航空機' if u.get('healKinds') else '味方'),u['heal']))
-    if u.get('supplier'): f.append('補給（行動で隣の味方の弾薬・燃料を満タン、HP+1/4）')
+    if u.get('supplier'): f.append('補給（行動で隣の味方 1 体を選び、弾薬・燃料を満タン、HP+1/4）')
     if u.get('ammo',99)<99: f.append('弾薬%d'%u['ammo'])
     if u.get('fuel',99)<99: f.append('燃料%d'%u['fuel'])
     if u.get('mp'): f.append('魔力%d（毎ターン+1）'%u['mp'])

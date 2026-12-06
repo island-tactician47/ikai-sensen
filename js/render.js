@@ -77,6 +77,7 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
       const p = H.fromOffset(c, row), k = H.key(p.q, p.r), t = s.tiles[k], ce = R.center(p.q, p.r);
+      if (!t) continue;   // 別の広さの戦闘に切り替わった直後の再描画で落ちない
       hexPath(ce.x, ce.y, size * 0.98);
       ctx.fillStyle = IK.TERRAIN[t].color; ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
@@ -120,12 +121,12 @@
     const ev = s.opts && s.opts.event; // 戦場イベントの色味
     if (ev === 'fog' || ev === 'storm') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
     if (view.targets) for (const t of view.targets) {
-      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
+      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
       const ce = R.unitCenter(t), f = view.forecast && view.forecast[t.id];
       if (f) {
         ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; const w = ctx.measureText(f).width + 6;
         ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(ce.x - w / 2, ce.y - size * 1.12, w, size * 0.62);
-        ctx.fillStyle = '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
+        ctx.fillStyle = view.supplyMode ? '#c8ffd9' : '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
       }
     }
     if (view.fx) for (const f of view.fx) {

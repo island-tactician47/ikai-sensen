@@ -74,7 +74,7 @@ IK.VERSION = '0.5';
 
   // 部隊。vis 視界（歩兵=3が基準、索敵用は4〜5。山の上は+1）
   // hp 体力 / mov 移動 / armor 装甲 / weapons 武器 / ammo 弾薬 / fuel 燃料 / mp 魔力（99=無制限）
-  // fly 飛行 / noTank 山に入れない / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員） / supplier 補給部隊（行動で隣の味方の弾薬・燃料を満タン・HP+1/4）
+  // fly 飛行 / noTank 山に入れない / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員） / supplier 補給部隊（行動で隣の味方を1体選び、弾薬・燃料を満タン・HP+1/4）
   // cost 出撃コスト（敵は敵編成の予算計算に使う）/ kind 兵種 foot|veh|air|mon / front 配置の前寄り度(大きいほど前)
   // cells 占有マス（ボス。[0,0] が基準マス）/ weak 弱点マス（その位置が射程に入る攻撃は weakMul 倍）
   // boss 敵専用ボス / flagship 旗艦 / summon 毎ターン呼ぶ部隊 / ward 周囲2マスの味方の被ダメージ軽減 / phase2 HP半分で強化

@@ -233,6 +233,44 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     // AI（観戦・検査用の連合AI）が補給する
     const [sC, spC, tkC] = setup(); IK.AI_LEVEL = null; let act = null; for (let i = 0; i < 4 && !act; i++) { const r = IK.ai.step(sC); if (r && r.kind === 'supply') act = r; }
     ok(!!act && tkC.hp > 5 && tkC.ammo === E.maxAmmo(tkC), '補給: 連合のAIは、補給が要る味方のところへ動いて補給する'); }
+  { // 補給は隣の味方を 1 体選ぶ
+    let s = mkh(); const sp = E.spawn(s, 'supply', 4, 5), a = E.spawn(s, 'art', 4, 4), t = E.spawn(s, 'tank', 5, 5), far = E.spawn(s, 'inf', 4, 9);
+    a.ammo = 1; a.hp = 4; t.hp = 5; t.fuel = 2; far.hp = 3;
+    ok(E.supply(s, sp, far) === null && !sp.done && far.hp === 3, '補給選択: 隣り合わない味方は選べず、行動も消費しない');
+    ok(E.supply(s, sp, sp) === null && !sp.done, '補給選択: 自分自身は選べない');
+    const res = E.supply(s, sp, a);
+    ok(res && res.targets.length === 1 && res.targets[0].unit === a && a.ammo === E.maxAmmo(a) && a.hp === Math.min(a.maxhp, 4 + Math.ceil(a.maxhp / 4)) && t.hp === 5 && t.fuel === 2 && sp.done, '補給選択: 選んだ 1 体だけに補給される（隣のもう 1 体は変わらない）');
+    ok(JSON.stringify(s.log[s.log.length - 1]) === JSON.stringify(['s', sp.id, a.id]), '補給選択: ログに対象の id が入る');
+    // リプレイ: 対象つきログと、v0.5.1 までの対象なしログ
+    const setup = () => { const x = mkh(); const p1 = E.spawn(x, 'supply', 4, 5), a1 = E.spawn(x, 'art', 4, 4), b1 = E.spawn(x, 'tank', 5, 5); a1.hp = 3; b1.hp = 4; return [x, p1, a1, b1]; };
+    const [sA, pA, aA, bA] = setup(); E.supply(sA, pA, bA); const [sB, pB, aB, bB] = setup(); sB.log = []; for (const x of sA.log) E.applyLog(sB, x);
+    ok(bB.hp === bA.hp && aB.hp === 3 && pB.done, '補給選択: 対象つきログを当てると同じ 1 体だけに補給される（リプレイ・再開）');
+    const [sC, pC, aC, bC] = setup(); sC.log = []; E.applyLog(sC, ['s', pC.id]); ok(aC.hp > 3 && bC.hp > 4, '補給選択: 旧ログ（対象なし）は従来どおり隣の全員に補給する');
+    const [sD, pD] = setup(); ok(E.applyLog(sD, ['s', pD.id, 99999]) === null && !pD.done, '補給選択: 存在しない対象のログは何もしない');
+    // AI: 1 体を選んで補給する（より足りない味方を選ぶ）
+    const [sE, pE, aE, bE] = setup(); aE.hp = 2; bE.hp = bE.maxhp - 1; IK.AI_LEVEL = null; let act = null; for (let i = 0; i < 4 && !act; i++) { const r = IK.ai.step(sE); if (r && r.kind === 'supply') act = r; }
+    ok(!!act && act.res.targets.length === 1 && act.res.targets[0].unit === aE, '補給選択: AI は隣の 1 体（一番足りない味方）を選んで補給する');
+    // 画面: 補給ボタン → 緑の標的 → タップで 1 体だけ補給
+    M.reset(); const g0 = M.get(); g0.owned = IK.START_OWNED.concat(['supply']); g0.deck = ['supply', 'art', 'tank']; M.put();
+    IK.ui.begin({ seed: 5, mission: 'annihilate', diff: 'easy', deck: [{ type: 'supply', upg: {} }, { type: 'art', upg: {} }, { type: 'tank', upg: {} }], event: 'none' }, false); await sleep(60);
+    const u0 = dbg().s, me = u0.units.find(x => x.side === 'blue' && x.type === 'supply'), friends = u0.units.filter(x => x.side === 'blue' && x !== me);
+    u0.units = u0.units.filter(x => x.side === 'blue'); const nb = H.neighbors(me.q, me.r).filter(p => H.inMap(p.q, p.r) && !E.unitAt(u0, p.q, p.r));
+    friends[0].q = nb[0].q; friends[0].r = nb[0].r; friends[1].q = nb[1].q; friends[1].r = nb[1].r; friends[0].hp = 2; friends[1].hp = 3; IK.ui.refresh();
+    // 選択しただけでは補給にならない: 隣の味方をタップすると、補給せず選択が切り替わる
+    tap(me.q, me.r); await sleep(30); ok(dbg().mode === 'sel' && dbg().wsel !== 'supply', '補給画面: 補給部隊を選んだだけでは補給モードにならない (' + dbg().wsel + ')');
+    const hSw = friends[0].hp; tap(friends[0].q, friends[0].r); await sleep(30);
+    ok(dbg().sel === friends[0] && friends[0].hp === hSw && !me.done && !me.from, '補給画面: 隣の味方をタップすると補給せず、その味方の選択に切り替わる');
+    tap(me.q, me.r); await sleep(30); ok(dbg().sel === me, '補給画面: 補給部隊を選び直す');
+    ok(button('補給'), '補給画面: 「補給」ボタンを押す'); await sleep(30);
+    ok(dbg().wsel === 'supply' && dbg().targets.length === 2 && [...document.querySelectorAll('#btns button.pri')].some(b => b.textContent.indexOf('補給') >= 0), '補給画面: ボタンを押すと隣の味方が標的になる (' + dbg().wsel + ',' + dbg().targets.length + ')');
+    const h1 = friends[0].hp, h2 = friends[1].hp; tap(friends[0].q, friends[0].r); await sleep(40);
+    ok(friends[0].hp > h1 && friends[1].hp === h2 && me.done && dbg().mode === 'idle', '補給画面: タップした 1 体だけ補給され、もう 1 体は変わらない');
+    // 移動して味方の隣に着くと、移動後は自動で補給の標的になる
+    me.done = false; me.moved = false; me.from = null; friends[0].hp = 2; friends[1].hp = friends[1].maxhp; IK.ui.refresh();
+    const reachK = E.reach(dbg().s, me), cand = Object.keys(reachK).map(k => k.split(',').map(Number)).find(([q, r]) => (q !== me.q || r !== me.r) && E.supplyTargets(dbg().s, me, { q, r }).length === 1 && E.unitDist(me, { q, r }, friends[0]) === 1 && !E.unitAt(dbg().s, q, r));
+    if (cand) { tap(me.q, me.r); await sleep(30); tap(cand[0], cand[1]); await sleep(40); ok(dbg().mode === 'moved' && dbg().wsel === 'supply' && dbg().targets.length === 1, '補給画面: 移動後は、補給できる味方がいれば自動で補給の標的になる (' + dbg().wsel + ')'); }
+    else ok(false, '補給画面: 移動後の検査に使えるマスがない'); IK.ui.home();
+  }
   // --- 4. 旧セーブ（工兵・衛生兵）の移行
   { const raw = Object.assign(M.defaults(), { owned: IK.START_OWNED.concat(['medic', 'engineer']), upg: { medic: { hp: 2, atk: 0, acc: 0, ammo: 0, mov: 0, vis: 0 }, engineer: { hp: 3, atk: 0, acc: 1, ammo: 0, mov: 0, vis: 0 } }, deck: ['medic', 'inf', 'engineer'] });
     const code = btoa(unescape(encodeURIComponent(JSON.stringify(raw))));
