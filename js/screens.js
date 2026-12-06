@@ -13,9 +13,39 @@
       x.beginPath(); x.arc(44, 44, 40, 0, 7); x.fillStyle = k; x.fill(); IK.icons.draw(x, c.dataset.ic, 44, 42, 30, k);
     });
   }
-  function put(html) { const el = $('screen'); el.innerHTML = html; paintIcons(el); return el; }
+  function put(html) { const el = $('screen'); el.innerHTML = html; paintIcons(el); bindDetail(el); return el; }
   const chip = (cls, label, on, attr) => '<button class="chipb ' + (on ? 'on ' : '') + cls + '" ' + attr + '>' + label + '</button>';
   const unitLine = t => { const d = IK.UNITS[t]; return 'HP' + d.hp + ' 移' + d.mov + ' 視' + d.vis + ' 装' + d.armor + '　' + d.weapons.map(w => IK.WEAPONS[w].name + '(' + rng(IK.WEAPONS[w]) + ')').join('・'); };
+
+  // ---- 部隊の詳細（編成・強化・解禁でアイコンをタップ）。強化は所有している種類だけ反映する
+  S.unitDetail = function (t) {
+    const d = IK.UNITS[t], g = M.get(), own = g.owned.includes(t), up = own ? M.upgOf(t) : {};
+    const hp = d.hp + (up.hp || 0) * IK.UPG.hp.step, mov = d.mov + (up.mov || 0), vis = d.vis + (up.vis || 0);
+    const am = 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd = (up.acc || 0) * IK.UPG.acc.step;
+    const ammo = d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : null;
+    const bonus = (v, b, unit) => b ? ' <span class="up">(' + v + '+' + b + (unit || '') + ')</span>' : '';
+    const feat = [];
+    if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない');
+    if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
+    if (d.elite) feat.push('上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
+    const stat = (n, v) => '<div class="st"><small>' + n + '</small><b>' + v + '</b></div>';
+    const ws = d.weapons.map(id => {
+      const w = IK.WEAPONS[id], acc = Math.min(IK.ACC_MAX, w.acc + accAdd), atk = Math.round(w.atk * am * 10) / 10, tags = [];
+      if (w.melee) tags.push('白兵'); if (w.recoil) tags.push('反動' + Math.round(w.recoil * 100) + '%（当てたダメージの分だけ自分も受ける）');
+      if (w.cost === 'ammo') tags.push('弾薬を消費'); if (w.cost === 'mp') tags.push('魔力を消費'); if (w.moveFire === false) tags.push('移動後は撃てない');
+      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.vsGround) tags.push('地上に×' + w.vsGround);
+      return '<div class="wp"><div class="wn"><b>' + esc(w.name) + '</b><span>射程 ' + rng(w) + '　命中 ' + Math.round(acc * 100) + '%' + (accAdd ? ' <span class="up">(+' + Math.round(accAdd * 100) + ')</span>' : '') + '　攻撃 ' + atk + '</span></div>' +
+        (tags.length ? '<div class="mut">' + tags.join('・') + '</div>' : '') + '</div>';
+    }).join('');
+    const box = IK.ui.overlay('<h2>' + esc(d.name) + '</h2><div class="dtl"><div class="dhead">' + icon(t) + '<div class="mut">' + (own ? '所有中' : '未解禁') + '　出撃コスト ' + (own ? M.unitCost(t) : d.cost) + '</div></div>' +
+      '<div class="grid">' + stat('HP', hp + bonus(d.hp, hp - d.hp)) + stat('装甲', d.armor) + stat('移動', mov + bonus(d.mov, mov - d.mov)) + stat('視界', vis + bonus(d.vis, vis - d.vis)) +
+      (ammo !== null ? stat('弾薬', ammo + bonus(d.ammo, ammo - d.ammo)) : '') + (d.fuel < 99 ? stat('燃料', d.fuel) : '') + (d.mp ? stat('魔力', d.mp) : '') + stat('攻撃強化', '+' + Math.round((am - 1) * 100) + '%') + '</div>' +
+      (feat.length ? '<div class="mut ft">' + feat.map(esc).join('<br>') + '</div>' : '') + '<div class="wps">' + ws + '</div></div>' +
+      '<button class="pri" id="dclose">閉じる</button>');
+    paintIcons(box); box.querySelector('#dclose').onclick = IK.ui.closeOverlay;
+  };
+  // 一覧のアイコン（canvas）をタップしたら詳細を開く
+  function bindDetail(root) { root.querySelectorAll('canvas[data-ic]').forEach(c => { c.style.cursor = 'pointer'; c.onclick = ev => { ev.stopPropagation(); S.unitDetail(c.dataset.ic); }; }); }
 
   // ---- ホーム
   S.home = function () {
@@ -56,7 +86,7 @@
       const cost = M.deckCost(dk), cap = M.cap();
       const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>編成</b></div>' +
         '<div class="card"><div class="row"><span>出撃枠 <b>' + dk.length + '/' + g.slots + '</b></span><span>コスト <b class="' + (cost > cap ? 'bad' : '') + '">' + cost + '/' + cap + '</b></span></div>' +
-        '<div class="deckrow">' + (dk.map((t, i) => '<button class="slot" data-rm="' + i + '">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small></button>').join('') || '<span class="mut">タップで追加</span>') + '</div>' +
+        '<div class="deckrow">' + (dk.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-rm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">タップで追加</span>') + '</div>' +
         '<div class="row"><button id="auto">おまかせ編成</button><button id="clear">空にする</button></div></div>' +
         '<div class="list">' + g.owned.map(t => {
           const d = IK.UNITS[t], c = M.unitCost(t), n = dk.filter(x => x === t).length, can = dk.length < g.slots && cost + c <= cap;

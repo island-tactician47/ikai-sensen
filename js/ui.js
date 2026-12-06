@@ -242,10 +242,11 @@
     clearTimeout(timer); if (!rp || !rp.playing) return;
     if (rp.n >= rp.log.length) { rp.playing = false; refresh(); return; }
     const a = rp.log[rp.n++], u = typeof a[1] === 'number' ? E.get(s, a[1]) : null, from = u && { q: u.q, r: u.r };
-    let t = null; if (a[0] === 'a') t = E.get(s, a[2]);
-    E.applyLog(s, a);
+    const t = a[0] === 'a' ? E.get(s, a[2]) : null;
+    const res = E.applyLog(s, a);
     if (a[0] === 'm' && u) tween(u, from);
     refresh();
+    if (a[0] === 'a' && res && u && t) showAttack(u, t, res);   // 弾道・命中・ダメージの演出もリプレイで出す
     timer = setTimeout(rpTick, 450 / rp.speed);
   }
 
@@ -292,5 +293,5 @@
     UI.show('home'); if (IK.screens) IK.screens.home();
     if (P.get('resume') !== null && M.hasBattle()) UI.resume();
   });
-  UI.dbg = () => ({ s, mode, sel, busy, player, rp });
+  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx });
 })(globalThis);

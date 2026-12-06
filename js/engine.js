@@ -398,7 +398,7 @@
     else if (a[0] === 'u') E.undo(s, u);
     else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
-    else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
+    else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) return E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);
     else if (a[0] === 'r') E.resign(s);
   };

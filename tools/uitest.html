@@ -74,6 +74,23 @@ async function deck() {
   ok(button('編成', $('screen')), '編成画面'); await sleep(50);
   button('おまかせ', $('screen')); await sleep(50);
   let v = M.validateDeck(g.deck); ok(v.ok && g.deck.length > 0, 'おまかせ編成は有効 (' + g.deck.join(',') + ')');
+  { // 部隊の詳細: アイコンをタップ（編成の一覧・編成枠・強化・解禁）
+    const ov = () => $('ovbox').innerHTML, open = () => $('ov').classList.contains('on');
+    const ic = [...document.querySelectorAll('#screen .list canvas[data-ic]')].find(c => c.dataset.ic === 'inf'); ic.click(); await sleep(20);
+    ok(open() && ov().includes('歩兵') && ov().includes('HP') && ov().includes('射程') && ov().includes('命中') && ov().includes('銃剣') && ov().includes('小銃'), '詳細: 編成の一覧のアイコンで開く（HP・武器の射程・命中）');
+    ok(ov().includes('攻撃 '), '詳細: 武器の攻撃力が出る');
+    IK.ui.closeOverlay();
+    const slot = document.querySelector('.slot canvas[data-ic]'); const n0 = g.deck.length; slot.click(); await sleep(20);
+    ok(open() && g.deck.length === n0, '詳細: 編成枠のアイコンをタップしても外れず詳細が開く'); IK.ui.closeOverlay();
+    document.querySelector('[data-rm]').click(); await sleep(20); ok(g.deck.length === n0 - 1 && !open(), '詳細: ×ボタンで編成から外せる');
+    // 強化が反映される（HP・命中・弾数）。自走砲を持たせて確認
+    g.owned.push('art'); g.upg.art = { hp: 2, atk: 0, acc: 3, ammo: 2, mov: 0, vis: 0 }; IK.screens.unitDetail('art'); const t = ov();
+    ok(t.includes('(' + IK.UNITS.art.hp + '+' + 2 * IK.UPG.hp.step + ')') && t.includes('+15') && t.includes('弾薬'), '詳細: 強化した分が HP・命中・弾薬に反映される');
+    IK.ui.closeOverlay(); IK.screens.unitDetail('tankE'); ok(open() && ov().includes('次世代戦車') && ov().includes('未解禁'), '詳細: 未解禁の上位ユニットも見られる'); IK.ui.closeOverlay();
+    for (const t2 of Object.keys(IK.UNITS)) { IK.screens.unitDetail(t2); if (!open() || ov().includes('NaN') || ov().includes('undefined')) { ok(false, '詳細: ' + t2 + ' の表示が壊れている'); break; } IK.ui.closeOverlay(); }
+    ok(true, '詳細: 全部隊の詳細が崩れずに開く');
+    g.owned.splice(g.owned.indexOf('art'), 1); delete g.upg.art; IK.ui.home(); button('編成', $('screen')); await sleep(50); button('おまかせ', $('screen')); await sleep(50);
+  }
   const add = [...document.querySelectorAll('[data-add]')];
   let n = 0; for (let i = 0; i < 20; i++) { const b = [...document.querySelectorAll('[data-add]')].find(x => !x.disabled); if (!b) break; b.click(); n++; await sleep(10); }
   v = M.validateDeck(g.deck); ok(v.ok && (g.deck.length === g.slots || v.cost >= v.cap - 1), '枠かコスト上限で追加が止まる (' + g.deck.length + '枠 cost' + v.cost + '/' + v.cap + ')');
@@ -107,8 +124,11 @@ async function watch() { // AI同士で決着まで → リプレイが一致
   const fin = await until(() => dbg().s.winner, 120000); const s = dbg().s;
   ok(fin, '観戦が決着 (' + s.winner + ' ' + s.reason + ' turn ' + s.turn + ')');
   const sig = x => JSON.stringify(x.units.map(u => [u.id, u.q, u.r, u.hp, u.ammo, u.fuel]));
-  const first = sig(s); IK.ui.replay(s); const rp = dbg();
-  await until(() => !dbg().rp.playing, 120000);
+  const first = sig(s); const played = {}, orig = IK.audio.play; IK.audio.play = n => { played[n] = (played[n] || 0) + 1; };
+  IK.ui.replay(s); const rp = dbg(); let sawLine = false;
+  await until(() => { if (dbg().fx.some(x => x.kind === 'line')) sawLine = true; return !dbg().rp.playing; }, 120000);
+  IK.audio.play = orig;
+  ok(sawLine && (played.shot || 0) > 0 && ((played.hit || 0) + (played.boom || 0) + (played.miss || 0) + (played.slash || 0)) > 0, 'リプレイでも弾道と命中の演出・効果音が出る (弾道' + (played.shot || 0) + ' 命中' + (played.hit || 0) + ')');
   ok(sig(dbg().s) === first && dbg().s.winner === s.winner, 'リプレイの最終状態が一致 (' + s.log.length + '手)');
   ok(IK.engine.replayTo(s.log, s.opts).winner === s.winner, 'replayTo も一致');
 }

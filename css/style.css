@@ -48,7 +48,7 @@ canvas.ic{width:44px;height:44px;flex:0 0 44px}
 .item.col{flex-direction:column;align-items:stretch}.item .body{flex:1;min-width:0}
 .item button{flex:0 0 auto;min-width:64px}
 .cost{font-size:12px;color:#ffe9a0}
-.slot{flex:0 0 auto;min-width:0;min-height:0;padding:4px;background:#2c3345;display:flex;flex-direction:column;align-items:center}.slot small{font-size:10px}
+.slot{flex:0 0 auto;min-width:0;min-height:0;padding:4px;background:#2c3345;border-radius:8px;display:flex;flex-direction:column;align-items:center}.slot .rm{min-height:0;min-width:0;width:100%;margin-top:3px;padding:2px 0;font-size:12px;background:#4a2f33}.slot small{font-size:10px}
 .upg{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .ur{display:flex;align-items:center;gap:8px;font-size:13px}.ur>span:first-child{width:36px}.ur .pips{flex:1;display:flex;gap:4px}
 .pips i{width:14px;height:10px;border-radius:3px;background:#3a4256}.pips i.f{background:#ffcf4a}
@@ -63,3 +63,11 @@ textarea{width:100%;background:#161a22;color:#cfd5e2;border:1px solid #34405a;bo
 .evt{background:#3d4a66;color:#cfe0ff;border-radius:4px;padding:0 6px}
 .story{color:#cfd5e2;font-style:italic}.evtline{color:#cfe0ff}
 #cfg{grid-column:1/-1}
+
+#ov .dtl{text-align:left}#ov .dhead{display:flex;align-items:center;gap:10px;margin-bottom:8px}#ov .dhead canvas{width:64px;height:64px}
+#ov .dtl .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#ov .dtl .st{background:#161a22;border-radius:8px;padding:6px 4px;text-align:center}
+#ov .dtl .st small{display:block;color:#8e97ad;font-size:11px}#ov .dtl .st b{font-size:15px}#ov .dtl .up{color:#7fd69a;font-size:11px;font-weight:400}
+#ov .dtl .ft{margin:8px 0;font-size:12px;line-height:1.6}#ov .dtl .wps{margin-top:8px;display:grid;gap:6px}
+#ov .dtl .wp{background:#161a22;border-radius:8px;padding:8px 10px}#ov .dtl .wn{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+#ov .dtl .wn span{color:#cfd5e2}#ov .dtl .mut{font-size:11px;color:#8e97ad;margin-top:3px}
+.ic{cursor:pointer}
