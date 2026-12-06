@@ -44,10 +44,13 @@ async function flow() {
   tap(me.q, me.r); ok(dbg().mode === 'sel', '部隊を選択');
   const reach = E.reach(s, me), tgt = Object.keys(reach).map(k => k.split(',').map(Number)).find(p => (p[0] !== me.q || p[1] !== me.r));
   tap(tgt[0], tgt[1]); ok(dbg().mode === 'moved' && me.q === tgt[0] && me.r === tgt[1], '移動');
-  ok(M.hasBattle() === true || true, '（移動後）');
+  ok(!!me.from && /移動確定/.test($('btns').textContent) && /取り消し/.test($('btns').textContent), '移動後は「移動確定」「取り消し」が出る（未確定）');
   button('取り消し', $('btns')); await sleep(50);
   ok(me.q === c0.q && me.r === c0.r && dbg().mode === 'idle', '取り消しで元の位置');
-  tap(me.q, me.r); tap(tgt[0], tgt[1]); ok(button('待機', $('btns')), '待機'); await sleep(50);
+  tap(me.q, me.r); tap(tgt[0], tgt[1]);
+  if (me.from) { ok(button('移動確定', $('btns')), '移動確定ボタンを押す'); await sleep(50); ok(!me.from && !/取り消し/.test($('btns').textContent) && /待機/.test($('btns').textContent), '確定後は取り消せない（取り消しボタンが消える）'); }
+  else ok(/接触|確定/.test($('banner').textContent) && !/取り消し/.test($('btns').textContent), '接触による強制確定（取り消しボタンなし）');
+  ok(button('待機', $('btns')), '待機'); await sleep(50);
   ok(me.done === true, '待機で行動済み');
   ok(M.hasBattle(), '自動セーブされている');
   ok(button('ターン終了', $('btns')), 'ターン終了'); await sleep(200);
@@ -311,6 +314,36 @@ async function meta() {
     const h = mk(); const sc = E.spawn(h, 'inf', 3, 5); E.spawn(h, 'skel', 5, 5);
     IK.ZOC = false; const offN = Object.keys(E.reach(h, sc)).length, zOff = E.zocSet(h, 'blue').size; IK.ZOC = true;
     ok(zOff === 0 && offN === Object.keys(off).length && offN > Object.keys(E.reach(h, sc)).length, 'ZOC: IK.ZOC=false で従来どおり（すり抜け可）に戻せる');
+  }
+  { // 視界は移動の確定後に更新・接触で強制確定
+    const H = IK.hex, mk3 = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
+    let s = mk3(); const me = E.spawn(s, 'inf', 2, 5), foe = E.spawn(s, 'skel', 6, 5);
+    ok(!E.canSee(s, 'blue', foe), '視界: 開始時は敵が見えない');
+    E.move(s, me, 3, 5);
+    ok(me.from && !E.canSee(s, 'blue', foe), '視界: 移動しただけ（未確定）では敵が見えない');
+    E.undo(s, me); ok(!E.canSee(s, 'blue', foe) && me.q === 2, '視界: 取り消しても何も分からない');
+    E.move(s, me, 3, 5); ok(E.confirm(s, me) && E.canSee(s, 'blue', foe) && !E.undo(s, me), '視界: 移動確定で敵が見え、取り消せなくなる');
+    s = mk3(); const m2 = E.spawn(s, 'inf', 2, 5), f2 = E.spawn(s, 'skel', 5, 5);
+    ok(E.canSee(s, 'blue', f2), '接触: 準備（敵は見えている）');
+    E.move(s, m2, 4, 5); ok(m2.from === null && E.undo(s, m2) === false && m2.q === 4, '接触: ZOC のマスで止まると強制確定（取り消せない）');
+    s = mk3(); const m3 = E.spawn(s, 'inf', 2, 5), f3 = E.spawn(s, 'skel', 6, 5);
+    E.move(s, m3, 5, 5); ok(!m3.from && E.canSee(s, 'blue', f3) && !E.undo(s, m3), '接触: 見えない敵の隣で止まっても強制確定（その場で敵が見える）');
+    s = mk3(); const m4 = E.spawn(s, 'inf', 2, 5), f4 = E.spawn(s, 'skel', 6, 5);
+    E.move(s, m4, 3, 5); E.endTurn(s); ok(m4.from === null && E.canSee(s, 'blue', f4), '視界: ターン終了で未確定の移動は確定する');
+    { // ログ再生: 移動→確定→移動→取り消しの後でも、位置・未確定の状態・視界が一致する
+      const g = IK.battle.create({ seed: 5, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }, { type: 'inf', upg: {} }], event: 'none' });
+      const bl = g.units.filter(u => u.side === 'blue'), pick = u => Object.keys(E.reach(g, u)).map(k => k.split(',').map(Number)).find(c => c[0] !== u.q || c[1] !== u.r);
+      let c1 = pick(bl[0]); E.move(g, bl[0], c1[0], c1[1]); E.confirm(g, bl[0]);
+      let c2 = pick(bl[1]); E.move(g, bl[1], c2[0], c2[1]); E.undo(g, bl[1]);
+      const c3 = pick(bl[1]); E.move(g, bl[1], c3[0], c3[1]);   // 未確定のまま
+      const rp = E.replayTo(g.log, g.opts), same = g.units.every(u => { const v = E.get(rp, u.id); return v && v.q === u.q && v.r === u.r && !!v.from === !!u.from; });
+      ok(same && g.log.some(x => x[0] === 'c') && g.units.filter(u => u.side === 'red').every(u => E.canSee(g, 'blue', u) === E.canSee(rp, 'blue', E.get(rp, u.id))), 'ログ再生: 移動確定・取り消しを含めて位置と視界が一致する');
+    }
+    // AI: 動く前に見えていない敵は、仮の移動先からの視界でも狙えない
+    s = mk3(); s.side = 'red'; const rs = E.spawn(s, 'skel', 6, 5), bl = E.spawn(s, 'inf', 2, 5); const hp0 = bl.hp;
+    const st = IK.ai.step(s); ok(st && st.kind === 'move' && bl.hp === hp0, 'AI: 動く前に見えていない敵へは、仮の移動先から覗いて攻撃しない');
+    s = mk3(); s.side = 'red'; const rs2 = E.spawn(s, 'skel', 4, 5), bl2 = E.spawn(s, 'inf', 2, 5);
+    const st2 = IK.ai.step(s); ok(st2 && st2.kind === 'attack', 'AI: 動く前から見えている敵は攻撃する');
   }
   { // 命中強化
     const mk2 = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };

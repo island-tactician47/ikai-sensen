@@ -16,11 +16,12 @@
     const side = u.side, lv = level(s, side);
     const reach = E.reach(s, u), q0 = u.q, r0 = u.r, m0 = u.moved, ws = E.weaponsOf(u);
     const flagId = s.mission.flagId;
+    const known = new Set(s.units.filter(o => o.side !== side && E.canSee(s, side, o)));   // 動く前に見えている敵だけを狙う（仮の移動先からの視界は使わない）
     for (const k in reach) {
       const [q, r] = k.split(',').map(Number), moved = (q !== q0 || r !== r0) || m0, pos = { q, r };
       u.q = q; u.r = r; u.moved = moved;
       for (const w of ws) {
-        for (const t of E.targetsFor(s, u, pos, w, moved)) {
+        for (const t of E.targetsFor(s, u, pos, w, moved, known)) {
           const pv = E.preview(s, u, pos, t, w), dmg = Math.min(t.hp, pv.dmg);
           let score = pv.acc * dmg * unitVal(t);
           if (t.id === flagId && side === 'blue') score *= 1.8;

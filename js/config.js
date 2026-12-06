@@ -280,7 +280,8 @@ IK.VERSION = '0.3';
     extreme: { name: '極',   enemy: 1.35, boss: 2, mult: 2.0, ai: 2, defMul: 1.25, text: '大幅に不利・強化ボス' },
   };
   IK.DMG_SCALE = 1.0;      // 全ダメージの倍率（HP を2倍にして表示の刻みを細かくした。1戦の長さの調整に使う）
-  IK.ENEMY_SCALE = 1.6;   // 敵予算の全体倍率（シミュで調整）
+  IK.STAGE_ENEMY_MUL = 0.85;   // キャンペーンの敵の数の倍率（シミュで調整）
+  IK.ENEMY_SCALE = 1.5;   // 敵予算の全体倍率（シミュで調整）
   IK.BOSS_HP_EXTREME = 1.25;
   // 敵編成の傾向（種類ごとの重み）
   IK.TENDENCY = [

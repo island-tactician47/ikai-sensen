@@ -116,7 +116,8 @@
     if (mode === 'moved' || mode === 'sel') {
       for (const w of E.weaponsOf(sel)) btn(w.name + ' 射' + rng(w) + (w.cost === 'ammo' ? ' 弾' + sel.ammo : w.cost === 'mp' ? ' 魔' + sel.mp : ''), w.id === wsel ? 'pri' : '', () => { wsel = w.id; setTargets(sel, sel, true); refresh(); }, !E.usable(sel, w));
     }
-    if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); }); return; }
+    if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); if (sel.from) btn('移動確定', 'pri', () => { E.confirm(s, sel); setTargets(sel, sel); refresh(); autosave(); snd('select'); banner('視界を更新', 700); });
+      if (sel.from) btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); }); return; }
     if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); return; }
     btn('ターン終了', 'pri', endPlayerTurn);
     btn('投了', 'warn', askResign);
@@ -262,7 +263,7 @@
     }
     if (mode === 'sel') {
       if (at && targets.includes(at)) { const res = E.attack(s, sel, at, atWeapon()), a = sel; showAttack(a, at, res); deselect(); refresh(); autosave(); checkEnd(); return; }
-      if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); return; }
+      if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); if (!sel.from && (p.q !== from.q || p.r !== from.r)) { banner('敵と接触！移動確定', 1100); snd('select'); } return; }
       if (at && at.side === player && !at.done && at !== sel) { select(at); return; }
       deselect(); inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh(); return;
     }

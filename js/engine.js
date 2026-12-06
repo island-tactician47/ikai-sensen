@@ -123,15 +123,16 @@
   E.inRange = function (w, a, b, aPos) { const d = E.unitDist(a, aPos || a, b); return d >= w.rmin && d <= w.rmax; };
 
   // ---- 索敵: 味方の視界の和。視界の外の敵は見えず、狙えない（反撃は視界に関係なく可）
-  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, u.q, u.r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : 0));
+  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : 0));
   E.visSet = function (s, side) {
     const own = s.units.filter(u => u.side === side);
-    const sig = own.map(u => u.id + ':' + u.q + ',' + u.r).join('|');
+    const vp = u => u.from || u;   // 移動が未確定の間は、元の位置から見る（動かして覗き、取り消す偵察を防ぐ）
+    const sig = own.map(u => u.id + ':' + vp(u).q + ',' + vp(u).r).join('|');
     s._vis = s._vis || {};
     if (s._vis[side] && s._vis[side].sig === sig) return s._vis[side].set;
     const set = new Set();
     for (const u of own) {
-      for (const p of H.ring(u, 0, E.visOf(s, u))) set.add(H.key(p.q, p.r));
+      for (const p of H.ring(vp(u), 0, E.visOf(s, u))) set.add(H.key(p.q, p.r));
     }
     s._vis[side] = { sig, set }; return set;
   };
@@ -143,9 +144,9 @@
   };
 
   // pos から武器 w で撃てる敵
-  E.targetsFor = function (s, u, pos, w, moved) {
+  E.targetsFor = function (s, u, pos, w, moved, known) {
     if (!E.usable(u, w, moved)) return [];
-    return s.units.filter(o => o.side !== u.side && E.canSee(s, u.side, o) && E.inRange(w, u, o, pos));
+    return s.units.filter(o => o.side !== u.side && (known ? known.has(o) : E.canSee(s, u.side, o)) && E.inRange(w, u, o, pos));
   };
   E.needsSupply = u => E.weaponsOf(u).some(w => (w.cost === 'ammo' && u.ammo <= 0) || (w.cost === 'mp' && u.mp <= 0));
 
@@ -199,8 +200,17 @@
     log(s, ['m', u.id, q, r]);
     u.from = { q: u.q, r: u.r, fuel: u.fuel };
     if (q !== u.q || r !== u.r) { u.moved = true; u.fuel -= reach[k]; }
-    u.q = q; u.r = r; return true;
+    u.q = q; u.r = r;
+    if (E.inContact(s, u)) u.from = null;   // 敵と接触したら、その時点で移動は確定（取り消せない）
+    return true;
   };
+  // 敵（視界外でも）と隣り合っているか。接触した移動は強制確定になる
+  E.inContact = function (s, u) {
+    for (const c of E.cells(u)) for (const n of H.neighbors(c.q, c.r)) { const o = E.unitAt(s, n.q, n.r); if (o && o.side !== u.side) return true; }
+    return false;
+  };
+  // 移動の確定: 取り消せなくなり、視界が新しい位置から更新される
+  E.confirm = function (s, u) { if (!u.from) return false; log(s, ['c', u.id]); u.from = null; return true; };
   E.undo = function (s, u) {
     if (!u.from) return false;
     log(s, ['u', u.id]);
@@ -311,6 +321,7 @@
   E.endTurn = function (s) {
     if (s.winner) return;
     log(s, ['e']);
+    for (const u of s.units) if (u.side === s.side) u.from = null;
     E.settle(s, s.side); E.checkWin(s); if (s.winner) return;
     s.side = s.side === 'blue' ? 'red' : 'blue';
     if (s.side === 'blue') {
@@ -371,6 +382,7 @@
     if (typeof a[1] === 'number' && !u) return;
     if (a[0] === 'm') E.move(s, u, a[2], a[3]);
     else if (a[0] === 'u') E.undo(s, u);
+    else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
     else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);

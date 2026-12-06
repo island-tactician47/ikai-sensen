@@ -206,7 +206,8 @@
     const bossHp = diff.boss >= 2 ? IK.BOSS_HP_EXTREME : 1;
     if (stage.flag) { const f = placeBoss(s, stage.flag, D(stage.flag).boss ? bossHp : 1); s.mission.flagId = f.id; s.flagUnit = f; }
     if (stage.boss) { const b = placeBoss(s, stage.boss, bossHp); s.bossId = b.id; }
-    for (const t of stage.enemies) if (!placeEnemy(s, t, 3)) s.stats.dropped++;
+    const en = stage.enemies.slice(0, Math.max(1, Math.round(stage.enemies.length * (IK.STAGE_ENEMY_MUL || 1))));   // 面の敵の数の全体倍率（リストの後ろから外す）
+    for (const t of en) if (!placeEnemy(s, t, 3)) s.stats.dropped++;
     for (const w of stage.waves || []) s.waves.push({ turn: w.turn, types: w.types.slice() });
     if (s.opts.event === 'reinforce') s.waves.push({ turn: 3, types: ['skel', 'skel', 'knight'], event: true });
     s.tend = { name: '固定' };
