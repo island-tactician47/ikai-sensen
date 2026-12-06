@@ -68,7 +68,7 @@
     if (d.noTank) feat.push('山に入れない'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
     if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
     if (d.heads) feat.push('首' + u.heads + '/' + d.heads + '本（切れた分だけ攻撃力低下。2ターンで1本再生）'); if (d.summonEvery) feat.push(d.summonEvery + 'ターンごとに召喚');
-    if (d.phase2) feat.push('HP半分で強化'); if (u.atkMul > 1.001) feat.push('攻撃+' + Math.round((u.atkMul - 1) * 100) + '%');
+    if (d.phase2) feat.push('HP半分で強化'); if (u.atkMul > 1.001) feat.push('攻撃+' + Math.round((u.atkMul - 1) * 100) + '%'); if (u.accAdd > 0.001) feat.push('命中+' + Math.round(u.accAdd * 100) + '%');
     return '<div class="t" style="color:' + (u.side === 'blue' ? '#8db7ff' : '#ff9d92') + '">' + d.name + '</div><div>' + t.join('　') + '</div><div class="sub">移動' + E.movOf(s, u) + '　視界' + E.visOf(s, u) + '　装甲' + d.armor + (feat.length ? '　' + feat.join('・') : '') + '<br>' + E.weaponsOf(u).map(w => wDesc(w, u)).join('<br>') + '</div>';
   }
   function objective() {
@@ -144,7 +144,7 @@
   function refresh() { if (!s) return; hud(); info(); buttons(); draw(); }
   UI.refresh = refresh;
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
-  function draw() { if (s) R.draw(s, { sel, reach, targets, forecast, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
+  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
   function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
   function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
   function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }

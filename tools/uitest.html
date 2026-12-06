@@ -293,6 +293,40 @@ async function meta() {
   const sw = IK.battle.create({ seed: 10, mission: 'defense', diff: 'extreme', deck: M.deckList().length ? M.deckList() : [{ type: 'inf', upg: {} }] });
   const bw = sw.waves.find(w => w.boss); ok(!!bw && bw.hpMul === IK.BOSS_HP_EXTREME, '防衛・極のボス増援にもHP補正が付く');
   const m4 = mk('flagship', 'normal'); ok(E.get(m4, m4.mission.flagId).type === 'general', '旗艦撃破・普通は通常サイズの旗艦');
+  { // ZOC（支配圏）
+    const H = IK.hex, kk = o => Object.keys(o).sort().join('|');
+    const z = mk(); const me = E.spawn(z, 'inf', 3, 5); E.spawn(z, 'skel', 5, 5);
+    IK.ZOC = false; const off = E.reach(z, me); IK.ZOC = true; const on = E.reach(z, me);
+    ok(Object.keys(on).length < Object.keys(off).length && Object.keys(on).every(k => k in off), 'ZOC: 敵の隣のマスで止まり、移動範囲が狭まる');
+    const zs = E.zocSet(z, 'blue'), k64 = H.key(6, 4), k44 = H.key(4, 4);
+    ok(off[k64] === 3 && on[k64] === undefined && zs.has(k64), 'ZOC: 敵の脇（ZOC の奥のマス）へは、手前の ZOC で止まって届かない');
+    ok(on[k44] === 1 && !zs.has(k44) && on[H.key(5, 4)] === 2 && zs.has(H.key(5, 4)), 'ZOC: ZOC のマスには入れて止まれる（手前の通常マスは自由）');
+    ok(Object.keys(on).length > 1 && IK.ZOC, 'ZOC: すり抜けても攻撃できる位置には届く');
+    const e2 = mk(); const a2 = E.spawn(e2, 'inf', 4, 5); E.spawn(e2, 'skel', 5, 5);
+    ok(Object.keys(E.reach(e2, a2)).length > 1, 'ZOC: ZOC の中にいても、そこから出る移動はできる');
+    const f = mk(); const m1 = E.spawn(f, 'inf', 0, 10); E.spawn(f, 'skel', 6, 4);
+    ok(E.zocSet(f, 'blue').size === 0, 'ZOC: 視界外の敵は支配圏を作らない（位置が漏れない）');
+    const g = mk(); E.spawn(g, 'inf', 3, 5); E.spawn(g, 'skel', 5, 5);
+    ok(E.zocSet(g, 'blue').size > 0 && E.zocSet(g, 'red').size > 0, 'ZOC: 視界内の敵は支配圏を作り、両軍に効く');
+    const h = mk(); const sc = E.spawn(h, 'inf', 3, 5); E.spawn(h, 'skel', 5, 5);
+    IK.ZOC = false; const offN = Object.keys(E.reach(h, sc)).length, zOff = E.zocSet(h, 'blue').size; IK.ZOC = true;
+    ok(zOff === 0 && offN === Object.keys(off).length && offN > Object.keys(E.reach(h, sc)).length, 'ZOC: IK.ZOC=false で従来どおり（すり抜け可）に戻せる');
+  }
+  { // 命中強化
+    const mk2 = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
+    const s = mk2(), a0 = E.spawn(s, 'inf', 3, 5), a3 = E.spawn(s, 'inf', 3, 6, { acc: 3 }), a5 = E.spawn(s, 'inf', 3, 7, { acc: 5 });
+    const w = E.weaponsOf(a0).find(x => x.id === 'rifle') || E.weaponsOf(a0)[0];
+    ok(Math.abs(E.accOf(s, w, a3) - (E.accOf(s, w, a0) + 0.15)) < 1e-9, '命中強化: 1段で+5ポイント（3段で+15）');
+    ok(E.accOf(s, { acc: 0.9 }, a5) === IK.ACC_MAX, '命中強化: 上限98%');
+    const m = IK.meta; m.reset(); const g = m.get(); g.points = 50; const p0 = g.points;
+    ok(m.buyUpg('inf', 'acc') && g.upg.inf.acc === 1 && g.points === p0 - 1, '命中強化を購入（1段目は1点）');
+    ok(m.unitCost('inf') === IK.UNITS.inf.cost, '命中1段ではコストは変わらない');
+    for (let i = 0; i < 4; i++) m.buyUpg('inf', 'acc');
+    ok(g.upg.inf.acc === 5 && !m.buyUpg('inf', 'acc') && m.unitCost('inf') === IK.UNITS.inf.cost + 1, '命中5段で最大・出撃コスト+1');
+    const b = IK.battle.create({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: { acc: 2 } }], event: 'none' });
+    ok(b.units.some(u => u.side === 'blue' && Math.abs(u.accAdd - 0.1) < 1e-9), '命中強化は出撃した部隊に反映される');
+    const rl = E.replayTo(b.log, b.opts); ok(!!rl, '命中強化つきでもリプレイが成立');
+  }
 }
 window.addEventListener('load', async () => {
   try { await ({ flow, deck, shop, watch, boss, meta, feat }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }

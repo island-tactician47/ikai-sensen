@@ -85,7 +85,7 @@
             const U = IK.UPG[k], lv = u[k] || 0, c = M.upgNext(t, k), pips = U.costs.map((_, i) => '<i class="' + (i < lv ? 'f' : '') + '"></i>').join('');
             return '<div class="ur"><span>' + U.name + '</span><span class="pips">' + pips + '</span><button data-up="' + t + ':' + k + '" ' + (c === null || g.points < c ? 'disabled' : '') + '>' + (c === null ? '最大' : c + '点') + '</button></div>';
           }).join('') + '</div></div>';
-      }).join('') + '</div><div class="mut note">移動・索敵は1違うだけで戦い方が変わるため高価です。強化した部隊は出撃コストが上がります。</div>';
+      }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動・索敵は1違うだけで戦い方が変わるため高価です。強化した部隊は出撃コストが上がります。</div>';
     } else if (tab === 'unlock') {
       const locked = blue().filter(t => !g.owned.includes(t));
       body = '<div class="list">' + (locked.map(t => {

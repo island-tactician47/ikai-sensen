@@ -1,7 +1,8 @@
 // データと調整値。ユニットの差はここだけで表す。名前空間は IK。
 (function (G) {
   const IK = G.IK = G.IK || {};
-  IK.W = 9; IK.H = 11; IK.VERSION = '0.3';
+  IK.W = 9; IK.H = 11; IK.ZOC = true;   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
+IK.VERSION = '0.3';
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
@@ -244,14 +245,16 @@
   IK.START_DECK = ['inf', 'inf', 'tank', 'art', 'scout'];
 
   // ---- 強化（部隊の種類ごと）。costs は 1 段ごとの必要ポイント
+  IK.ACC_MAX = 0.98;
   IK.UPG = {
     hp:  { name: 'HP',   step: 4,    costs: [1, 1, 2, 2, 3] },
     atk: { name: '攻撃', step: 0.08, costs: [1, 2, 2, 3, 4] },
+    acc: { name: '命中', step: 0.05, costs: [1, 2, 2, 3, 4] },   // 命中率 +5 ポイント／段（上限 ACC_MAX）
     mov: { name: '移動', step: 1,    costs: [6, 12] },
     vis: { name: '索敵', step: 1,    costs: [5, 10] },
   };
-  // 強化した部隊の出撃コスト加算: floor((hp+atk)/5) + mov + vis
-  IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0)) / 5) + (u.mov || 0) + (u.vis || 0); };
+  // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov + vis
+  IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0) + (u.vis || 0); };
 
   // ---- 成長の価格（戦勝点）
   IK.META = {

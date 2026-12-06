@@ -70,7 +70,8 @@
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
       terrainArt(t, ce.x, ce.y, size * 0.62);
       if (view.vis && !view.vis.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(8,12,22,.5)'; ctx.fill(); }
-      if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+      if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+        if (view.zoc && view.zoc.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,90,80,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,130,120,.9)'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); } }
     }
     // 本陣と占領地点
     { const ce = R.center(s.hq.q, s.hq.r);

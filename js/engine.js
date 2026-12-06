@@ -41,7 +41,7 @@
   // 戦場イベントの補正はここに集約する（予想・実際・AI がすべて同じ値を使う）
   const evOf = s => (s.opts && s.opts.event) || 'none';
   E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0));
-  E.accOf = (s, w, a) => w.acc * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1);
+  E.accOf = (s, w, a) => Math.min(IK.ACC_MAX, (w.acc + (a.accAdd || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1));
   E.headsMul = u => { const d = D(u); return d.heads ? Math.max(1 / d.heads, u.heads / d.heads) : 1; };
 
   function passable(type, terr) {
@@ -61,11 +61,11 @@
     return true;
   };
 
-  // ---- 部隊の生成。upg = { hp, atk, mov, vis }（段数）
+  // ---- 部隊の生成。upg = { hp, atk, acc, mov, vis }（段数）
   E.spawn = function (s, type, q, r, upg, extra) {
     const d = IK.UNITS[type], up = upg || {};
     const maxhp = Math.round((d.hp + (up.hp || 0) * IK.UPG.hp.step) * ((extra && extra.hpMul) || 1));
-    const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step,
+    const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
       ammo: d.ammo, fuel: d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
     if (d.heads) u.heads = d.heads;
     if (extra && extra.by) u.by = extra.by;
@@ -73,13 +73,26 @@
   };
 
   // 移動範囲: Map key -> コスト（自分の位置を含む）。敵は通れず、味方は通過のみ可。
+  // ZOC（支配圏）: 視界内の敵（武器持ち）の占有マスに隣り合うマス。入ると移動が止まる（出る分には自由）。
+  // 視界外の敵は含めない（移動範囲の欠け方で見えない敵の位置が漏れるため）。
+  E.zocSet = function (s, side) {
+    const z = new Set();
+    if (!IK.ZOC) return z;
+    for (const o of s.units) {
+      if (o.side === side || !IK.UNITS[o.type].weapons.length || !E.canSee(s, side, o)) continue;
+      for (const c of E.cells(o)) for (const n of H.neighbors(c.q, c.r)) z.add(H.key(n.q, n.r));
+    }
+    return z;
+  };
   E.reach = function (s, u) {
-    const budget = Math.min(E.movOf(s, u), u.fuel);
+    const budget = Math.min(E.movOf(s, u), u.fuel), zoc = E.zocSet(s, u.side);
+    const inZoc = (q, r) => E.cellsAt(u.type, q, r).some(c => zoc.has(H.key(c.q, c.r)));
     const best = { [H.key(u.q, u.r)]: 0 }, open = [{ q: u.q, r: u.r, c: 0 }];
     while (open.length) {
       open.sort((a, b) => a.c - b.c);
       const p = open.shift();
       if (p.c > best[H.key(p.q, p.r)]) continue;
+      if (zoc.size && (p.q !== u.q || p.r !== u.r) && inZoc(p.q, p.r)) continue;   // ZOC に入ったら、そこで止まる
       for (const n of H.neighbors(p.q, p.r)) {
         if (!H.inMap(n.q, n.r) || !E.fits(s, u.type, n.q, n.r)) continue;
         let blocked = false;
