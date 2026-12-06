@@ -7,6 +7,8 @@
   const ms = q.get('mission')||'annihilate', ds = q.get('diff')||'normal', owned = q.get('owned')==='all' ? Object.keys(IK.UNITS).filter(t=>IK.UNITS[t].side==='blue') : IK.START_OWNED;
   const cap = +(q.get('cap')||IK.META.capStart), slots = +(q.get('slots')||IK.META.slotsStart);
   if (q.get('o')) q.get('o').split(',').forEach(kv => { const [k, v] = kv.split(':'); const path = k.split('.'); let o = IK; for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = +v; }); // 例 o=DMG_SCALE:0.5,ENEMY_SCALE:1.3
+  if (q.get('bl') != null || q.get('rl') != null) IK.AI_LEVEL = { blue: q.get('bl') != null ? +q.get('bl') : null, red: q.get('rl') != null ? +q.get('rl') : null };   // AIの強さを両軍別に指定
+  if (q.get('off')) { IK.AI_OFF = {}; q.get('off').split(',').forEach(k => IK.AI_OFF[k] = 1); }   // 難しいAIの機能を個別に切る
   const lines = []; let allErr = 0;
   if (q.get('stage')) { // キャンペーン: 手持ち = 初期 + それまでの報酬、編成 = その面の上限
     const ids = q.get('stage') === 'all' ? IK.CAMPAIGN.map(x => x.id) : q.get('stage').split(',');

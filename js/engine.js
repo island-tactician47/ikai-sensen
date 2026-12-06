@@ -61,12 +61,12 @@
     return true;
   };
 
-  // ---- 部隊の生成。upg = { hp, atk, acc, mov, vis }（段数）
+  // ---- 部隊の生成。upg = { hp, atk, acc, mov, vis, ammo }（段数）
   E.spawn = function (s, type, q, r, upg, extra) {
     const d = IK.UNITS[type], up = upg || {};
     const maxhp = Math.round((d.hp + (up.hp || 0) * IK.UPG.hp.step) * ((extra && extra.hpMul) || 1));
     const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
-      ammo: d.ammo, fuel: d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
+      ammo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, maxAmmo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, fuel: d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
     if (d.heads) u.heads = d.heads;
     if (extra && extra.by) u.by = extra.by;
     s.units.push(u); return u;
@@ -84,7 +84,10 @@
     }
     return z;
   };
-  E.reach = function (s, u) {
+  // real=true のときは、視界に関係なく実際の敵の位置で計算する（E.move の解決用）。通常は視界外の敵を「いない」ものとして扱い、
+  // 移動範囲の欠けから見えない敵の位置が漏れないようにする（実際に敵がいて行けなかったときは E.move が敵の手前で止める）
+  E.reach = function (s, u, real) {
+    const hid = o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o);
     const budget = Math.min(E.movOf(s, u), u.fuel), zoc = E.zocSet(s, u.side);
     const inZoc = (q, r) => E.cellsAt(u.type, q, r).some(c => zoc.has(H.key(c.q, c.r)));
     const best = { [H.key(u.q, u.r)]: 0 }, open = [{ q: u.q, r: u.r, c: 0 }];
@@ -96,7 +99,7 @@
       for (const n of H.neighbors(p.q, p.r)) {
         if (!H.inMap(n.q, n.r) || !E.fits(s, u.type, n.q, n.r)) continue;
         let blocked = false;
-        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && o.side !== u.side) { blocked = true; break; } }
+        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && o.side !== u.side && !hid(o)) { blocked = true; break; } }
         if (blocked) continue;
         const c = p.c + stepCost(u.type, E.terrainAt(s, n.q, n.r)), k = H.key(n.q, n.r);
         if (c <= budget && (best[k] === undefined || c < best[k])) { best[k] = c; open.push({ q: n.q, r: n.r, c }); }
@@ -105,7 +108,7 @@
     const out = {};
     for (const k in best) {
       const [q, r] = k.split(',').map(Number); let free = true;
-      for (const cell of E.cellsAt(u.type, q, r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u) { free = false; break; } }
+      for (const cell of E.cellsAt(u.type, q, r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && !hid(o)) { free = false; break; } }
       if (free) out[k] = best[k];
     }
     return out;
@@ -148,6 +151,7 @@
     if (!E.usable(u, w, moved)) return [];
     return s.units.filter(o => o.side !== u.side && (known ? known.has(o) : E.canSee(s, u.side, o)) && E.inRange(w, u, o, pos));
   };
+  E.maxAmmo = u => u.maxAmmo !== undefined ? u.maxAmmo : D(u).ammo;   // 強化込みの最大弾数（古いセーブは種類の既定値）
   E.needsSupply = u => E.weaponsOf(u).some(w => (w.cost === 'ammo' && u.ammo <= 0) || (w.cost === 'mp' && u.mp <= 0));
 
   // 武器 w で攻撃側 a（体力 aHp）が、t に与えるダメージ（命中したとき）。a・t は現在の位置にいるものとして測る
@@ -197,10 +201,20 @@
   E.move = function (s, u, q, r) {
     const reach = E.reach(s, u), k = H.key(q, r);
     if (reach[k] === undefined) return false;
-    log(s, ['m', u.id, q, r]);
+    let dest = { q, r }, cost = reach[k];
+    if (IK.FOG) {   // 見えない敵に阻まれたら、実際に行ける中で目的地に最も近いマスで止まる（敵と接触＝強制確定）
+      const real = E.reach(s, u, true);
+      if (real[k] !== undefined) cost = real[k];
+      else {
+        let b = null;
+        for (const kk in real) { const [a, c] = kk.split(',').map(Number), d = H.dist({ q: a, r: c }, { q, r }); if (!b || d < b.d || (d === b.d && real[kk] < b.c)) b = { d, c: real[kk], q: a, r: c }; }
+        dest = { q: b.q, r: b.r }; cost = b.c;
+      }
+    }
+    log(s, ['m', u.id, q, r]);   // 元の目的地を記録する（再生しても同じ結果になる）
     u.from = { q: u.q, r: u.r, fuel: u.fuel };
-    if (q !== u.q || r !== u.r) { u.moved = true; u.fuel -= reach[k]; }
-    u.q = q; u.r = r;
+    if (dest.q !== u.q || dest.r !== u.r) { u.moved = true; u.fuel -= cost; }
+    u.q = dest.q; u.r = dest.r;
     if (E.inContact(s, u)) u.from = null;   // 敵と接触したら、その時点で移動は確定（取り消せない）
     return true;
   };
@@ -336,10 +350,10 @@
       u.done = false; u.moved = false; u.from = null;
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
       const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
-      if (nearHq || onSupply) { u.ammo = d.ammo; u.fuel = d.fuel; if (d.mp) u.mp = d.mp; }
+      if (nearHq || onSupply) { u.ammo = E.maxAmmo(u); u.fuel = d.fuel; if (d.mp) u.mp = d.mp; }
       else {
         if (d.mp) u.mp = Math.min(d.mp, u.mp + IK.MP_REGEN);
-        if (side === 'red' && d.ammo < 99) u.ammo = Math.min(d.ammo, u.ammo + IK.RED_AMMO_REGEN);
+        if (side === 'red' && d.ammo < 99) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
       }
       if (onSupply) u.hp = Math.min(u.maxhp, u.hp + IK.CITY_HEAL);
     }

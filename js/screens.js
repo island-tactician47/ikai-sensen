@@ -81,16 +81,16 @@
       body = '<div class="list">' + g.owned.map(t => {
         const d = IK.UNITS[t], u = M.upgOf(t);
         return '<div class="item col"><div class="row">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> <span class="cost">コスト' + M.unitCost(t) + '</span><div class="sub">HP ' + (d.hp + (u.hp || 0) * IK.UPG.hp.step) + '　移動 ' + (d.mov + (u.mov || 0)) + '　視界 ' + (d.vis + (u.vis || 0)) + '　攻撃 +' + Math.round((u.atk || 0) * IK.UPG.atk.step * 100) + '%</div></div></div>' +
-          '<div class="upg">' + Object.keys(IK.UPG).map(k => {
+          '<div class="upg">' + Object.keys(IK.UPG).filter(k => IK.upgApplies(t, k)).map(k => {
             const U = IK.UPG[k], lv = u[k] || 0, c = M.upgNext(t, k), pips = U.costs.map((_, i) => '<i class="' + (i < lv ? 'f' : '') + '"></i>').join('');
             return '<div class="ur"><span>' + U.name + '</span><span class="pips">' + pips + '</span><button data-up="' + t + ':' + k + '" ' + (c === null || g.points < c ? 'disabled' : '') + '>' + (c === null ? '最大' : c + '点') + '</button></div>';
           }).join('') + '</div></div>';
       }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動・索敵は1違うだけで戦い方が変わるため高価です。強化した部隊は出撃コストが上がります。</div>';
     } else if (tab === 'unlock') {
-      const locked = blue().filter(t => !g.owned.includes(t));
+      const locked = blue().filter(t => !g.owned.includes(t)).sort((a, b) => (IK.UNITS[a].elite ? 1 : 0) - (IK.UNITS[b].elite ? 1 : 0));
       body = '<div class="list">' + (locked.map(t => {
-        const d = IK.UNITS[t], c = M.unlockCost(t);
-        return '<div class="item">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> <span class="cost">コスト' + d.cost + '</span><div class="sub">' + unitLine(t) + '</div></div><button data-ul="' + t + '" ' + (g.points < c ? 'disabled' : '') + '>' + c + '点</button></div>';
+        const d = IK.UNITS[t], c = M.unlockCost(t), need = d.elite && !g.owned.includes(d.elite);   // 上位は元の兵科が前提
+        return '<div class="item">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> ' + (d.elite ? '<span class="cost">上位</span> ' : '') + '<span class="cost">コスト' + d.cost + '</span><div class="sub">' + unitLine(t) + (need ? '<br>先に「' + esc(IK.UNITS[d.elite].name) + '」の解禁が必要' : '') + '</div></div><button data-ul="' + t + '" ' + (need || g.points < c ? 'disabled' : '') + '>' + c + '点</button></div>';
       }).join('') || '<div class="mut">すべて解禁済みです</div>') + '</div>';
     } else {
       const sc = M.slotNext(), cc = M.capNext();

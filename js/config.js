@@ -2,7 +2,7 @@
 (function (G) {
   const IK = G.IK = G.IK || {};
   IK.W = 9; IK.H = 11; IK.ZOC = true;   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
-IK.VERSION = '0.3';
+IK.VERSION = '0.4';
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
@@ -112,6 +112,26 @@ IK.VERSION = '0.3';
     cells: [[0, 0], [1, 0], [-1, 0], [0, -1]], weak: [0, 0], weakMul: 1.5, heads: 3, regen: 4 };
   IK.UNITS.floater = { side: 'red', name: '浮遊城', kind: 'air', vis: 4, hp: 96, mov: 0, armor: 4, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 0, boss: true, flagship: true,
     cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.5, summon: 'wyvern', summonMax: 3, summonEvery: 2 };
+
+  // ---- 上位ユニット（各兵科の最大強化を上回る攻撃と防御）。元の部隊から生成する。
+  // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
+  // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種。id は 元のid + 'E'
+  IK.ELITE_HP = 24; IK.ELITE_ATK = 1.6;
+  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon'];   // 名前は「次世代」＋元の名前
+
+  IK.ELITE_OF = {};   // 元の id → 上位の id
+  IK.ELITE_BASES.forEach(b => {
+    const base = IK.UNITS[b], id = b + 'E', ws = base.weapons.map(w => {
+      const W = IK.WEAPONS[w], wid = w + 'E';
+      if (!IK.WEAPONS[wid]) IK.WEAPONS[wid] = Object.assign({}, W, { name: W.name + '改', atk: Math.round(W.atk * IK.ELITE_ATK), acc: Math.min(0.95, Math.round((W.acc + 0.05) * 100) / 100), pierce: W.pierce >= 99 ? 99 : W.pierce + 1 });
+      return wid;
+    });
+    IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + 1,
+      ammo: base.ammo < 99 ? base.ammo + 2 : base.ammo });
+    if (base.mp) IK.UNITS[id].mp = base.mp + 2;
+    if (base.heal) IK.UNITS[id].heal = Math.round(base.heal * 1.5);
+    IK.ELITE_OF[b] = id;
+  });
 
   // 固定マップ（9列×11行。奇数行は右へ半マスずれる）。. 平地 f 森 m 山 w 水 c 街 F 砦（占領ミッションの拠点）H 本陣（最下行）
   IK.MAPS = {
@@ -224,7 +244,9 @@ IK.VERSION = '0.3';
     { id: 'defender',    name: '鉄壁',         text: '防衛ミッションに勝利する', reward: 4 },
     { id: 'all_missions',name: '四つの戦場',   text: '4種類のミッションすべてで勝利する', reward: 8 },
     { id: 'extreme_win', name: '極みの戦士',   text: '難易度「極」で勝利する', reward: 15 },
-    { id: 'collector',   name: '全部隊解禁',   text: '連合軍の全部隊を解禁する', reward: 10 },
+    { id: 'collector',   name: '全部隊解禁',   text: '連合軍の全部隊（上位を除く）を解禁する', reward: 10 },
+    { id: 'elite_first', name: '精鋭の証',     text: '上位部隊を初めて解禁する', reward: 5 },
+    { id: 'elite_all',   name: '精鋭の軍団',   text: '連合軍の上位部隊をすべて解禁する', reward: 20 },
     { id: 'maxed',       name: '練磨',         text: '1つの部隊の強化をすべて最大にする', reward: 10 },
     { id: 'full_deck',   name: '大編成',       text: '出撃枠を10、コスト上限を50にする', reward: 10 },
     { id: 'camp_clear',  name: '異界の英雄',   text: 'キャンペーンの全8面をクリアする', reward: 30 },
@@ -250,17 +272,22 @@ IK.VERSION = '0.3';
     hp:  { name: 'HP',   step: 4,    costs: [1, 1, 2, 2, 3] },
     atk: { name: '攻撃', step: 0.08, costs: [1, 2, 2, 3, 4] },
     acc: { name: '命中', step: 0.05, costs: [1, 2, 2, 3, 4] },   // 命中率 +5 ポイント／段（上限 ACC_MAX）
+    ammo:{ name: '弾数', step: 1,    costs: [1, 2, 3, 4] },   // 最大弾数 +1／段（弾薬を使う部隊だけ）
     mov: { name: '移動', step: 1,    costs: [6, 12] },
     vis: { name: '索敵', step: 1,    costs: [5, 10] },
   };
   // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov + vis
+  // その強化項目が部隊に意味を持つか（弾数は弾薬を使う部隊だけ）
+  IK.upgApplies = (t, k) => k !== 'ammo' || IK.UNITS[t].ammo < 99;
   IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0) + (u.vis || 0); };
 
   // ---- 成長の価格（戦勝点）
+  IK.POINT_SCALE = 0.5;   // 1戦で得る戦勝点の全体倍率。全部そろえるのに必要な勝利数（寿命）を決める。tools/econ.py で収支を確認
   IK.META = {
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
-    unlock: { mech: 8, aa: 8, medic: 10, engineer: 10, drone: 12, heli: 16, mlrs: 20 },
+    unlock: { mech: 8, aa: 8, medic: 10, engineer: 10, drone: 12, heli: 16, mlrs: 20,
+      infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };
 
@@ -274,10 +301,10 @@ IK.VERSION = '0.3';
   };
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
   IK.DIFF = {
-    easy:    { name: '易',   enemy: 0.7, boss: 0, mult: 0.5, ai: 0, text: 'こちら有利' },
-    normal:  { name: '普通', enemy: 1.0, boss: 0, mult: 1.0, ai: 1, text: '公平' },
-    hard:    { name: '難',   enemy: 1.1, boss: 1, mult: 1.5, ai: 1, defMul: 1.2, text: '不利・ボスが出る' },
-    extreme: { name: '極',   enemy: 1.35, boss: 2, mult: 2.0, ai: 2, defMul: 1.25, text: '大幅に不利・強化ボス' },
+    easy:    { name: '易',   enemy: 0.7, boss: 0, mult: 0.5, ai: 0, elite: 0, text: 'こちら有利' },
+    normal:  { name: '普通', enemy: 1.0, boss: 0, mult: 1.0, ai: 1, elite: 0, text: '公平' },
+    hard:    { name: '難',   enemy: 1.1, boss: 1, mult: 1.5, ai: 2, elite: 0.3, defMul: 1.2, text: '不利・ボスが出る' },
+    extreme: { name: '極',   enemy: 1.35, boss: 2, mult: 2.0, ai: 2, elite: 1, defMul: 1.25, text: '大幅に不利・強化ボス' },
   };
   IK.DMG_SCALE = 1.0;      // 全ダメージの倍率（HP を2倍にして表示の刻みを細かくした。1戦の長さの調整に使う）
   IK.STAGE_ENEMY_MUL = 0.85;   // キャンペーンの敵の数の倍率（シミュで調整）

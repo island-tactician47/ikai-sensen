@@ -35,8 +35,9 @@
     x.camp = flags(x.camp, IK.CAMPAIGN.map(c => c.id)); x.ach = flags(x.ach, IK.ACH.map(a => a.id));
     x.bossKilled = flags(x.bossKilled, Object.keys(IK.UNITS).filter(t => IK.UNITS[t].boss));
     for (const c of IK.CAMPAIGN) if (x.camp[c.id] && c.reward.unlock && !x.owned.includes(c.reward.unlock)) { x.owned.push(c.reward.unlock); }
+    x.owned = x.owned.filter(t => !IK.UNITS[t].elite || x.owned.includes(IK.UNITS[t].elite));   // 上位は元の兵科の所有が前提（引き継ぎコードの抜け道を塞ぐ）
     const up = {};
-    for (const t of x.owned) { const u = (x.upg && x.upg[t]) || {}; up[t] = {}; for (const k in IK.UPG) up[t][k] = Math.max(0, Math.min(IK.UPG[k].costs.length, u[k] | 0)); }
+    for (const t of x.owned) { const u = (x.upg && x.upg[t]) || {}; up[t] = {}; for (const k in IK.UPG) up[t][k] = IK.upgApplies(t, k) ? Math.max(0, Math.min(IK.UPG[k].costs.length, u[k] | 0)) : 0; }
     x.upg = up;
     x.deck = (Array.isArray(x.deck) ? x.deck : []).filter(t => x.owned.includes(t)).slice(0, x.slots);
     if (typeof x.diff !== 'string' || !has(IK.DIFF, x.diff)) x.diff = 'easy';
@@ -72,7 +73,7 @@
   // ---- 購入
   M.upgNext = (t, k) => { const lv = M.upgOf(t)[k] || 0, c = IK.UPG[k].costs; return lv >= c.length ? null : c[lv]; };
   M.buyUpg = function (t, k) {
-    const g = M.get(), c = M.upgNext(t, k);
+    const g = M.get(), c = IK.upgApplies(t, k) ? M.upgNext(t, k) : null;
     if (!g.owned.includes(t) || c === null || g.points < c) return false;
     g.points -= c; g.upg[t][k] = (g.upg[t][k] || 0) + 1; M.put(); M.checkAch(); return true;
   };
@@ -80,6 +81,7 @@
   M.buyUnlock = function (t) {
     const g = M.get(), c = M.unlockCost(t);
     if (c === undefined || g.owned.includes(t) || g.points < c) return false;
+    if (IK.UNITS[t].elite && !g.owned.includes(IK.UNITS[t].elite)) return false;   // 上位は元の兵科の解禁が前提
     g.points -= c; g.owned.push(t); g.upg[t] = {}; M.put(); M.checkAch(); return true;
   };
   M.slotNext = () => { const g = M.get(), i = g.slots - IK.META.slotsStart; return i >= IK.META.slotCosts.length ? null : IK.META.slotCosts[i]; };
@@ -89,11 +91,11 @@
 
   // ---- 戦勝点。投了・敗北は 勝利基本点 ×1/4 ×進行率
   M.calcPoints = function (s) {
-    const MI = IK.MISSIONS[s.mission.type], DF = IK.DIFF[s.opts.diff], base = MI.base * DF.mult, turnsMax = s.mission.turns;
+    const MI = IK.MISSIONS[s.mission.type], DF = IK.DIFF[s.opts.diff], SC = IK.POINT_SCALE === undefined ? 1 : IK.POINT_SCALE, base = MI.base * DF.mult * SC, turnsMax = s.mission.turns;
     if (s.winner === 'blue') {
       const deckCost = IK.battle.deckCost(s.opts.deck) || 1;
-      const early = Math.max(0, Math.floor((turnsMax - s.turn) / 2)) * DF.mult, kills = Math.floor(s.stats.dead.red / 4) * DF.mult,
-        lossless = Math.round(4 * Math.max(0, 1 - s.stats.dead.blue / deckCost)) * DF.mult;
+      const early = Math.max(0, Math.floor((turnsMax - s.turn) / 2)) * DF.mult * SC, kills = Math.floor(s.stats.dead.red / 4) * DF.mult * SC,
+        lossless = Math.round(4 * Math.max(0, 1 - s.stats.dead.blue / deckCost)) * DF.mult * SC;
       const total = Math.max(1, Math.round(base + early + kills + lossless));
       return { kind: 'win', total, base, early, kills, lossless };
     }
@@ -102,7 +104,7 @@
   };
   // ---- 実績。判定は戦闘の結果反映（M.award）と購入のときだけ（観戦・リプレイでは付与しない）
   const BOSSES = () => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].boss);
-  const maxedType = (g, t) => Object.keys(IK.UPG).every(k => ((g.upg[t] || {})[k] || 0) >= IK.UPG[k].costs.length);
+  const maxedType = (g, t) => Object.keys(IK.UPG).every(k => !IK.upgApplies(t, k) || ((g.upg[t] || {})[k] || 0) >= IK.UPG[k].costs.length);
   const ACH_TESTS = {
     first_win: (g, s) => g.stats.wins >= 1,
     ten_wins: g => g.stats.wins >= 10,
@@ -116,7 +118,9 @@
     defender: (g, s) => s && s.winner === 'blue' && s.mission.type === 'defense',
     all_missions: g => Object.keys(IK.MISSIONS).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
     extreme_win: (g, s) => s && s.winner === 'blue' && s.opts.diff === 'extreme',
-    collector: g => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue').every(t => g.owned.includes(t)),
+    collector: g => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && !IK.UNITS[t].elite).every(t => g.owned.includes(t)),
+    elite_first: g => g.owned.some(t => IK.UNITS[t] && IK.UNITS[t].elite),
+    elite_all: g => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     maxed: g => g.owned.some(t => maxedType(g, t)),
     full_deck: g => g.slots >= IK.META.slotsMax && g.capLevel >= IK.META.capCosts.length,
     camp_clear: g => IK.CAMPAIGN.every(c => g.camp[c.id]),

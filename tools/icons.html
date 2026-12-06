@@ -1,12 +1,17 @@
-<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#161a22"><canvas id="c" width="1100" height="560"></canvas>
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#161a22"><canvas id="c"></canvas>
 <script src="../js/config.js"></script><script src="../js/icons.js"></script>
 <script>
-const c = document.getElementById('c').getContext('2d'); c.textAlign = 'center'; c.font = '12px sans-serif';
-const types = Object.keys(IK.UNITS), miss = types.filter(t => !IK.icons.has(t));
+// ?set=all（既定）| elite（上位だけを大きく）
+const q = new URLSearchParams(location.search), set = q.get('set') || 'all';
+let types = Object.keys(IK.UNITS); const miss = types.filter(t => !IK.icons.has(t));
+if (set === 'elite') types = types.filter(t => IK.UNITS[t].elite);
+const per = set === 'elite' ? 6 : 9, cw = set === 'elite' ? 180 : 120, ch = set === 'elite' ? 190 : 130, scale = set === 'elite' ? 1.45 : 1;
+const cv = document.getElementById('c'); cv.width = per * cw; cv.height = Math.ceil(types.length / per) * ch + 20;
+const c = cv.getContext('2d'); c.textAlign = 'center'; c.font = (set === 'elite' ? 15 : 12) + 'px sans-serif';
 types.forEach((t, i) => {
-  const x = 60 + (i % 9) * 120, y = 60 + Math.floor(i / 9) * 130, d = IK.UNITS[t], col = IK.SIDES[d.side].color, R = d.boss ? 50 : 42;
+  const x = cw / 2 + (i % per) * cw, y = ch / 2 - 5 + Math.floor(i / per) * ch, d = IK.UNITS[t], col = IK.SIDES[d.side].color, R = (d.boss ? 50 : 42) * scale;
   c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 2; c.strokeStyle = d.boss ? '#ffcf4a' : '#ffe9a0'; c.stroke();
-  IK.icons.draw(c, t, x, y - 2, R * 0.76, col); c.fillStyle = '#ccc'; c.fillText(d.name, x, y + R + 14);
+  IK.icons.draw(c, t, x, y - 2, R * 0.76, col); c.fillStyle = '#ccc'; c.fillText(d.name, x, y + R + 18);
 });
 document.body.setAttribute('data-result', 'missing=' + miss.join(',') + ' total=' + types.length);
 </script>

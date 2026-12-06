@@ -116,15 +116,20 @@
 
   // ---- 敵編成
   const BASE_W = { skel: 3, guard: 1.5, knight: 2, ranger: 1, mage: 2, healer: 1, ballista: 1.5, golem: 1, wyvern: 1.5, griffon: 1.2, dragon: 1 };
-  function compose(s, budget, tendency) {
-    const out = [], has = {}; let rem = budget;
+  // eliteRate: 上位が混ざる率（1=すべて上位）。0 のときは乱数を余分に使わない（既存の seed の編成が変わらない）
+  function compose(s, budget, tendency, eliteRate) {
+    const out = [], has = {}; let rem = budget; eliteRate = eliteRate || 0;
+    if (eliteRate >= 1) rem = Math.max(rem, 3);   // 最も安い上位のコスト。予算が足りなくても敵が 0 体にならない
+    const cost = t => (eliteRate >= 1 && IK.ELITE_OF[t]) ? D(IK.ELITE_OF[t]).cost : D(t).cost;
     for (let g = 0; g < 60; g++) {
-      const opts = Object.keys(BASE_W).filter(t => D(t).cost <= rem && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
+      const opts = Object.keys(BASE_W).filter(t => cost(t) <= rem && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
       if (!opts.length) break;
       const w = t => BASE_W[t] * (tendency.w[t] !== undefined ? tendency.w[t] : 1);
       let x = E.rand(s) * opts.reduce((a, t) => a + w(t), 0), type = opts[0];
       for (const t of opts) { x -= w(t); if (x <= 0) { type = t; break; } }
-      out.push(type); has[type] = (has[type] || 0) + 1; rem -= D(type).cost;
+      let real = type;
+      if (eliteRate > 0 && IK.ELITE_OF[type] && D(IK.ELITE_OF[type]).cost <= rem && (eliteRate >= 1 || E.rand(s) < eliteRate)) real = IK.ELITE_OF[type];
+      out.push(real); has[type] = (has[type] || 0) + 1; rem -= D(real).cost;
     }
     return out;
   }
@@ -190,14 +195,14 @@
     }
     let rb = 0; // 増援イベント: 予算の 25% を 3 ターン目の増援に回す（総量は変えない）
     if (s.opts.event === 'reinforce') { rb = budget * 0.25; budget -= rb; }
-    const list = compose(s, Math.max(2, budget), tend);
+    const list = compose(s, Math.max(2, budget), tend, diff.elite);
     if (mtype === 'defense') {
       const first = Math.ceil(list.length * 0.4);
       list.slice(0, first).forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
       const rest = list.slice(first), turns = [2, 3, 5, 7].filter(t => t < M.turns);
       rest.forEach((t, i) => { const w = s.waves.find(x => x.turn === turns[i % turns.length] && !x.boss); if (w) w.types.push(t); else s.waves.push({ turn: turns[i % turns.length], types: [t] }); });
     } else list.forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
-    if (s.opts.event === 'reinforce') s.waves.push({ turn: 3, types: compose(s, Math.max(2, rb), tend), event: true });
+    if (s.opts.event === 'reinforce') s.waves.push({ turn: 3, types: compose(s, Math.max(2, rb), tend, diff.elite), event: true });
     s.tend = tend; s.flagUnit = flag;
     return finish(s);
   };

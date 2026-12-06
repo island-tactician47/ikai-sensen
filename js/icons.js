@@ -2,6 +2,8 @@
 (function (G) {
   const IK = G.IK, I = {};
   IK.icons = I;
+  const GOLD = '#ffd24a';
+  const poly = (c, pts) => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); };
   const ICONS = {
     inf(c, k) { // 歩兵: 兵士と小銃
       c.beginPath(); c.arc(0, -0.55, 0.24, 0, 7); c.fill();
@@ -189,13 +191,149 @@
       c.beginPath(); c.moveTo(-0.85, -0.1); c.lineTo(-0.65, -0.55); c.lineTo(-0.45, -0.1); c.moveTo(0.45, -0.1); c.lineTo(0.65, -0.55); c.lineTo(0.85, -0.1); c.fill();
       c.fillStyle = k; c.beginPath(); c.moveTo(-0.15, 0.65); c.lineTo(-0.15, 0.25); c.arc(0, 0.25, 0.15, Math.PI, 0); c.lineTo(0.15, 0.65); c.fill();
     },
+    // ===== 上位ユニット（次世代〇〇）。角ばった未来的なシルエットに金のアクセント。金の枠線は I.draw が共通で付ける =====
+    infE(c, k) { // 次世代歩兵: バイザー付きヘルメット・肩当て・光学照準つき小銃
+      c.beginPath(); c.arc(0, -0.52, 0.27, Math.PI, 0); c.lineTo(0.27, -0.4); c.lineTo(-0.27, -0.4); c.closePath(); c.fill(); c.fillRect(-0.2, -0.42, 0.4, 0.2);
+      c.fillStyle = GOLD; c.fillRect(-0.21, -0.5, 0.42, 0.08); c.fillStyle = '#fff';
+      poly(c, [[-0.52, -0.18], [-0.2, -0.3], [0.2, -0.3], [0.52, -0.18], [0.44, 0.02], [-0.44, 0.02]]);
+      poly(c, [[-0.3, 0.02], [0.3, 0.02], [0.25, 0.5], [-0.25, 0.5]]); c.fillRect(-0.24, 0.5, 0.17, 0.35); c.fillRect(0.07, 0.5, 0.17, 0.35);
+      c.lineWidth = 0.13; c.strokeStyle = '#fff'; c.beginPath(); c.moveTo(-0.34, 0.3); c.lineTo(0.8, -0.42); c.stroke();
+      c.fillStyle = GOLD; c.beginPath(); c.arc(0.3, -0.2, 0.08, 0, 7); c.fill(); c.fillRect(0.66, -0.55, 0.14, 0.05);
+    },
+    mechE(c, k) { // 次世代機械化歩兵: 傾斜装甲の装輪戦闘車・機関砲・センサー
+      poly(c, [[-0.82, 0.46], [-0.82, 0.08], [-0.46, -0.1], [0.55, -0.1], [0.88, 0.14], [0.88, 0.46]]);
+      poly(c, [[-0.22, -0.1], [-0.08, -0.4], [0.36, -0.4], [0.46, -0.1]]); c.fillRect(0.4, -0.34, 0.5, 0.07);
+      c.fillStyle = GOLD; c.beginPath(); c.arc(0.06, -0.47, 0.07, 0, 7); c.fill(); c.fillRect(-0.82, 0.16, 1.7, 0.05);
+      c.fillStyle = k; for (const x of [-0.55, -0.2, 0.2, 0.58]) { c.beginPath(); c.arc(x, 0.46, 0.14, 0, 7); c.fill(); }
+    },
+    tankE(c, k) { // 次世代戦車: 角ばった車体・くさび形砲塔・長砲身・サイドスカート
+      poly(c, [[-0.88, 0.52], [-0.88, 0.17], [-0.62, 0.04], [0.62, 0.04], [0.9, 0.22], [0.9, 0.52]]);
+      c.fillStyle = k; for (let i = 0; i < 6; i++) c.fillRect(-0.76 + i * 0.3, 0.3, 0.13, 0.16); c.fillStyle = '#fff';
+      poly(c, [[-0.48, 0.04], [-0.32, -0.32], [0.3, -0.32], [0.56, -0.08], [0.5, 0.04]]); c.fillRect(0.5, -0.22, 0.44, 0.1); c.fillRect(0.88, -0.27, 0.1, 0.2);
+      c.fillStyle = GOLD; c.fillRect(-0.18, -0.22, 0.34, 0.06); c.beginPath(); c.arc(-0.32, -0.4, 0.07, 0, 7); c.fill(); c.fillRect(-0.88, 0.12, 1.78, 0.04);
+    },
+    artE(c, k) { // 次世代自走砲: 長砲身・マズルブレーキ・装甲キャビン
+      c.beginPath(); c.roundRect(-0.82, 0.2, 1.6, 0.42, 0.12); c.fill(); poly(c, [[-0.82, 0.2], [-0.82, -0.04], [-0.52, -0.14], [-0.3, 0.2]]);
+      c.beginPath(); c.roundRect(-0.15, -0.12, 0.62, 0.34, 0.08); c.fill();
+      c.save(); c.translate(0.1, -0.02); c.rotate(-0.6); c.fillRect(0, -0.07, 1.08, 0.14); c.fillRect(0, -0.13, 0.38, 0.26); c.fillRect(0.98, -0.14, 0.17, 0.28); c.restore();
+      c.fillStyle = GOLD; c.beginPath(); c.arc(0.1, -0.02, 0.1, 0, 7); c.fill(); c.fillRect(-0.82, 0.27, 1.6, 0.04);
+      c.fillStyle = k; for (const x of [-0.55, -0.18, 0.2, 0.57]) { c.beginPath(); c.arc(x, 0.52, 0.1, 0, 7); c.fill(); }
+    },
+    mlrsE(c, k) { // 次世代ロケット砲: 6連装の発射機と金色の弾頭
+      c.beginPath(); c.roundRect(-0.82, 0.32, 1.64, 0.3, 0.1); c.fill(); poly(c, [[-0.82, 0.32], [-0.82, 0.1], [-0.52, 0.0], [-0.4, 0.32]]);
+      c.save(); c.translate(0.05, 0.2); c.rotate(-0.55); c.fillRect(-0.1, -0.5, 1.0, 0.64);
+      c.fillStyle = k; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { c.beginPath(); c.arc(0.86, -0.38 + i * 0.22 + j * 0.0 - 0.0, 0.0, 0, 7); }
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { c.beginPath(); c.arc(0.82, -0.36 + i * 0.2 + j * 0.0, 0.07, 0, 7); }
+      c.restore(); c.save(); c.translate(0.05, 0.2); c.rotate(-0.55); c.fillStyle = k; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { c.beginPath(); c.arc(0.12 + j * 0.42, -0.36 + i * 0.2, 0.075, 0, 7); c.fill(); }
+      c.fillStyle = GOLD; for (let i = 0; i < 3; i++) c.fillRect(0.88, -0.42 + i * 0.2, 0.14, 0.1); c.restore();
+      c.fillStyle = k; for (const x of [-0.55, -0.1, 0.35, 0.65]) { c.beginPath(); c.arc(x, 0.62, 0.1, 0, 7); c.fill(); }
+    },
+    aaE(c, k) { // 次世代対空車: レーダーと対空ミサイル
+      c.beginPath(); c.roundRect(-0.72, 0.34, 1.44, 0.3, 0.1); c.fill(); c.beginPath(); c.roundRect(-0.3, 0.08, 0.62, 0.3, 0.08); c.fill();
+      c.beginPath(); c.ellipse(-0.18, -0.3, 0.4, 0.13, -0.45, 0, 7); c.fill(); c.fillRect(-0.21, -0.22, 0.06, 0.32);
+      c.save(); c.translate(0.18, 0.12); c.rotate(-0.95); c.fillRect(0, -0.14, 0.72, 0.1); c.fillRect(0, 0.02, 0.72, 0.1); c.fillStyle = GOLD; c.fillRect(0.72, -0.14, 0.12, 0.1); c.fillRect(0.72, 0.02, 0.12, 0.1); c.restore();
+      c.strokeStyle = GOLD; c.lineWidth = 0.05; c.beginPath(); c.arc(-0.18, -0.3, 0.55, -2.2, -1.3); c.stroke(); c.beginPath(); c.arc(-0.18, -0.3, 0.72, -2.1, -1.4); c.stroke();
+      c.fillStyle = k; for (const x of [-0.5, -0.1, 0.3, 0.6]) { c.beginPath(); c.arc(x, 0.64, 0.09, 0, 7); c.fill(); }
+    },
+    heliE(c, k) { // 次世代攻撃ヘリ: ステルス形状の胴体・スタブウィング・ミサイルポッド
+      poly(c, [[-0.62, 0.12], [0.02, -0.14], [0.62, 0.0], [0.18, 0.26]]); poly(c, [[0.5, 0.0], [0.92, -0.2], [0.92, -0.04], [0.5, 0.12]]);
+      c.fillRect(-0.95, -0.4, 1.9, 0.06); c.fillRect(-0.04, -0.4, 0.08, 0.22);
+      poly(c, [[-0.18, 0.14], [-0.5, 0.42], [0.08, 0.28]]); c.fillStyle = GOLD; c.fillRect(-0.58, 0.36, 0.2, 0.09); c.fillRect(0.08, 0.3, 0.16, 0.07);
+      c.fillStyle = k; c.beginPath(); c.ellipse(-0.3, 0.1, 0.18, 0.08, -0.2, 0, 7); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(0.88, -0.28, 0.13, 0, 7); c.fill(); c.fillStyle = k; c.beginPath(); c.arc(0.88, -0.28, 0.05, 0, 7); c.fill();
+    },
+    scoutE(c, k) { // 次世代偵察車: 流線形の高速車両と大型レーダー
+      poly(c, [[-0.82, 0.48], [-0.82, 0.2], [-0.46, 0.04], [0.1, 0.04], [0.42, 0.2], [0.88, 0.28], [0.88, 0.48]]);
+      c.fillStyle = k; poly(c, [[-0.3, 0.2], [-0.1, 0.1], [0.06, 0.1], [0.24, 0.2]]); for (const x of [-0.5, 0.52]) { c.beginPath(); c.arc(x, 0.5, 0.17, 0, 7); c.fill(); }
+      c.fillStyle = '#fff'; c.fillRect(-0.06, -0.55, 0.06, 0.6); c.fillStyle = GOLD; c.beginPath(); c.arc(-0.03, -0.58, 0.18, Math.PI, 0); c.fill();
+      c.strokeStyle = GOLD; c.lineWidth = 0.05; c.beginPath(); c.arc(-0.03, -0.58, 0.32, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+    },
+    skelE(c, k) { // 次世代骸骨兵: 王冠をいただくどくろ
+      c.beginPath(); c.arc(0, -0.02, 0.5, 0, 7); c.fill(); c.fillRect(-0.3, 0.3, 0.6, 0.4);
+      c.fillStyle = k; c.beginPath(); c.arc(-0.2, -0.05, 0.14, 0, 7); c.arc(0.2, -0.05, 0.14, 0, 7); c.fill(); poly(c, [[0, 0.1], [-0.08, 0.25], [0.08, 0.25]]);
+      c.fillStyle = '#fff'; for (let i = -2; i <= 2; i++) c.fillRect(i * 0.12 - 0.02, 0.5, 0.04, 0.2);
+      c.fillStyle = GOLD; poly(c, [[-0.44, -0.42], [-0.44, -0.8], [-0.22, -0.58], [0, -0.9], [0.22, -0.58], [0.44, -0.8], [0.44, -0.42]]);
+      c.fillStyle = k; c.beginPath(); c.arc(0, -0.58, 0.05, 0, 7); c.fill();
+    },
+    guardE(c, k) { // 次世代重装兵: 羽根飾りの大兜と肩当て
+      c.beginPath(); c.arc(0, -0.12, 0.5, Math.PI, 0); c.lineTo(0.5, 0.34); c.lineTo(-0.5, 0.34); c.closePath(); c.fill();
+      c.fillStyle = k; c.fillRect(-0.4, -0.15, 0.8, 0.1); for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(i * 0.14, 0.15, 0.03, 0, 7); c.fill(); } c.fillRect(-0.03, -0.45, 0.06, 0.3);
+      c.fillStyle = '#fff'; c.fillRect(-0.32, 0.34, 0.64, 0.14); poly(c, [[-0.92, 0.78], [-0.74, 0.46], [-0.4, 0.46], [-0.4, 0.78]]); poly(c, [[0.92, 0.78], [0.74, 0.46], [0.4, 0.46], [0.4, 0.78]]);
+      c.fillStyle = GOLD; c.beginPath(); c.moveTo(0, -0.6); c.quadraticCurveTo(0.55, -1.0, 0.7, -0.35); c.quadraticCurveTo(0.4, -0.55, 0, -0.55); c.fill(); c.fillRect(-0.5, 0.0, 1.0, 0.04);
+    },
+    knightE(c, k) { // 次世代騎士: 翼をもつ盾と金の十字・剣
+      poly(c, [[-0.3, -0.25], [-0.95, -0.7], [-0.8, -0.28], [-0.96, 0.04], [-0.48, 0.08]]); poly(c, [[0.3, -0.25], [0.95, -0.7], [0.8, -0.28], [0.96, 0.04], [0.48, 0.08]]);
+      c.beginPath(); c.moveTo(-0.38, -0.4); c.lineTo(0.38, -0.4); c.lineTo(0.38, 0.12); c.quadraticCurveTo(0.38, 0.6, 0, 0.88); c.quadraticCurveTo(-0.38, 0.6, -0.38, 0.12); c.closePath(); c.fill();
+      c.fillStyle = GOLD; c.fillRect(-0.06, -0.3, 0.12, 0.8); c.fillRect(-0.26, -0.02, 0.52, 0.12); c.fillRect(-0.045, -0.9, 0.09, 0.5); poly(c, [[-0.045, -0.9], [0.045, -0.9], [0, -0.98]]);
+    },
+    rangerE(c, k) { // 次世代斥候: フードの射手と光る矢・大弓
+      poly(c, [[-0.36, -0.08], [0, -0.78], [0.36, -0.08], [0.3, 0.2], [-0.3, 0.2]]); poly(c, [[-0.48, 0.85], [-0.3, 0.12], [0.3, 0.12], [0.48, 0.85]]);
+      c.fillStyle = k; c.beginPath(); c.ellipse(0, -0.05, 0.13, 0.17, 0, 0, 7); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 0.1; c.beginPath(); c.arc(0.05, 0.05, 0.78, -0.95, 0.95); c.stroke();
+      c.lineWidth = 0.03; c.beginPath(); c.moveTo(0.05 + 0.78 * Math.cos(-0.95), 0.05 + 0.78 * Math.sin(-0.95)); c.lineTo(-0.2, 0.05); c.lineTo(0.05 + 0.78 * Math.cos(0.95), 0.05 + 0.78 * Math.sin(0.95)); c.stroke();
+      c.strokeStyle = GOLD; c.lineWidth = 0.06; c.beginPath(); c.moveTo(-0.2, 0.05); c.lineTo(0.78, 0.05); c.stroke(); c.fillStyle = GOLD; poly(c, [[0.72, -0.05], [0.95, 0.05], [0.72, 0.15]]);
+    },
+    mageE(c, k) { // 次世代魔導士: 星の帽子・水晶の杖・浮かぶ魔力球
+      poly(c, [[-0.52, -0.05], [0.52, -0.05], [0.14, -0.78], [0.02, -0.82]]); c.beginPath(); c.arc(0, 0.12, 0.2, 0, 7); c.fill(); poly(c, [[-0.5, 0.88], [-0.28, 0.2], [0.28, 0.2], [0.5, 0.88]]);
+      c.fillStyle = k; c.fillRect(-0.46, -0.07, 0.92, 0.09); c.fillStyle = '#fff'; c.fillRect(0.6, -0.3, 0.07, 1.15);
+      c.fillStyle = GOLD; poly(c, [[0.635, -0.78], [0.76, -0.52], [0.635, -0.26], [0.51, -0.52]]); c.beginPath(); c.arc(0.06, -0.86, 0.1, 0, 7); c.fill();
+      c.beginPath(); c.arc(-0.72, 0.0, 0.08, 0, 7); c.arc(-0.62, -0.38, 0.06, 0, 7); c.arc(-0.78, 0.4, 0.05, 0, 7); c.fill();
+    },
+    healerE(c, k) { // 次世代癒し手: 光輪・司祭冠・十字の杖
+      c.strokeStyle = GOLD; c.lineWidth = 0.07; c.beginPath(); c.ellipse(0, -0.78, 0.32, 0.1, 0, 0, 7); c.stroke();
+      poly(c, [[-0.26, -0.28], [0, -0.64], [0.26, -0.28]]); c.beginPath(); c.arc(0, -0.12, 0.2, 0, 7); c.fill(); poly(c, [[-0.52, 0.88], [-0.3, 0.05], [0.3, 0.05], [0.52, 0.88]]);
+      c.fillStyle = k; c.fillRect(-0.05, 0.16, 0.1, 0.42); c.fillRect(-0.17, 0.27, 0.34, 0.1);
+      c.fillStyle = '#fff'; c.fillRect(0.64, -0.35, 0.06, 1.25); c.fillStyle = GOLD; c.fillRect(0.5, -0.28, 0.34, 0.07); c.fillRect(0.64, -0.5, 0.06, 0.4);
+    },
+    ballistaE(c, k) { // 次世代弩砲: 大弓と金の大矢
+      c.strokeStyle = '#fff'; c.lineWidth = 0.12; c.beginPath(); c.moveTo(0.45, -0.6); c.quadraticCurveTo(0.95, 0.2, 0.45, 0.98); c.stroke();
+      c.lineWidth = 0.035; c.beginPath(); c.moveTo(0.45, -0.6); c.lineTo(-0.3, 0.2); c.lineTo(0.45, 0.98); c.stroke();
+      c.fillStyle = '#fff'; c.fillRect(-0.85, 0.14, 1.5, 0.12); poly(c, [[-0.85, 0.12], [-0.7, 0.0], [-0.5, 0.12]]);
+      c.strokeStyle = GOLD; c.lineWidth = 0.07; c.beginPath(); c.moveTo(-0.3, 0.2); c.lineTo(0.78, 0.2); c.stroke(); c.fillStyle = GOLD; poly(c, [[0.74, 0.08], [0.98, 0.2], [0.74, 0.32]]);
+      c.fillStyle = '#fff'; for (const x of [-0.55, 0.05]) { c.beginPath(); c.arc(x, 0.55, 0.2, 0, 7); c.fill(); } c.fillStyle = k; for (const x of [-0.55, 0.05]) { c.beginPath(); c.arc(x, 0.55, 0.08, 0, 7); c.fill(); }
+      c.fillStyle = '#fff'; c.fillRect(-0.6, 0.26, 0.1, 0.22); c.fillRect(0.0, 0.26, 0.1, 0.22);
+    },
+    golemE(c, k) { // 次世代ゴーレム: 肩の棘・金の核・刻まれたルーン
+      c.beginPath(); c.roundRect(-0.22, -0.8, 0.44, 0.3, 0.05); c.fill(); c.fillStyle = GOLD; c.fillRect(-0.14, -0.68, 0.28, 0.06); c.fillStyle = '#fff';
+      poly(c, [[-0.88, -0.2], [-0.78, -0.62], [-0.58, -0.36], [-0.36, -0.46], [-0.36, -0.12]]); poly(c, [[0.88, -0.2], [0.78, -0.62], [0.58, -0.36], [0.36, -0.46], [0.36, -0.12]]);
+      c.beginPath(); c.roundRect(-0.42, -0.46, 0.84, 0.84, 0.1); c.fill(); c.beginPath(); c.roundRect(-0.75, -0.18, 0.28, 0.7, 0.06); c.fill(); c.beginPath(); c.roundRect(0.47, -0.18, 0.28, 0.7, 0.06); c.fill();
+      c.beginPath(); c.roundRect(-0.36, 0.38, 0.3, 0.46, 0.05); c.fill(); c.beginPath(); c.roundRect(0.06, 0.38, 0.3, 0.46, 0.05); c.fill();
+      c.fillStyle = k; c.fillRect(-0.34, -0.3, 0.68, 0.04); c.fillRect(-0.34, 0.2, 0.68, 0.04); c.fillStyle = GOLD; poly(c, [[0, -0.2], [0.2, 0.02], [0, 0.24], [-0.2, 0.02]]);
+    },
+    wyvernE(c, k) { // 次世代ワイバーン: 大きな翼と棘の尾
+      poly(c, [[-0.06, -0.1], [-0.96, -0.78], [-0.74, -0.22], [-0.98, -0.04], [-0.64, 0.16], [-0.82, 0.42], [-0.2, 0.24]]);
+      poly(c, [[0.06, -0.1], [0.96, -0.78], [0.74, -0.22], [0.98, -0.04], [0.64, 0.16], [0.82, 0.42], [0.2, 0.24]]);
+      c.beginPath(); c.ellipse(0, 0.12, 0.17, 0.4, 0, 0, 7); c.fill(); poly(c, [[-0.15, -0.2], [0, -0.62], [0.15, -0.2]]); poly(c, [[-0.12, -0.46], [-0.28, -0.74], [-0.04, -0.52]]); poly(c, [[0.12, -0.46], [0.28, -0.74], [0.04, -0.52]]);
+      c.strokeStyle = '#fff'; c.lineWidth = 0.12; c.beginPath(); c.moveTo(0, 0.45); c.quadraticCurveTo(0.35, 0.72, 0.12, 0.92); c.stroke(); c.fillStyle = GOLD; poly(c, [[0.0, 0.9], [0.26, 0.98], [0.18, 0.78]]);
+      c.beginPath(); c.arc(-0.06, -0.3, 0.04, 0, 7); c.arc(0.06, -0.3, 0.04, 0, 7); c.fill();
+    },
+    griffonE(c, k) { // 次世代グリフォン騎兵: 鷲の頭・羽根の翼・金の騎槍
+      poly(c, [[-0.08, -0.05], [-0.96, -0.55], [-0.78, -0.3], [-0.98, -0.2], [-0.76, -0.02], [-0.92, 0.14], [-0.6, 0.2], [-0.2, 0.2]]);
+      poly(c, [[0.08, -0.05], [0.96, -0.55], [0.78, -0.3], [0.98, -0.2], [0.76, -0.02], [0.92, 0.14], [0.6, 0.2], [0.2, 0.2]]);
+      c.beginPath(); c.ellipse(0, 0.3, 0.24, 0.42, 0, 0, 7); c.fill(); c.beginPath(); c.arc(0, -0.34, 0.2, 0, 7); c.fill(); poly(c, [[-0.1, 0.62], [0, 0.95], [0.1, 0.62]]);
+      c.fillStyle = GOLD; poly(c, [[0.12, -0.4], [0.36, -0.3], [0.12, -0.2]]); poly(c, [[-0.1, -0.52], [-0.02, -0.82], [0.08, -0.52]]); poly(c, [[0.04, -0.52], [0.16, -0.78], [0.2, -0.46]]);
+      c.fillStyle = k; c.beginPath(); c.arc(0.02, -0.38, 0.04, 0, 7); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 0.07; c.beginPath(); c.moveTo(-0.55, 0.75); c.lineTo(0.62, -0.6); c.stroke(); c.fillStyle = GOLD; poly(c, [[0.52, -0.55], [0.82, -0.82], [0.7, -0.5]]);
+    },
+    dragonE(c, k) { // 次世代竜騎兵: 棘の翼・二本角・炎のブレス
+      poly(c, [[-0.05, -0.15], [-0.96, -0.82], [-0.8, -0.3], [-0.99, -0.1], [-0.76, 0.1], [-0.92, 0.36], [-0.26, 0.24]]);
+      poly(c, [[0.05, -0.15], [0.96, -0.82], [0.8, -0.3], [0.99, -0.1], [0.76, 0.1], [0.92, 0.36], [0.26, 0.24]]);
+      c.beginPath(); c.ellipse(0, 0.22, 0.26, 0.46, 0, 0, 7); c.fill(); poly(c, [[-0.18, -0.2], [-0.34, -0.7], [-0.04, -0.3]]); poly(c, [[0.18, -0.2], [0.34, -0.7], [0.04, -0.3]]);
+      c.fillStyle = GOLD; poly(c, [[-0.16, 0.62], [0, 0.99], [0.16, 0.62]]); poly(c, [[-0.3, 0.55], [-0.2, 0.8], [-0.1, 0.6]]); poly(c, [[0.3, 0.55], [0.2, 0.8], [0.1, 0.6]]);
+      c.fillStyle = k; c.beginPath(); c.arc(-0.09, -0.02, 0.05, 0, 7); c.arc(0.09, -0.02, 0.05, 0, 7); c.fill();
+    },
   };
+  // 車両は円の中で小さく見えるので、少し大きく・上へ寄せる
+  [['mechE', 1.15, -0.14], ['tankE', 1.15, -0.14], ['artE', 1.15, -0.14], ['mlrsE', 1.15, -0.14], ['aaE', 1.0, -0.02], ['scoutE', 1.0, 0.02]].forEach(([id, sc, dy]) => { const f = ICONS[id]; ICONS[id] = (c, k) => { c.save(); c.translate(0, dy); c.scale(sc, sc); f(c, k); c.restore(); }; });
   // c: Canvas 2D, (x,y) 中心, r 半径, k: 陣営色（くり抜き部分の色）。未定義の種類は頭文字のラベルで代替（例外を出さない）
   I.has = type => !!ICONS[type];
   I.draw = function (c, type, x, y, r, k) {
     c.save(); c.translate(x, y); c.scale(r, r); c.fillStyle = '#fff';
-    if (ICONS[type]) ICONS[type](c, k);
-    else {
+    const el = IK.UNITS[type] && IK.UNITS[type].elite;   // 上位ユニットは専用の絵＋金の枠線
+    if (ICONS[type] || (el && ICONS[el])) {
+      (ICONS[type] || ICONS[el])(c, k);
+      if (el) { c.strokeStyle = GOLD; c.lineWidth = 0.06; c.beginPath(); c.arc(0, 0, 1.08, 0, 7); c.stroke(); }
+    } else {
       const d = IK.UNITS[type], ch = d ? d.name.charAt(0) : '?';
       c.font = 'bold 1.3px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, 0, 0.05);
     }

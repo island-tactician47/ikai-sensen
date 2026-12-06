@@ -1,0 +1,37 @@
+<!DOCTYPE html><meta charset="utf-8"><body><pre id="out">running</pre>
+<script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/battle.js"></script><script src="../js/ai.js"></script><script src="../js/meta.js"></script>
+<script>
+// 戦勝点の収支。?n=試合数&seed=  支出（強化・解禁・枠・上限の合計）と、1勝あたりの収入（ミッション×難易度）を出す
+(function(){
+  const q = new URLSearchParams(location.search), n = +(q.get('n')||40), base = +(q.get('seed')||1), out = [];
+  const sum = a => a.reduce((x, y) => x + y, 0), blue = Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue');
+  const upgTotal = t => sum(Object.keys(IK.UPG).filter(k => IK.upgApplies(t, k)).map(k => sum(IK.UPG[k].costs)));
+  const baseU = blue.filter(t => !IK.UNITS[t].elite), eliteU = blue.filter(t => IK.UNITS[t].elite);
+  const sink = { slots: sum(IK.META.slotCosts), cap: sum(IK.META.capCosts), unlockBase: sum(baseU.map(t => IK.META.unlock[t] || 0)), unlockElite: sum(eliteU.map(t => IK.META.unlock[t] || 0)),
+    upgBase: sum(baseU.map(upgTotal)), upgElite: sum(eliteU.map(upgTotal)) };
+  out.push('支出: 出撃枠 ' + sink.slots + ' / コスト上限 ' + sink.cap + ' / 基本部隊の解禁 ' + sink.unlockBase + ' / 上位の解禁 ' + sink.unlockElite + ' / 基本部隊の強化(全種最大) ' + sink.upgBase + ' / 上位の強化(全種最大) ' + sink.upgElite);
+  out.push('  1部隊の強化の合計(例: 戦車) ' + upgTotal('tank') + '、強化1段の最大 ' + Math.max(...Object.values(IK.UPG).map(x => Math.max(...x.costs))));
+  out.push('  合計 ' + sum(Object.values(sink)) + '（枠+上限 ' + (sink.slots + sink.cap) + '）');
+  const ach = sum(IK.ACH.map(a => a.reward)), camp = sum(IK.CAMPAIGN.map(c => c.reward.points || 0));
+  out.push('収入(一度きり): 実績 ' + ach + ' / キャンペーン初回 ' + camp);
+  const owned = IK.START_OWNED, cap = IK.META.capStart, slots = IK.META.slotsStart;
+  out.push('1勝あたりの平均戦勝点（AI同士で青が勝った試合。初期編成）');
+  for (const m of Object.keys(IK.MISSIONS)) {
+    const row = [];
+    for (const d of Object.keys(IK.DIFF)) {
+      let tot = 0, w = 0, turns = 0, lose = 0, loseTot = 0;
+      for (let i = 0; i < n; i++) {
+        const seed = base + i * 7919, deck = IK.battle.autoDeck({aseed: seed}, owned, cap, slots), s = IK.battle.create({seed, mission: m, diff: d, deck}); let g = 0;
+        while (!s.winner && g++ < 400) IK.ai.playTurn(s);
+        if (!s.winner) continue;
+        const p = IK.meta.calcPoints(s);
+        if (s.winner === 'blue') { tot += p.total; w++; turns += s.turn; } else { loseTot += p.total; lose++; }
+      }
+      row.push(DIFF_NAME(d) + ' 勝' + (w ? (tot / w).toFixed(1) : '-') + '点(' + w + '勝/' + (w ? (turns / w).toFixed(1) : '-') + 'T) 敗' + (lose ? (loseTot / lose).toFixed(1) : '-') + '点');
+    }
+    out.push('  ' + m + ': ' + row.join(' | '));
+  }
+  function DIFF_NAME(d) { return IK.DIFF[d].name; }
+  const o = out.join('\n'); document.getElementById('out').textContent = o; document.body.setAttribute('data-result', o.replace(/"/g, "'").replace(/\n/g, ' | '));
+})();
+</script>

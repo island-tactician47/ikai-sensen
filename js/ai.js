@@ -6,7 +6,8 @@
   const D = u => IK.UNITS[u.type];
   const unitVal = u => (D(u).cost || 4) / u.maxhp; // 体力1あたりの価値
   // AIの強さ: 敵（赤）だけが難易度で変わる。青のAI（検査・観戦用）は常に標準＝シミュの物差しがぶれない
-  const level = (s, side) => side === 'red' ? (IK.DIFF[(s.opts && s.opts.diff) || 'normal'] || IK.DIFF.normal).ai : 1;
+  // IK.AI_LEVEL = { blue, red } を入れると、検査用に両軍のAIの強さを指定できる（通常は未設定）
+  const level = (s, side) => (IK.AI_LEVEL && IK.AI_LEVEL[side] != null) ? IK.AI_LEVEL[side] : side === 'red' ? (IK.DIFF[(s.opts && s.opts.diff) || 'normal'] || IK.DIFF.normal).ai : 1;
   const other = side => side === 'blue' ? 'red' : 'blue';
   const grounded = u => !D(u).fly;
 
@@ -29,6 +30,7 @@
           if (lv >= 2 && t.hp < t.maxhp) score *= 1 + 0.4 * (1 - t.hp / t.maxhp); // 集中攻撃: 傷ついた敵を優先
           score -= pv.acc * pv.recoil * unitVal(u) * 0.9;
           if (pv.counter && lv >= 1) score -= (pv.kill ? 1 - pv.acc : 1) * pv.counter.acc * Math.min(u.hp, pv.counter.dmg) * unitVal(u) * 0.9;
+          if (lv >= 2 && IK.AI_ON && IK.AI_ON.expo && TC) score -= 0.03 * threatReal(pos) * (1 + 1.5 * (1 - u.hp / u.maxhp)) * unitVal(u) * u.maxhp / 8;   // 撃った後に他の敵の射程に晒される分
           if (w.cost) score -= 0.15; // 弾薬・魔力は温存気味に
           score += IK.TERRAIN[E.terrainAt(s, q, r)].def * 0.5 + E.arand(s) * 0.01;
           if (!best || score > best.score) best = { score, q, r, t, w };
@@ -39,16 +41,52 @@
     return best;
   }
 
-  // 敵が次の手番に届く脅威（見えている敵だけ。移動+最大射程の円で概算）
-  function threat(s, side, pos) {
-    let t = 0;
-    for (const o of s.units) {
-      if (o.side === side || !E.canSee(s, side, o)) continue;
-      const reachR = E.movOf(s, o) + Math.max(...E.weaponsOf(o).map(w => E.usable(o, w, false) ? w.rmax : 0));
-      if (H.dist(o, pos) <= reachR) t += Math.max(...E.weaponsOf(o).map(w => w.atk)) * (o.hp / o.maxhp);
+  // ===== 難しいAI（lv>=2）用 =====
+  // 検査用: IK.AI_OFF = { mem, thr, spot, expl, arty, scr, ord, expo } で難しいAIの機能を個別に切る（通常は未設定）
+  const F = k => !(IK.AI_OFF && IK.AI_OFF[k]);   // 既定は有効。IK.AI_ON は既定で切っている機能（expo）を試すとき用
+  const maxRange = u => Math.max(...E.weaponsOf(u).map(w => w.rmax));
+  const isSpotter = u => D(u).vis >= 4;                                      // 索敵役（偵察車・斥候・ドローン）
+  const fragile = u => !!D(u).heal || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
+  const isArty = u => maxRange(u) >= 4;
+  const visFoes = (s, side) => s.units.filter(o => o.side !== side && E.canSee(s, side, o));
+
+  // 記憶: 見失った敵の最後の位置。見えたら更新、その位置が今は見えているのにいなければ忘れる。5ターンで忘れる
+  function remember(s, side) {
+    s._memo = s._memo || {}; const mm = s._memo[side] = s._memo[side] || {};
+    const vis = E.visSet(s, side);
+    for (const o of s.units) if (o.side !== side && E.canSee(s, side, o)) mm[o.id] = { q: o.q, r: o.r, t: s.turn };
+    for (const id in mm) {
+      const o = E.get(s, +id);
+      if (!o) { delete mm[id]; continue; }
+      if (E.canSee(s, side, o)) continue;
+      if (vis.has(H.key(mm[id].q, mm[id].r)) || s.turn - mm[id].t > 5) delete mm[id];
     }
-    return t;
   }
+  const ghosts = (s, side) => { const mm = (s._memo && s._memo[side]) || {}; return Object.keys(mm).filter(id => { const o = E.get(s, +id); return o && !E.canSee(s, side, o); }).map(id => ({ id: +id, q: mm[id].q, r: mm[id].r, ghost: true })); };
+
+  // 実際の脅威: 見えている敵が次の手番にどのマスをどれだけ撃てるか。敵の到達範囲は ZOC・占有込み（E.reach）で、移動後に撃てない武器は動かない場合だけ
+  let TC = null, tcSig = '';
+  function buildThreat(s, side) {
+    const sig = ((s.opts && s.opts.seed) || 0) + ':' + ((s.opts && (s.opts.event || s.opts.map || s.opts.stage)) || '') + ':' + s.turn + side + s.units.map(u => u.id + ':' + u.q + ',' + u.r + ',' + u.hp).join('|');
+    if (sig === tcSig && TC) return TC;
+    TC = new Map(); tcSig = sig;
+    for (const o of visFoes(s, side)) {
+      const reach = E.reach(s, o), val = new Map(), hpf = o.hp / o.maxhp;
+      for (const k in reach) {
+        const [q, r] = k.split(',').map(Number), moved = q !== o.q || r !== o.r;
+        for (const w of E.weaponsOf(o)) {
+          if (!E.usable(o, w, moved)) continue;
+          const v = w.atk * w.acc * hpf;
+          for (const c of H.ring({ q, r }, w.rmin, w.rmax)) { const kk = H.key(c.q, c.r); if ((val.get(kk) || 0) < v) val.set(kk, v); }
+        }
+      }
+      TC.set(o.id, val);
+    }
+    return TC;
+  }
+  const threatReal = pos => { let t = 0; if (!TC) return t; const k = H.key(pos.q, pos.r); for (const m of TC.values()) t += m.get(k) || 0; return t; };
+  const nearestOf = (arr, p) => arr.reduce((b, o) => { const d = H.dist(o, p); return !b || d < b.d ? { o, d } : b; }, null);
+
   const SWEEP = [[4, 1], [1, 2], [7, 2], [4, 3]];
   function sweepGoal(s, u) {
     const pts = SWEEP.map(([c, r]) => H.fromOffset(c, r));
@@ -60,7 +98,9 @@
   // u の目標地点（移動の行き先）
   function goalFor(s, u) {
     const d = D(u), side = u.side, foeSide = other(side), m = s.mission;
-    const seen = s.units.filter(o => o.side === foeSide && E.canSee(s, side, o));
+    const smart = level(s, side) >= 2;
+    const seenNow = s.units.filter(o => o.side === foeSide && E.canSee(s, side, o));
+    const seen = smart && F('mem') ? seenNow.concat(ghosts(s, side)) : seenNow;   // 難しいAIは、見失った敵の最後の位置も追う
     const nearest = arr => arr.slice().sort((a, b) => H.dist(u, a) - H.dist(u, b))[0];
     if (side === 'red') {
       if (level(s, 'red') >= 2 && u.hp < u.maxhp * 0.4 && !d.heal) { // 撤退: 癒し手の近く、いなければ味方の後方へ
@@ -91,28 +131,47 @@
       if (open.length) return nearest(open);
     }
     if (m.type === 'defense') return seen.length && H.dist(seen[0], s.hq) <= 8 ? nearest(seen) : s.hq;
-    if (m.type === 'flagship') { const f = E.get(s, m.flagId); if (f && E.canSee(s, side, f)) return f; }
+    if (m.type === 'flagship') { const f = E.get(s, m.flagId); if (f && E.canSee(s, side, f)) return f; if (smart && f) { const g = seen.find(x => x.id === f.id); if (g) return g; } }
     if (seen.length) return nearest(seen);
     return sweepGoal(s, u);
   }
 
   function advance(s, u) {
-    const d = D(u), side = u.side, goal = goalFor(s, u);
+    const d = D(u), side = u.side, goal = goalFor(s, u), smart = level(s, side) >= 2;
     if (!goal) return;
-    const reach = E.reach(s, u), maxR = Math.max(...E.weaponsOf(u).map(w => w.rmax));
+    const reach = E.reach(s, u), maxR = maxRange(u);
+    // 難しいAIの材料: 見えている敵・記憶した敵・味方の前線・今見えている範囲
+    const foes = smart ? visFoes(s, side) : [], known = smart ? foes.concat(ghosts(s, side)) : [];
+    const vis0 = smart ? E.visSet(s, side) : null, friends = smart ? s.units.filter(o => o.side === side && o !== u) : [];
+    let front = 99;   // 味方の前衛（脆くない部隊）の、最も敵に近い距離
+    if (smart && known.length) for (const f of friends) if (!fragile(f)) front = Math.min(front, nearestOf(known, f).d);
+    const spotNear = smart && F('spot') && isSpotter(u) && foes.length > 0, explore = smart && F('expl') && isSpotter(u) && !foes.length;
     let best = null;
     for (const k in reach) {
-      const [q, r] = k.split(',').map(Number);
-      let score = -H.dist({ q, r }, goal) + IK.TERRAIN[E.terrainAt(s, q, r)].def * 0.5 + E.arand(s) * 0.05;
-      if (maxR > 1 && !d.heal) score += Math.min(H.dist({ q, r }, goal), maxR + 1) === maxR ? 1 : 0; // 射程ぎりぎりを好む
-      // 赤は本陣のマスに入れれば占領＝勝ち
-      if (level(s, side) >= 2 && !d.heal) { // 見えている敵の脅威が大きい場所は避ける（弱った部隊ほど）
-        const th = threat(s, side, { q, r }), frail = 1 + 1.5 * (1 - u.hp / u.maxhp);
+      const [q, r] = k.split(',').map(Number), p = { q, r };
+      let score = (spotNear ? -0.15 : -1) * H.dist(p, goal) + IK.TERRAIN[E.terrainAt(s, q, r)].def * 0.5 + E.arand(s) * 0.05;
+      if (maxR > 1 && !d.heal) score += Math.min(H.dist(p, goal), maxR + 1) === maxR ? 1 : 0; // 射程ぎりぎりを好む
+      if (smart) {
+        // 実際の脅威（ZOC・占有込みの到達範囲）が大きい場所は避ける。弱った部隊・脆い部隊ほど強く
+        const th = F('thr') ? threatReal(p) : 0, frail = 1 + 1.5 * (1 - u.hp / u.maxhp) + (fragile(u) ? 0.6 : 0);
         score -= 0.06 * th * frail / Math.max(1, u.maxhp / 8);
+        if (spotNear) score -= 0.9 * Math.abs(nearestOf(foes, p).d - (u.vis - 1));            // 索敵役: 敵が見える距離（視界-1）を保つ
+        if (explore) { let n = 0; for (const c of H.ring(p, 0, u.vis)) if (!vis0.has(H.key(c.q, c.r))) n++; score += 0.35 * n; }   // 探索: まだ見えていない範囲が広い場所
+        if (F('arty') && isArty(u) && known.length) {                                                      // 砲兵: 前衛の後ろで、射程に敵が入る位置
+          const dE = nearestOf(known, p).d;
+          if (dE < front) score -= 0.8 * (front - dE);
+          if (dE > maxR + 1) score -= 0.5 * (dE - (maxR + 1));
+        }
+        if (F('scr') && !fragile(u) && known.length) {                                                    // 前衛: 敵と脆い味方の間に立って壁になる（ZOC で止める）
+          const dE = nearestOf(known, p).d; let cnt = 0;
+          for (const f of friends) if (fragile(f) && H.dist(f, p) <= 3 && dE < nearestOf(known, f).d) cnt++;
+          score += 0.5 * Math.min(2, cnt);
+        }
       }
+      // 赤は本陣のマスに入れれば占領＝勝ち
       if (u.side === 'red' && grounded(u) && E.cellsAt(u.type, q, r).some(c => c.q === s.hq.q && c.r === s.hq.r)) score += 50;
       // 青は拠点に乗って占領する
-      if (u.side === 'blue' && s.mission.type === 'capture' && grounded(u) && s.mission.points.some(p => p.owner !== 'blue' && p.q === q && p.r === r)) score += 8;
+      if (u.side === 'blue' && s.mission.type === 'capture' && grounded(u) && s.mission.points.some(p2 => p2.owner !== 'blue' && p2.q === q && p2.r === r)) score += 8;
       if (!best || score > best.score) best = { score, q, r };
     }
     if (best) E.move(s, u, best.q, best.r);
@@ -123,16 +182,24 @@
     const side = s.side, foeSide = other(side), lv = level(s, side);
     const foes = s.units.filter(o => o.side === foeSide);
     const dd = u => foes.length ? Math.min(...foes.map(f => H.dist(u, f))) : 0;
-    const todo = s.units.filter(u => u.side === side && !u.done).sort((a, b) => dd(a) - dd(b) || a.id - b.id);
-    const u = todo[0];
-    if (!u) return null;
+    if (lv >= 2) { remember(s, side); buildThreat(s, side); } else TC = null;   // 難しいAIだけ、記憶と実際の脅威を使う
+    const spotFirst = lv >= 2 && F('ord') && !visFoes(s, side).length;   // 敵が見えないときは索敵役を先に動かし、見えた情報で残りの部隊が動く
+    const todo = s.units.filter(u => u.side === side && !u.done).sort((a, b) => (spotFirst ? (isSpotter(b) ? 1 : 0) - (isSpotter(a) ? 1 : 0) : 0) || dd(a) - dd(b) || a.id - b.id);
+    if (!todo.length) return null;
+    let u = todo[0], atk;
+    if (lv >= 2 && F('best')) {   // 難しいAI: 全部隊の攻撃案を比べ、最も得な攻撃から順に実行する
+      let bu = null, ba = null;
+      for (const c of todo) { const a = bestAttack(s, c); if (a && a.score > -0.3 && (!ba || a.score > ba.score)) { ba = a; bu = c; } }
+      if (bu) { u = bu; atk = ba; } else atk = null;
+    } else atk = bestAttack(s, u);
     const from = { q: u.q, r: u.r };
-    const atk = bestAttack(s, u);
     const skip = lv === 0 && atk && E.arand(s) < 0.25; // 易は取りこぼす
     if (atk && atk.score > -0.3 && !skip) {
       E.move(s, u, atk.q, atk.r);
       const res = E.attack(s, u, atk.t, atk.w);
-      return { kind: 'attack', unit: u, from, target: atk.t, weapon: atk.w, res };
+      if (res) return { kind: 'attack', unit: u, from, target: atk.t, weapon: atk.w, res };
+      if (!u.done && s.units.includes(u)) E.wait(s, u);   // 見えない敵に阻まれて届かなかった
+      return { kind: 'move', unit: u, from };
     }
     advance(s, u);
     if (!u.done && s.units.includes(u)) E.wait(s, u);
