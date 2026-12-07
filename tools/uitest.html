@@ -568,6 +568,27 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     su.units = su.units.filter(u => u.side === 'blue').concat([fo]); ar.q = 3; ar.r = 4; fo.q = 6; fo.r = 4; fo.dorm = false; scu.q = 5; scu.r = 4; su._vis = null; IK.ui.refresh();
     tap(ar.q, ar.r); await sleep(30); const fc = JSON.stringify(dbg().forecast || {}); ok(fc.includes('観測'), '画面: 観測役の視界の標的には、予想に「観測」と出る ' + fc.slice(0, 60)); IK.ui.home(); await sleep(30);
   }
+  { // v0.7.6 相性（車両は遮蔽が弱く、森で遅い。歩兵は車両に強い遮蔽。大弩などは車両に強い）
+    const mk = () => { const s = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; return s; };
+    const dm = (s, w, a, t) => E.dmgCalc(s, IK.WEAPONS[w], a, a.hp, t);
+    const both = fn => { const old = IK.MATCHUP; IK.MATCHUP = 1; const on = fn(); IK.MATCHUP = 0; const off = fn(); IK.MATCHUP = old; return { on, off }; };
+    { const s = mk(); const tk = E.spawn(s, 'tank', 4, 4), sk = E.spawn(s, 'dragon', 4, 5);
+      const at = t => { s.tiles[H.key(4, 4)] = t; return both(() => dm(s, 'claw', sk, tk)); };
+      const f = at('forest'), p = at('plain'), c = at('city');
+      ok(f.on > f.off && f.on < p.on, '相性: 森の戦車は、以前より重いダメージを受けるが、平地よりは軽い (' + f.off + '→' + f.on + ', 平地 ' + p.on + ')');
+      ok(c.on > c.off && p.on === p.off, '相性: 都市でも遮蔽が弱い。平地は変わらない (' + c.off + '→' + c.on + ')'); }
+    { const s = mk(); const inf = E.spawn(s, 'inf', 4, 4), tk = E.spawn(s, 'tank', 4, 5), sk = E.spawn(s, 'skel', 5, 4); s.tiles[H.key(4, 4)] = 'mountain';
+      const fv = both(() => dm(s, 'bigcannon', tk, inf)), ff = both(() => dm(s, 'bone', sk, inf));
+      ok(fv.on < fv.off, '相性: 山の歩兵は、戦車の砲に対して遮蔽が強い (' + fv.off + '→' + fv.on + ')'); ok(ff.on === ff.off, '相性: 車両以外の攻撃には、遮蔽は変わらない'); }
+    { const s = mk(); const tk = E.spawn(s, 'tank', 4, 4), g = E.spawn(s, 'giant', 4, 8), bal = E.spawn(s, 'ballista', 5, 8);
+      const v = both(() => dm(s, 'ballista', bal, tk)), n = both(() => dm(s, 'fist', g, tk)); ok(v.on > v.off && n.on === n.off, '相性: 大弩は車両に強い (' + v.off + '→' + v.on + ')。ほかは変わらない'); }
+    { // 森で進みにくい（移動範囲が狭くなる）。輸送隊は変わらない
+      const base = type => { const s = mk(); const u = E.spawn(s, type, 6, 6); for (const p of H.ring(u, 1, 3)) if (H.inMap(p.q, p.r)) s.tiles[H.key(p.q, p.r)] = 'forest'; s._vis = null; return { s, u }; };
+      const reachN = type => { const { s, u } = base(type); return both(() => Object.keys(E.reach(s, u)).length); };
+      const tr = reachN('tank'), cv = reachN('convoy'), inf = reachN('inf'), ar = reachN('art'); ok(ar.on === ar.off, '相性: 移動力が足りない自走砲は、森で動けなくならない（+1 を受けない）');  ok(tr.on < tr.off, '相性: 戦車は森では移動範囲が狭い (' + tr.off + '→' + tr.on + ')'); ok(cv.on === cv.off, '相性: 輸送隊は変わらない（護衛の勝率を動かさない）'); ok(inf.on === inf.off, '相性: 歩兵の移動は変わらない'); }
+    { const s = mk(); const tk = E.spawn(s, 'tank', 4, 4), g = E.spawn(s, 'giant', 4, 5); s.tiles[H.key(4, 4)] = 'forest'; const pv = E.preview(s, g, g, tk, IK.WEAPONS.club); ok(pv.dmg === dm(s, 'club', g, tk) && dm(s, 'club', g, tk) > 0, '相性: 予想のダメージは、実際の計算と同じ'); }
+    { const old = IK.MATCHUP; IK.MATCHUP = 0; const s = mk(); const tk = E.spawn(s, 'tank', 4, 4); s.tiles[H.key(4, 4)] = 'forest'; ok(E.coverOf(s, tk, 4, 4, null) === IK.TERRAIN.forest.def, '相性: MATCHUP=0 なら、遮蔽は地形の値のまま'); IK.MATCHUP = old; }
+  }
   // --- 3. 補給部隊
   const mkh = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
   { let s = mkh(); const sp = E.spawn(s, 'supply', 4, 5), a = E.spawn(s, 'art', 4, 4), t = E.spawn(s, 'tank', 5, 5), far = E.spawn(s, 'inf', 4, 9);
@@ -631,6 +652,38 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     ok(g.owned.includes('supply') && !g.owned.includes('medic') && !g.owned.includes('engineer') && g.owned.filter(t => t === 'supply').length === 1, '移行: 工兵・衛生兵は補給部隊1種になる');
     ok(g.upg.supply && g.upg.supply.hp === 3 && g.upg.supply.acc === 1 && !g.upg.medic && !g.upg.engineer, '移行: 強化は大きいほうを引き継ぐ');
     ok(g.deck.filter(t => t === 'supply').length === 2 && !g.deck.includes('medic') && !g.deck.includes('engineer'), '移行: 編成の工兵・衛生兵も補給部隊に変わる'); M.reset(); }
+  // --- 4b. v0.8: 戦車・重戦車・自走砲の視界を固定、重戦車は射程が戦車と同じで橋を渡れない、索敵強化の廃止と返金
+  { const U = IK.UNITS, W = IK.WEAPONS, rg = w => w.rmin + '-' + w.rmax;
+    ok(['tank', 'heavy', 'art', 'mlrs', 'tankE', 'heavyE', 'artE', 'mlrsE'].every(t => U[t].vis === 2), 'v0.8: 戦車・重戦車・自走砲・ロケット砲（と次世代）の視界は 2');
+    ok(rg(W.bigcannon) === rg(W.cannon) && rg(W.bigcannonE) === rg(W.cannonE) && U.heavy.mov === U.tank.mov - 1, 'v0.8: 重戦車の射程は戦車と同じで、移動は戦車より 1 低い');
+    ok(rg(W.howitzer) === '2-5' && rg(W.howitzerE) === '2-5' && rg(W.ballista) === '2-5' && rg(W.ballistaE) === '2-5' && rg(W.stone) === '3-5', 'v0.8: 榴弾砲と大弩（と改）は射程 2-5、投石は 3-5 のまま');
+    ok(!E.passable('heavy', 'bridge') && !E.passable('heavyE', 'bridge') && E.passable('tank', 'bridge') && E.passable('inf', 'bridge') && !E.passable('heavy', 'mountain'), 'v0.8: 重戦車（と次世代）は橋と山に入れない。戦車・歩兵は橋を渡れる');
+    { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }] }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain';
+      const hv = E.spawn(s, 'heavy', 4, 5); const tk = E.spawn(s, 'tank', 4, 8); for (const u of [hv, tk]) for (const p of H.ring(u, 1, 1)) if (H.inMap(p.q, p.r)) s.tiles[H.key(p.q, p.r)] = 'bridge'; s._vis = null;
+      ok(Object.keys(E.reach(s, hv)).length === 1 && Object.keys(E.reach(s, tk)).length > 1, 'v0.8: 周りが全部橋だと、重戦車は動けず、戦車は渡れる'); }
+    ok(!IK.UPG.vis && IK.upgCost({ hp: 5, vis: 2 }) === 1 && IK.battle.unitCost('tank', { vis: 2 }) === IK.battle.unitCost('tank', {}), 'v0.8: 索敵の強化は廃止（旧データの vis は費用にも効かない）');
+    { const s2 = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'tank', upg: { vis: 2, hp: 1 } }] }); const tu = s2.units.find(u => u.type === 'tank' && u.side === 'blue');
+      ok(tu && tu.vis === 2 && tu.maxhp === U.tank.hp + IK.UPG.hp.step, 'v0.8: 旧データの vis 強化は、出撃した戦車の視界に効かない（他の強化は効く）'); }
+    // 旧セーブ: 索敵強化の投資を戦勝点に返す（1 段 5、2 段 15）。一度だけ。連戦の途中経過に vis が残っていても読み込める
+    const raw = Object.assign(M.defaults(), { points: 7, owned: IK.START_OWNED.concat(['mech']), upg: { tank: { hp: 1, vis: 2 }, scout: { vis: 1 }, mech: { vis: 9 }, inf: { vis: 0 } }, deck: ['inf'],
+      run: { id: 1, n: 1, score: 0, phase: 'battle', roster: [{ type: 'tank', upg: { hp: 1, vis: 2 }, hp: 1 }], own: ['tank'], slots: 5, bonus: {}, fallen: [] } }); delete raw.vf;
+    ok(M.importCode(btoa(unescape(encodeURIComponent(JSON.stringify(raw))))), 'v0.8: 索敵強化つきの旧セーブを読める'); let g = M.get();
+    ok(g.points === 7 + 15 + 5 + 15 && g.refund === 35 && g.vf === 1 && g.upg.tank.hp === 1 && !('vis' in g.upg.tank) && !('vis' in g.upg.scout), 'v0.8: 索敵強化の投資分を戦勝点に返す (' + g.points + ' 点 / 返金 ' + g.refund + ')');
+    ok(g.run && g.run.roster[0].type === 'tank' && !('vis' in g.run.roster[0].upg), 'v0.8: 連戦の途中経過に vis が残っていても、例外なく読めて取り除かれる');
+    ok(M.takeRefund() === 35 && M.takeRefund() === 0, 'v0.8: 返金の知らせは一度だけ');
+    M.importCode(M.exportCode()); g = M.get(); ok(g.points === 7 + 35 && g.refund === 0, 'v0.8: 保存し直しても、二重に返さない');
+    // 版が古いだけで捨てる連戦の戦闘は、放棄（敗北扱い）にしない。戦闘前に戻す
+    { M.reset(); const g2 = M.get(); g2.run = { id: 77, n: 2, score: 1, phase: 'fight', roster: [{ type: 'inf', upg: {}, hp: 1 }], own: ['inf'], slots: 5, bonus: { hp: 0, atk: 0, acc: 0 }, fallen: [] }; M.put();
+      const sb = IK.battle.create({ seed: 5, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], run: true, runId: 77, runN: 2 }); sb.opts.run = true; sb.opts.runId = 77; sb.opts.runN = 2; M.saveBattle(sb);
+      const raw0 = JSON.parse(M.store.get('ikai.battle.v1')); raw0.ver = '0.6'; M.store.set('ikai.battle.v1', JSON.stringify(raw0));
+      ok(M.loadBattle() === null && M.get().run && M.get().run.phase === 'battle' && M.get().run.n === 2 && M.get().run.score === 1, 'v0.8: 旧版の連戦の戦闘セーブは、放棄にせず戦闘前に戻る（勝数も残る）');
+      // 壊れた保存（版は合っている）は、これまでどおり放棄になる
+      g2.run.phase = 'fight'; M.put(); M.saveBattle(sb); const raw1 = JSON.parse(M.store.get('ikai.battle.v1')); delete raw1.units; M.store.set('ikai.battle.v1', JSON.stringify(raw1));
+      ok(M.loadBattle() === null && M.get().run.phase === 'fight', 'v0.8: 壊れた連戦の戦闘セーブは戻さない（放棄の判定は S.run が行う）'); M.reset(); }
+    // 出口に橋のマスを選ばない／橋のある地図で重戦車がいると注意が出る
+    { let bad = 0, n = 0, empty = 0, top = 0; for (let sd = 1; sd <= 300; sd++) { const s3 = IK.battle.create({ seed: sd, mission: 'escape', diff: 'easy', deck: [{ type: 'inf', upg: {} }], size: 'L' }); const ex = s3.mission.exit || []; n++; if (!ex.length) empty++; if (ex.some(c => s3.tiles[H.key(c.q, c.r)] === 'bridge')) bad++; for (let c = 0; c < IK.W; c++) { const p0 = H.fromOffset(c, 0); if (s3.tiles[H.key(p0.q, p0.r)] === 'bridge') { top++; break; } } }
+      ok(n === 300 && bad === 0 && empty === 0, 'v0.8: 脱出の出口に橋のマスは選ばれない（念のための検査。橋が最上段に来る地図は、乱数では 300 個中 ' + top + ' 個とまれ）。橋の出口 ' + bad + '、出口なし ' + empty); }
+    IK.ui.home(); await sleep(30); IK.screens.shop('up'); await sleep(30); ok(document.querySelectorAll('[data-up$=":vis"]').length === 0 && document.querySelectorAll('[data-up$=":hp"]').length > 0, 'v0.8: 強化画面に索敵の行がない（HP の行はある）'); IK.ui.home(); }
   // --- 5. 戦勝点の倍率・保存と再開の広さ
   { const st = IK.battle.create({ seed: 4, mission: 'annihilate', diff: 'normal', deck: dk }); st.winner = 'blue'; st.reason = 'mission'; st.turn = 3;
     const pS = M.calcPoints(st); st.opts.size = 'M'; const pM = M.calcPoints(st); st.opts.size = 'L'; const pL = M.calcPoints(st);

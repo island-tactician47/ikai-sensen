@@ -16,7 +16,7 @@
     diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov', 'vis'];
+  const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov'];   // 索敵の強化は廃止（v0.8）
   function cleanRun(r, x) {   // 連戦の途中経過。壊れていたら捨てる
     if (!r || typeof r !== 'object' || Array.isArray(r) || !Number.isFinite(r.id) || !Number.isFinite(r.n) || !Array.isArray(r.roster)) return null;
     const roster = r.roster.filter(e => e && typeof e === 'object' && typeof e.type === 'string' && hasOwn(IK.UNITS, e.type) && IK.UNITS[e.type].side === 'blue' && !IK.UNITS[e.type].noDeck).slice(0, IK.META.slotsMax).map(e => {
@@ -32,6 +32,13 @@
   }
   function sanitize(x) {
     const d = M.defaults(); x = Object.assign(d, x && typeof x === 'object' ? x : {});
+    // v0.8: 索敵の強化を廃止した。投資済みの分を戦勝点に返す（vf で一度だけ。旧セーブには vf がない。M.get が直後に保存する）
+    if (!x.vf) {
+      let ref = 0; const up0 = x.upg && typeof x.upg === 'object' && !Array.isArray(x.upg) ? x.upg : {};
+      if (Array.isArray(x.owned)) for (const t of x.owned.filter((t, i, a) => typeof t === 'string' && a.indexOf(t) === i)) if (hasOwn(up0, t) && up0[t] && typeof up0[t] === 'object') ref += IK.VIS_REFUND[Math.max(0, Math.min(2, up0[t].vis | 0))];
+      x.refund = Math.max(0, Math.floor(+x.refund) || 0) + ref; x.points = (Number.isFinite(+x.points) ? Math.max(0, Math.floor(+x.points)) : 0) + ref; x.vf = 1;
+    }
+    x.refund = Math.max(0, Math.min(1e6, Math.floor(+x.refund) || 0)); x.vf = 1;
     // 旧版の工兵・衛生兵は補給部隊に統合した（所持・編成・強化を引き継ぐ。強化は大きいほうを取る）
     const OLD = { medic: 'supply', engineer: 'supply' }, remap = a => Array.isArray(a) ? a.map(t => (typeof t === 'string' && hasOwn(OLD, t)) ? OLD[t] : t) : a;
     x.owned = remap(x.owned); x.deck = remap(x.deck);
@@ -82,7 +89,7 @@
   M.get = function () {
     if (save) return save;
     let raw = null; try { raw = JSON.parse(store.get(KEY)); } catch (e) { raw = null; }
-    save = sanitize(raw); return save;
+    save = sanitize(raw); if (raw && typeof raw === 'object' && !raw.vf) M.put(); return save;   // 返金などの移行は、すぐ保存して二重に返さない
   };
   M.put = function () { store.set(KEY, JSON.stringify(save)); };
   M.reset = function () { save = sanitize(null); M.put(); store.del(BKEY); return save; };
@@ -176,6 +183,7 @@
     if (out.length) { M.put(); M.newAch = (M.newAch || []).concat(out); }
     return out;
   };
+  M.takeRefund = function () { const g = M.get(), r = g.refund | 0; if (r) { g.refund = 0; M.put(); } return r; };   // 索敵強化の廃止で返した戦勝点（ホームで一度だけ知らせる）
   M.takeNewAch = function () { const o = M.newAch || []; M.newAch = []; return o; };
 
   // ---- キャンペーン
@@ -315,8 +323,13 @@
   }
   // 壊れた・古いセーブは捨てて null を返す
   M.loadBattle = function () {
-    let b = null; try { const raw = store.get(BKEY); b = raw ? IK.engine.restore(raw) : null; if (b && !validBattle(b)) b = null; if (b) IK.battle.setSize(b.opts.size); } catch (e) { b = null; }
-    if (!b && store.get(BKEY) !== null) store.del(BKEY);
+    let b = null, old = null; try { const raw = store.get(BKEY); b = raw ? IK.engine.restore(raw) : null; old = b; if (b && !validBattle(b)) b = null; if (b) IK.battle.setSize(b.opts.size); } catch (e) { b = null; }
+    if (!b && store.get(BKEY) !== null) {
+      // 版が古いだけで捨てる連戦の戦闘は、放棄（敗北扱い）にせず、戦闘前に戻す（プレイヤーが捨てたのではないので）
+      const r = M.get().run;
+      if (old && old.ver !== IK.VERSION && r && r.phase === 'fight' && old.opts && old.opts.run === true && old.opts.runId === r.id && old.opts.runN === r.n) { r.phase = 'battle'; M.put(); }
+      store.del(BKEY);
+    }
     return b;
   };
   M.hasBattle = () => !!M.loadBattle();

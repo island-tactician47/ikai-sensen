@@ -11,6 +11,7 @@ def feats(u):
     f=[]
     if u.get('fly'): f.append('飛行')
     if u.get('noTank'): f.append('山に入れない')
+    if u.get('noBridge'): f.append('橋を渡れない')
     if u.get('heal'): f.append('隣の%sを毎ターン+%d'%({'foot':'歩兵','veh':'','air':''}.get('foot') if u.get('healKinds')==['foot'] else ('車両・航空機' if u.get('healKinds') else '味方'),u['heal']))
     if u.get('supplier'): f.append('補給（行動で隣の味方 1 体を選び、弾薬・燃料を満タン、HP+1/4）')
     if u.get('ammo',99)<99: f.append('弾薬%d'%u['ammo'])
@@ -35,6 +36,7 @@ for k,w in W.items():
     note=[]; 
     if w.get('vsFly'): note.append('飛行×%s'%w['vsFly'])
     if w.get('vsGround'): note.append('地上×%s'%w['vsGround'])
+    if w.get('vsVeh'): note.append('車両×%s'%w['vsVeh'])
     out += '| %s | %s | %d | %d%% | %s | %s | %s | %s | %s |\n'%(w['name'],rg(w),w['atk'],round(w['acc']*100),'装甲無視' if w['pierce']>=99 else w['pierce'],('%d%%'%round(w['recoil']*100)) if w.get('recoil') else '－',{'ammo':'弾薬','mp':'魔力'}.get(w.get('cost'),'なし'),'不可' if w.get('moveFire') is False else '可','・'.join(note))
 p = os.path.join(root,'仕様書.md'); s = open(p,encoding='utf-8').read()
 a = s.index('<!--UNITS-->')+len('<!--UNITS-->'); b = s.index('<!--/UNITS-->')

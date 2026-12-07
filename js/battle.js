@@ -268,7 +268,7 @@
     if (s.opts.hc && s.opts.hc.includes('turns') && !M.hold) s.mission.turns = Math.max(4, Math.round(s.mission.turns * 0.75));   // 縛り: 短期決戦
     deploy(s, opts.deck);
     if (stage) { stageEnemies(s, stage, diff); setupMission(s); return finish(s); }
-    const cost = B.deckPower(opts.deck);   // 強化した分だけ敵も少し増える（POWER_UPG）
+    const cost = IK.EB_FIXED || B.deckPower(opts.deck);   // EB_FIXED は検査用（敵の量を編成に依らず固定して、部隊の強さだけを比べる。通常は 0）   // 強化した分だけ敵も少し増える（POWER_UPG）
     let budget = cost * diff.enemy * M.enemyMul * IK.ENEMY_SCALE * z.enemy * (M.hold && diff.defMul ? diff.defMul : 1);
     const tend = pick(s, IK.TENDENCY), bossHp = diff.boss >= 2 ? IK.BOSS_HP_EXTREME : 1;
     const hunt = IK.MISSIONS[mtype].minBoss && diff.boss, bosses = Object.keys(IK.UNITS).filter(t => D(t).boss && (hunt || !D(t).huntOnly));   // 討伐専用のボスは討伐戦でだけ
@@ -307,7 +307,8 @@
   function setupMission(s) {
     const m = s.mission, reach = groundReach(s), free = p => !E.unitAt(s, p.q, p.r) && s.tiles[H.key(p.q, p.r)] !== 'water' && s.tiles[H.key(p.q, p.r)] !== 'mountain';
     if (m.type === 'escort' || m.type === 'escape') {   // 出口: 一番上の行の、本陣から陸路で行ける連続した 3 マス
-      const row0 = []; for (let c = 0; c < IK.W; c++) { const p = H.fromOffset(c, 0); if (reach.has(H.key(p.q, p.r)) && s.tiles[H.key(p.q, p.r)] !== 'water') row0.push(p); }
+      let row0 = []; for (let c = 0; c < IK.W; c++) { const p = H.fromOffset(c, 0); if (reach.has(H.key(p.q, p.r)) && s.tiles[H.key(p.q, p.r)] !== 'water') row0.push(p); }
+      { const dry = row0.filter(p => s.tiles[H.key(p.q, p.r)] !== 'bridge'); if (dry.length >= 3) row0 = dry; }   // 橋のマスは出口にしない（橋を渡れない重戦車が、出口で終われなくなるため）
       let ex = [];
       if (row0.length) { const mid = Math.floor(E.rand(s) * row0.length); ex = row0.slice(Math.max(0, Math.min(row0.length - 3, mid - 1)), Math.max(0, Math.min(row0.length - 3, mid - 1)) + 3); }
       if (!ex.length) { const p = H.fromOffset(Math.floor(IK.W / 2), 0); s.tiles[H.key(p.q, p.r)] = 'plain'; ex = [p]; }

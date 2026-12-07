@@ -32,7 +32,7 @@ DNAME = {'easy': '易', 'normal': '普通', 'hard': '難', 'extreme': '極'}
 MNAME = {'capture': '占領', 'annihilate': '殲滅', 'flagship': '旗艦', 'hunt': '討伐', 'defense': '防衛', 'escort': '護衛', 'escape': '脱出', 'holdout': '拠点', 'raid': '強襲'}
 MORDER = ['capture', 'annihilate', 'flagship', 'hunt', 'defense', 'escort', 'escape', 'holdout', 'raid']
 # 回帰の基準（普通・強化なし・小サイズ・seed 70000・100 戦。仕様書 §14）。±TOL ポイントを超えたら警告
-BASE_NORMAL = {'capture': 61, 'annihilate': 56, 'flagship': 46, 'defense': 58, 'escort': 61, 'escape': 56, 'holdout': 59, 'raid': 56}
+BASE_NORMAL = {'capture': 51, 'annihilate': 45, 'flagship': 44, 'defense': 48, 'escort': 64, 'escape': 53, 'holdout': 49, 'raid': 51}
 TOL = 6
 
 

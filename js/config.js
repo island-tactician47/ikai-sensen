@@ -10,7 +10,7 @@
     L: { name: '大', w: 22, h: 26, enemy: 1.1, turns: 2.4, pts: 2.4, groups: 4, maxEnemy: 70, text: '約5.8倍（22×26）。機動力の高い部隊が活きる' },
   };
   IK.WAKE_DIST = 6;   // 敵の塊は、自軍がこの距離まで近づく（または攻撃を受ける）と動き出す   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
-IK.VERSION = '0.6';
+IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
@@ -36,13 +36,13 @@ IK.VERSION = '0.6';
     rifle:    { name: '小銃',     rmin: 2, rmax: 3, atk: 4, acc: 0.70, pierce: 0 },
     cannon:   { name: '戦車砲',   rmin: 2, rmax: 3, atk: 8, acc: 0.75, pierce: 3, cost: 'ammo' },
     mg:       { name: '機銃',     rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
-    howitzer: { name: '榴弾砲', spot: true,   rmin: 2, rmax: 4, atk: 9, acc: 0.65, pierce: 4, cost: 'ammo', moveFire: false },
+    howitzer: { name: '榴弾砲', spot: true,   rmin: 2, rmax: 5, atk: 9, acc: 0.65, pierce: 4, cost: 'ammo', moveFire: false },
     sniperrifle:{ name: '狙撃銃', spot: true, rmin: 3, rmax: 5, atk: 9, acc: 0.80, pierce: 2, cost: 'ammo', moveFire: false },
     atmissile:{ name: '対戦車ミサイル', rmin: 2, rmax: 3, atk: 9, acc: 0.75, pierce: 5, cost: 'ammo', vsFly: 0.3 },
     mortar:   { name: '迫撃砲', spot: true,   rmin: 2, rmax: 3, atk: 6, acc: 0.65, pierce: 1, cost: 'ammo', moveFire: false },
     smg:      { name: '短機関銃', rmin: 1, rmax: 2, atk: 4, acc: 0.80, pierce: 1 },
     knife:    { name: '格闘ナイフ', rmin: 1, rmax: 1, atk: 4, acc: 0.85, pierce: 0, recoil: 0.2, melee: true },
-    bigcannon:{ name: '重戦車砲', rmin: 1, rmax: 2, atk: 11, acc: 0.75, pierce: 5, cost: 'ammo' },
+    bigcannon:{ name: '重戦車砲', rmin: 2, rmax: 3, atk: 11, acc: 0.75, pierce: 5, cost: 'ammo' },
     pistol:   { name: '拳銃',     rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     rocket:   { name: 'ロケット', spot: true, rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
     gun:      { name: '機関砲',   rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
@@ -59,10 +59,10 @@ IK.VERSION = '0.6';
     claw:     { name: '牙爪',     rmin: 1, rmax: 1, atk: 8, acc: 0.85, pierce: 1, recoil: 0.2, melee: true },
     breath:   { name: 'ブレス',   rmin: 2, rmax: 3, atk: 6, acc: 0.75, pierce: 1, cost: 'ammo' },
     axe:      { name: '戦斧',     rmin: 1, rmax: 1, atk: 5, acc: 0.80, pierce: 1, recoil: 0.25, melee: true },
-    ballista: { name: '大弩',     rmin: 2, rmax: 4, atk: 7, acc: 0.70, pierce: 3, cost: 'ammo', moveFire: false },
+    ballista: { name: '大弩', vsVeh: 1.3,     rmin: 2, rmax: 5, atk: 7, acc: 0.70, pierce: 3, cost: 'ammo', moveFire: false },
     stab:     { name: '暗殺刃',   rmin: 1, rmax: 1, atk: 7, acc: 0.90, pierce: 1, recoil: 0.35, melee: true },
-    club:     { name: '巨人の棍棒', rmin: 1, rmax: 1, atk: 8, acc: 0.80, pierce: 1, recoil: 0.15, melee: true },
-    boulder:  { name: '投岩',     rmin: 2, rmax: 3, atk: 5, acc: 0.60, pierce: 2, cost: 'ammo' },
+    club:     { name: '巨人の棍棒', vsVeh: 1.3, rmin: 1, rmax: 1, atk: 8, acc: 0.80, pierce: 1, recoil: 0.15, melee: true },
+    boulder:  { name: '投岩', vsVeh: 1.3,     rmin: 2, rmax: 3, atk: 5, acc: 0.60, pierce: 2, cost: 'ammo' },
     spiderbite:{ name: '毒牙',    rmin: 1, rmax: 1, atk: 5, acc: 0.85, pierce: 99, recoil: 0.15, melee: true },
     dagger:   { name: '短剣',     rmin: 1, rmax: 1, atk: 2, acc: 0.85, pierce: 0, recoil: 0.2, melee: true },
     fist:     { name: '巨拳',     rmin: 1, rmax: 1, atk: 6, acc: 0.80, pierce: 1, recoil: 0.1, melee: true },
@@ -72,7 +72,7 @@ IK.VERSION = '0.6';
     javelin:  { name: '投槍',     rmin: 2, rmax: 3, atk: 3, acc: 0.70, pierce: 0, cost: 'ammo' },
     greatsword:{ name: '大剣',    rmin: 1, rmax: 1, atk: 8, acc: 0.85, pierce: 1, recoil: 0.2, melee: true },
     fang:     { name: '牙',       rmin: 1, rmax: 1, atk: 5, acc: 0.85, pierce: 0, recoil: 0.2, melee: true },
-    stone:    { name: '投石',     rmin: 3, rmax: 5, atk: 8, acc: 0.60, pierce: 3, cost: 'ammo', moveFire: false },
+    stone:    { name: '投石', vsVeh: 1.3,     rmin: 3, rmax: 5, atk: 8, acc: 0.60, pierce: 3, cost: 'ammo', moveFire: false },
     darkbolt: { name: '闇弾',     rmin: 1, rmax: 3, atk: 5, acc: 0.85, pierce: 99, cost: 'mp' },
     // 敵専用ボス
     deathbolt:{ name: '死の波動', rmin: 2, rmax: 3, atk: 7, acc: 0.80, pierce: 99 },
@@ -91,7 +91,7 @@ IK.VERSION = '0.6';
 
   // 部隊。vis 視界（歩兵=3が基準、索敵用は4〜5。山の上は+1）
   // hp 体力 / mov 移動 / armor 装甲 / weapons 武器 / ammo 弾薬 / fuel 燃料 / mp 魔力（99=無制限）
-  // fly 飛行 / noTank 山に入れない / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員） / supplier 補給部隊（行動で隣の味方を1体選び、弾薬・燃料を満タン・HP+1/4）
+  // fly 飛行 / noTank 山に入れない / noBridge 橋を渡れない（重量級） / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員） / supplier 補給部隊（行動で隣の味方を1体選び、弾薬・燃料を満タン・HP+1/4）
   // cost 出撃コスト（敵は敵編成の予算計算に使う）/ kind 兵種 foot|veh|air|mon / front 配置の前寄り度(大きいほど前)
   // cells 占有マス（ボス。[0,0] が基準マス）/ weak 弱点マス（その位置が射程に入る攻撃は weakMul 倍）
   // boss 敵専用ボス / flagship 旗艦 / summon 毎ターン呼ぶ部隊 / ward 周囲2マスの味方の被ダメージ軽減 / phase2 HP半分で強化
@@ -99,7 +99,7 @@ IK.VERSION = '0.6';
     // ---- 連合軍（プレイアブル）
     inf:   { side: 'blue', name: '歩兵',     kind: 'foot', vis: 3, hp: 20, mov: 3, armor: 0, ability: 'dig', weapons: ['bayonet', 'rifle'], ammo: 99, fuel: 99, cost: 1, front: 2 },
     mech:  { side: 'blue', name: '機械化歩兵', kind: 'veh',  vis: 3, hp: 24, mov: 5, armor: 2, ability: 'charge', weapons: ['gun', 'rifle'], ammo: 99, fuel: 14, cost: 2, front: 2, noTank: true },
-    tank:  { side: 'blue', name: '戦車',     kind: 'veh',  vis: 3, hp: 28, mov: 4, armor: 4, ability: 'charge', weapons: ['cannon', 'mg'], ammo: 6,  fuel: 16, cost: 3, front: 3, noTank: true },
+    tank:  { side: 'blue', name: '戦車',     kind: 'veh',  vis: 2, hp: 28, mov: 4, armor: 4, ability: 'charge', weapons: ['cannon', 'mg'], ammo: 6,  fuel: 16, cost: 3, front: 3, noTank: true },
     art:   { side: 'blue', name: '自走砲',   kind: 'veh',  vis: 2, hp: 16,  mov: 2, armor: 1, ability: 'barrage', weapons: ['howitzer', 'pistol'], ammo: 5,  fuel: 12, cost: 3, front: 0, noTank: true },
     mlrs:  { side: 'blue', name: 'ロケット砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 0, ability: 'barrage', weapons: ['barrage', 'pistol'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true },
     aa:    { side: 'blue', name: '対空車',   kind: 'veh',  vis: 3, hp: 18,  mov: 4, armor: 2, weapons: ['aagun', 'mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true },
@@ -110,7 +110,7 @@ IK.VERSION = '0.6';
     atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, ability: 'dig', weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
     mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
     commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
-    heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 3, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true },
+    heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true, noBridge: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
     supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, cost: 3, front: 1 },
     // ---- 王国軍（敵）
@@ -391,12 +391,13 @@ IK.VERSION = '0.6';
     acc: { name: '命中', step: 0.05, costs: [1, 2, 2, 3, 4] },   // 命中率 +5 ポイント／段（上限 ACC_MAX）
     ammo:{ name: '弾数', step: 1,    costs: [1, 2, 3, 4] },   // 最大弾数 +1／段（弾薬を使う部隊だけ）
     mov: { name: '移動', step: 1,    costs: [6, 12] },
-    vis: { name: '索敵', step: 1,    costs: [5, 10] },
   };
-  // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov + vis
+  // 索敵（視界）の強化は v0.8 で廃止した（戦車・自走砲などの視界を固定して、観測役の価値を守るため）。旧セーブの投資分は VIS_REFUND で戦勝点に返す（meta.js）
+  IK.VIS_REFUND = [0, 5, 15];   // 旧・索敵強化 n 段にかけた合計（1 段 5 点、2 段 +10 点）
+  // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov
   // その強化項目が部隊に意味を持つか（弾数は弾薬を使う部隊だけ）
   IK.upgApplies = (t, k) => k !== 'ammo' || IK.UNITS[t].ammo < 99;
-  IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0) + (u.vis || 0); };
+  IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0); };
 
   // ---- 成長の価格（戦勝点）
   IK.POINT_SCALE = 0.5;   // 1戦で得る戦勝点の全体倍率。全部そろえるのに必要な勝利数（寿命）を決める。tools/econ.py で収支を確認
@@ -424,7 +425,10 @@ IK.VERSION = '0.6';
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
   // 観測射撃: 味方の観測役（spotter）の視界に標的がいると、spot の武器（砲・狙撃銃・ロケット）の命中が上がる。命中の計算は E.accOf だけ
   IK.SPOT_ACC = 0.15;
+  // 相性（MATCHUP=1。0 で v0.7.5 と同じ）: 車両（kind 'veh'。輸送隊を除く）は森・都市・砦の遮蔽が 7 割になり、森では移動 +1。歩兵は車両の攻撃に対して遮蔽が 1.3 倍。vsVeh の武器（大弩・投石・投岩・巨人の棍棒）は車両に ×1.3
+  IK.MATCHUP = 1; IK.COVER_VEH = 0.7; IK.COVER_FOOT = 1.3; IK.VEH_FOREST = 1;
   IK.COUNTER_MAX = 0.4;   // 対策を選ぶ割合の上限（選ぶ部隊のうち）
+  IK.EB_FIXED = 0;   // 検査用: 0 以外にすると、敵の予算を編成のコストに依らず固定する
   IK.COUNTER = 1;   // 難・極の敵が、自軍の偏りに対策を混ぜる（0 で無効。検査で効果を測るため）
   IK.DIFF = {
     easy:    { name: '易',   enemy: 0.7, boss: 0, mult: 0.5, ai: 0, elite: 0, text: 'こちら有利' },

@@ -56,10 +56,13 @@
     if (u.fly) return true;
     if (terr === 'water') return false;
     if (terr === 'mountain' && u.noTank) return false;
+    if (terr === 'bridge' && u.noBridge) return false;
     return true;
   }
   E.passable = passable;
-  const stepCost = (type, terr) => IK.UNITS[type].fly ? 1 : IK.TERRAIN[terr].cost;
+  // 相性の対象の車両（輸送隊は除く。護衛の勝率を動かさない）
+  const isVeh = d => d.kind === 'veh' && !d.convoy;
+  const stepCost = (type, terr) => { const d = IK.UNITS[type]; if (d.fly) return 1; const c = IK.TERRAIN[terr].cost; return IK.MATCHUP && isVeh(d) && terr === 'forest' ? Math.min(c + IK.VEH_FOREST, Math.max(c, d.mov)) : c; };   // 移動力が足りない車両（自走砲・ロケット砲）は +1 を受けない（森に入れなくなる詰みを避ける）
   // type が (q,r) を基準マスにして立てるか（全マスが地図内・通行可）。占有の判定は呼び出し側
   E.fits = function (s, type, q, r) {
     for (const c of E.cellsAt(type, q, r)) {
@@ -68,13 +71,13 @@
     return true;
   };
 
-  // ---- 部隊の生成。upg = { hp, atk, acc, mov, vis, ammo }（段数）
+  // ---- 部隊の生成。upg = { hp, atk, acc, mov, ammo }（段数。旧版の vis は無視する）
   const hcOf = (s, k) => !!(s.opts && Array.isArray(s.opts.hc) && s.opts.hc.includes(k));
   const hcAmmo = (s, d, v) => (d.side === 'blue' && hcOf(s, 'ammo')) ? Math.max(1, Math.ceil(v / 2)) : v;   // 縛り: 弾薬半分（自軍だけ）
   E.spawn = function (s, type, q, r, upg, extra) {
     const d = IK.UNITS[type], up = upg || {};
     const maxhp = Math.round((d.hp + (up.hp || 0) * IK.UPG.hp.step) * ((extra && extra.hpMul) || 1));
-    const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
+    const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis, atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
       ammo: d.ammo < 99 ? hcAmmo(s, d, d.ammo + (up.ammo || 0) * IK.UPG.ammo.step) : d.ammo, maxAmmo: d.ammo < 99 ? hcAmmo(s, d, d.ammo + (up.ammo || 0) * IK.UPG.ammo.step) : d.ammo, fuel: d.fuel < 99 ? Math.round(d.fuel * IK.FUEL_MUL) : d.fuel, maxFuel: d.fuel < 99 ? Math.round(d.fuel * IK.FUEL_MUL) : d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
     if (d.heads) u.heads = d.heads;
     if (d.ability) { u.abil = IK.ABILITIES[d.ability].uses; u.cd = 0; }
@@ -174,12 +177,21 @@
   E.needsSupply = u => E.weaponsOf(u).some(w => (w.cost === 'ammo' && u.ammo <= 0) || (w.cost === 'mp' && u.mp <= 0));
 
   // 武器 w で攻撃側 a（体力 aHp）が、t に与えるダメージ（命中したとき）。a・t は現在の位置にいるものとして測る
+  // 地形の遮蔽（被ダメージの減り）。attacker を渡すと、歩兵は車両の攻撃に対して遮蔽が強くなる（AI の位置取りでは渡さない）
+  E.coverOf = function (s, t, q, r, attacker) {
+    const def = IK.TERRAIN[E.terrainAt(s, q, r)].def; if (!IK.MATCHUP) return def;
+    const td = D(t);
+    if (isVeh(td)) return def * IK.COVER_VEH;
+    if (td.kind === 'foot' && attacker && isVeh(D(attacker))) return def * IK.COVER_FOOT;
+    return def;
+  };
   E.dmgCalc = function (s, w, a, aHp, t) {
     const ad = D(a), td = D(t);
     let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * ((a.buf && a.buf.atk) || 1) * (0.4 + 0.6 * aHp / a.maxhp);
     v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor + ((t.buf && t.buf.armor) || 0) - w.pierce));
     v *= ((t.buf && t.buf.take) || 1) * ((cmdOf(s, t) || {}).take || 1);
-    if (!td.fly) v *= 1 - IK.TERRAIN[E.terrainAt(s, t.q, t.r)].def;
+    if (!td.fly) v *= 1 - E.coverOf(s, t, t.q, t.r, a);
+    if (IK.MATCHUP && w.vsVeh && isVeh(td)) v *= w.vsVeh;
     if (w.vsFly && td.fly) v *= w.vsFly;
     if (w.vsGround && !td.fly) v *= w.vsGround;
     if (td.weak) {

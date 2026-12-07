@@ -20,12 +20,12 @@
   // ---- 部隊の詳細（編成・強化・解禁でアイコンをタップ）。強化は所有している種類だけ反映する
   S.unitDetail = function (t) {
     const d = IK.UNITS[t], g = M.get(), own = g.owned.includes(t), up = own ? M.upgOf(t) : {};
-    const hp = d.hp + (up.hp || 0) * IK.UPG.hp.step, mov = d.mov + (up.mov || 0), vis = d.vis + (up.vis || 0);
+    const hp = d.hp + (up.hp || 0) * IK.UPG.hp.step, mov = d.mov + (up.mov || 0), vis = d.vis;
     const am = 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd = (up.acc || 0) * IK.UPG.acc.step;
     const ammo = d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : null;
     const bonus = (v, b, unit) => b ? ' <span class="up">(' + v + '+' + b + (unit || '') + ')</span>' : '';
     const feat = [];
-    if (d.spotter) feat.push('観測役（視界内の標的への砲・狙撃銃・ロケットの命中 +' + Math.round(IK.SPOT_ACC * 100) + '%）'); if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない');
+    if (d.spotter) feat.push('観測役（視界内の標的への砲・狙撃銃・ロケットの命中 +' + Math.round(IK.SPOT_ACC * 100) + '%）'); if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）');
     if (d.ability) feat.push('特殊能力「' + IK.ABILITIES[d.ability].name + '」：' + IK.ABILITIES[d.ability].text + (IK.ABILITIES[d.ability].cd ? '（再使用まで' + IK.ABILITIES[d.ability].cd + 'ターン）' : ''));
     if (d.supplier) feat.push('補給：行動で、隣り合う味方を1体選び、弾薬・燃料を満タンにしてHPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
@@ -35,7 +35,7 @@
       const w = IK.WEAPONS[id], acc = Math.min(IK.ACC_MAX, w.acc + accAdd), atk = Math.round(w.atk * am * 10) / 10, tags = [];
       if (w.melee) tags.push('白兵'); if (w.recoil) tags.push('反動' + Math.round(w.recoil * 100) + '%（当てたダメージの分だけ自分も受ける）');
       if (w.cost === 'ammo') tags.push('弾薬を消費'); if (w.cost === 'mp') tags.push('魔力を消費'); if (w.moveFire === false) tags.push('移動後は撃てない');
-      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.spot) tags.push('観測射撃'); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.vsGround) tags.push('地上に×' + w.vsGround);
+      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.spot) tags.push('観測射撃'); if (w.vsVeh) tags.push('車両に×' + w.vsVeh); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.vsGround) tags.push('地上に×' + w.vsGround);
       return '<div class="wp"><div class="wn"><b>' + esc(w.name) + '</b><span>射程 ' + rng(w) + '　命中 ' + Math.round(acc * 100) + '%' + (accAdd ? ' <span class="up">(+' + Math.round(accAdd * 100) + ')</span>' : '') + '　攻撃 ' + atk + '</span></div>' +
         (tags.length ? '<div class="mut">' + tags.join('・') + '</div>' : '') + '</div>';
     }).join('');
@@ -108,6 +108,7 @@
     if (saved) $('resume').onclick = () => { if (!IK.ui.resume()) S.home(); };
     $('camp').onclick = S.campaign; $('ach').onclick = S.ach; $('daily').onclick = S.daily; $('run').onclick = () => (g.run && g.run.phase === 'reward') ? S.runReward() : S.run();
     $('codex').onclick = S.codex; $('rec').onclick = S.records; $('deck').onclick = S.deck; $('shop').onclick = () => S.shop('up'); $('help').onclick = S.help; $('cfg').onclick = S.settings;
+    { const rf = M.takeRefund(); if (rf) IK.ui.overlay('<h2>索敵の強化を廃止しました</h2><p>戦車・自走砲などの視界を固定したため、索敵の強化をなくしました。投資した分の戦勝点 <b>+' + rf + '</b> を返しました。</p><button class="pri" id="ok">閉じる</button>').querySelector('#ok').onclick = IK.ui.closeOverlay; }
   };
   function trophyHtml(g) {
     let h = '<div class="card"><div class="lbl">トロフィー（勝利した回数）</div><table class="tro"><tr><th></th>' + Object.keys(IK.DIFF).map(k => '<th>' + IK.DIFF[k].name + '</th>').join('') + '</tr>';
@@ -146,12 +147,12 @@
     if (tab === 'up') {
       body = '<div class="list">' + g.owned.map(t => {
         const d = IK.UNITS[t], u = M.upgOf(t);
-        return '<div class="item col"><div class="row">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> <span class="cost">コスト' + M.unitCost(t) + '</span><div class="sub">HP ' + (d.hp + (u.hp || 0) * IK.UPG.hp.step) + '　移動 ' + (d.mov + (u.mov || 0)) + '　視界 ' + (d.vis + (u.vis || 0)) + '　攻撃 +' + Math.round((u.atk || 0) * IK.UPG.atk.step * 100) + '%</div></div></div>' +
+        return '<div class="item col"><div class="row">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> <span class="cost">コスト' + M.unitCost(t) + '</span><div class="sub">HP ' + (d.hp + (u.hp || 0) * IK.UPG.hp.step) + '　移動 ' + (d.mov + (u.mov || 0)) + '　視界 ' + d.vis + '　攻撃 +' + Math.round((u.atk || 0) * IK.UPG.atk.step * 100) + '%</div></div></div>' +
           '<div class="upg">' + Object.keys(IK.UPG).filter(k => IK.upgApplies(t, k)).map(k => {
             const U = IK.UPG[k], lv = u[k] || 0, c = M.upgNext(t, k), pips = U.costs.map((_, i) => '<i class="' + (i < lv ? 'f' : '') + '"></i>').join('');
             return '<div class="ur"><span>' + U.name + '</span><span class="pips">' + pips + '</span><button data-up="' + t + ':' + k + '" ' + (c === null || g.points < c ? 'disabled' : '') + '>' + (c === null ? '最大' : c + '点') + '</button></div>';
           }).join('') + '</div></div>';
-      }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動・索敵は1違うだけで戦い方が変わるため高価です。強化しても出撃コストは変わりません（敵の数だけ、強化に応じて少し増えます）。</div>';
+      }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動は1違うだけで戦い方が変わるため高価です。索敵は強化できません（部隊ごとに固定）。強化しても出撃コストは変わりません（敵の数だけ、強化に応じて少し増えます）。</div>';
     } else if (tab === 'unlock') {
       const locked = blue().filter(t => !g.owned.includes(t)).sort((a, b) => (IK.UNITS[a].elite ? 1 : 0) - (IK.UNITS[b].elite ? 1 : 0));
       body = '<div class="list">' + (locked.map(t => {
@@ -273,17 +274,18 @@
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>遊び方</b></div><div class="card text">' +
       '<h3>流れ</h3><p>手持ちの部隊から出撃枠に編成して出撃します。戦闘中の生産はありません。勝つと戦勝点がもらえ、強化・解禁・枠の拡大に使います。</p>' +
       '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。</p>' +
-      '<h3>武器</h3><p>白兵（射程1）は強い代わりに、命中すると自分も反動を受けます。射撃は射程2〜3、榴弾砲などは2〜4。近すぎると撃てません。撃たれた側は生き残れば反撃します。</p>' +
-      '<h3>索敵</h3><p>暗いマスは視界の外で、敵は見えず狙えません。視界は味方で共有。偵察車・ドローンなどが遠くまで見えます。</p>' +
+      '<h3>武器</h3><p>白兵（射程1）は強い代わりに、命中すると自分も反動を受けます。射撃は射程2〜3、榴弾砲・大弩などは2〜5（多連装弾は2〜4）。近すぎると撃てません。撃たれた側は生き残れば反撃します。</p>' +
+      '<h3>索敵</h3><p>暗いマスは視界の外で、敵は見えず狙えません。視界は味方で共有。偵察車・ドローンなどが遠くまで見えます。戦車・重戦車・自走砲・ロケット砲の視界は 2 で固定（強化できません）なので、見つけるのは偵察役に任せます。</p>' +
       '<h3>補給</h3><p>本陣の周囲・街・砦で弾薬・燃料が満タン。街と砦では体力も回復します。<b>補給部隊</b>を選んで「補給」ボタンを押すと、隣り合う味方のうち補給が要る部隊が緑の枠になります。タップした1体の弾薬・燃料を満タンにし、体力を1/4回復します（攻撃の代わり。自身の弾薬・燃料は無限）。</p>' +
       '<h3>広いマップ</h3><p>ホームで広さ（小・中・大）を選べます。広いと機動力の高い部隊が活き、敵は塊に分かれて待ち構えます。塊は、自軍が近づく・攻撃される・（防衛は）時間が来ると動き出し、一度に全部が襲ってくることはありません。敵が増えるぶん戦勝点も増え、ターン数と燃料も増えます。「全体表示」ボタンで地図全体を見られます。</p>' +
       '<h3>ミッション</h3><p>占領：砦をすべて確保。殲滅：敵を全滅。旗艦撃破：敵の旗艦を倒す（難以上はボス）。防衛：指定ターン耐える。<br>敗北：本陣のマスで敵の地上部隊にターンを終えられる／全滅／ターン切れ。<b>飛行部隊は占領できません。</b></p>' +
       '<h3>投了</h3><p>勝ち目がなければ投了できます。得られる戦勝点は、勝利の基本点の1/4×進行率です。</p>' +
       '<h3>ボス</h3><p>複数マスにまたがる巨大な敵。黄色い点の弱点に射程が届く位置から撃つと大ダメージです。ヒュドラは首が切れるほど弱まりますが、2ターンごとに1本再生します。浮遊城は動きませんが、ワイバーンを呼びます。</p>' +
+      '<h3>地形と相性</h3><p>車両（戦車・機械化歩兵・自走砲など）は、森・都市・砦の遮蔽が弱くなり（7割）、森では進むのに余分に1かかります。歩兵は、森・都市・山・砦に入ると、車両の攻撃に少し強くなります（1.3倍）。大弩・投石・投岩・巨人の棍棒は、車両に大きなダメージを与えます。開けた場所では戦車は今までどおり強い。</p>' +
       '<h3>観測射撃</h3><p>偵察車・ドローン・特殊部隊は「観測役」。その視界の中の標的には、砲・狙撃銃・ロケットの命中が上がります（予想に「観測」と出ます）。観測役が前に出て、砲兵が後ろから撃つ使い方が活きます。</p>' +
       '<h3>戦場イベント</h3><p>濃霧：全部隊の視界が1減る。嵐：飛行部隊は命中が下がり、移動も1減る。増援：3ターン目に敵の増援が来る。</p>' +
       '<h3>日替わり・連戦</h3><p>日替わり：日付で条件（ミッション・イベント・編成）が決まる、全員同じ挑戦です。強化なしの固定編成で戦い、1日1回、初めて勝つと戦勝点がもらえます（連続日数でボーナス）。連戦：現在の編成で戦いを勝ち進みます。部隊は消耗したまま次へ進み、勝つたびに報酬を3つから選びます。負けるかあきらめると終了で、勝った数に応じた戦勝点が入ります。</p>' +
-      '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。橋は川を渡れます。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
+      '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。橋は川を渡れます（重戦車は渡れません）。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
       '<h3>キャンペーン・マップ・実績</h3><p>キャンペーンは全12面（第9面から第2章）で、前の面をクリアすると次が開きます。初回クリアで戦勝点と新部隊がもらえます。ホームでは固定マップを選べ、シードを入れると同じ地形を遊べます（戦闘後にシードが表示されます）。実績を達成すると戦勝点がもらえます。</p>' +
       '<button id="tut">チュートリアルをもう一度</button></div></div>');
     $('back').onclick = S.home; $('tut').onclick = () => { S.home(); IK.ui.tutorial(); };

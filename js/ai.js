@@ -37,7 +37,7 @@
           if (P && P.ranged && w.rmax > 1 && E.unitDist(u, pos, t) >= w.rmax) score += P.ranged * dmg * unitVal(t);   // 狙撃型: 射程いっぱいからの攻撃を好む
           if (P && P.prio !== 1 && (D(t).heal || (D(t).weapons || []).some(wn => IK.WEAPONS[wn] && IK.WEAPONS[wn].rmax >= 3))) score *= P.prio;
           if (w.cost) score -= 0.15; // 弾薬・魔力は温存気味に
-          score += IK.TERRAIN[E.terrainAt(s, q, r)].def * 0.5 + E.arand(s) * 0.01;
+          score += E.coverOf(s, u, q, r) * 0.5 + E.arand(s) * 0.01;
           if (!best || score > best.score) best = { score, q, r, t, w };
         }
       }
@@ -175,7 +175,7 @@
     let best = null;
     for (const k in reach) {
       const [q, r] = k.split(',').map(Number), p = { q, r };
-      let score = (spotNear ? -0.15 : -1) * (P ? P.dist : 1) * H.dist(p, goal) + IK.TERRAIN[E.terrainAt(s, q, r)].def * 0.5 * (P ? P.def : 1) + E.arand(s) * 0.05;
+      let score = (spotNear ? -0.15 : -1) * (P ? P.dist : 1) * H.dist(p, goal) + E.coverOf(s, u, q, r) * 0.5 * (P ? P.def : 1) + E.arand(s) * 0.05;
       if (maxR > 1 && !d.heal) score += Math.min(H.dist(p, goal), maxR + 1) === maxR ? 1 : 0; // 射程ぎりぎりを好む
       if (smart) {
         // 実際の脅威（ZOC・占有込みの到達範囲）が大きい場所は避ける。弱った部隊・脆い部隊ほど強く
