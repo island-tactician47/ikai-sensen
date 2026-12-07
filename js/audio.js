@@ -36,9 +36,9 @@
   };
   // ---- BGM（生成。外部ファイルなし）。設定でオン/オフ。mode: 'home' | 'battle' | 'boss' | 'off'
   const MUSIC = {
-    home:   { bpm: 72,  root: 110, arp: [0, 7, 12, 10, 7, 5, 3, 5], bass: [0, null, null, null, 5, null, null, null], pad: [0, 3, 7], wave: 'sine',     vol: 0.032 },
-    battle: { bpm: 104, root: 98,  arp: [0, null, 7, null, 3, null, 10, 7], bass: [0, 0, 7, 0, 5, 5, 3, 3], pad: [0, 7], wave: 'triangle', vol: 0.034, hat: true },
-    boss:   { bpm: 132, root: 87,  arp: [0, 1, 7, 6, 0, 3, 6, 1], bass: [0, 0, 1, 0, 6, 6, 1, 0], pad: [0, 6], wave: 'sawtooth', vol: 0.024, hat: true },
+    home:   { bpm: 72,  root: 110, arp: [0, 7, 12, 10, 7, 5, 3, 5], bass: [0, null, null, null, 5, null, null, null], pad: [0, 3, 7], wave: 'sine',     vol: 0.032, bars: 56, progs: [[0, 8, 5, 10], [0, 5, 8, 7], [0, 3, 8, 10], [5, 8, 0, 7]] },
+    battle: { bpm: 104, root: 98,  arp: [0, null, 7, null, 3, null, 10, 7], bass: [0, 0, 7, 0, 5, 5, 3, 3], pad: [0, 7], wave: 'triangle', vol: 0.034, hat: true, bars: 80, progs: [[0, 5, 8, 7], [0, 8, 5, 7], [0, 3, 5, 10], [8, 7, 0, 5]] },
+    boss:   { bpm: 132, root: 87,  arp: [0, 1, 7, 6, 0, 3, 6, 1], bass: [0, 0, 1, 0, 6, 6, 1, 0], pad: [0, 6], wave: 'sawtooth', vol: 0.024, hat: true, bars: 96, progs: [[0, 1, 0, 6], [0, 6, 1, 0], [0, 1, 5, 6], [6, 5, 1, 0]] },
   };
   let mMode = 'off', mTimer = null, mStep = 0, mNext = 0;
   const hz = (root, semi) => root * Math.pow(2, semi / 12);
@@ -48,11 +48,17 @@
       if (!mNext || mNext < c.currentTime) mNext = c.currentTime + 0.05;
       const eighth = 60 / m.bpm / 2;
       while (mNext < c.currentTime + 0.5) {
-        const i = mStep % 8, a = m.arp[i], b = m.bass[i];
+        // 約 3 分で 1 周。8 小節ごとの「区間」で和音の進行・旋律の向き・音の厚みを変える（0 区間目は和音と低音だけの導入、4 区間ごとに低音と打楽器が抜ける静かな区間）
+        const i = mStep % 8, bar = Math.floor(mStep / 8) % m.bars, sec = Math.floor(bar / 8), pb = bar % 8;
+        const off = m.progs[sec % m.progs.length][pb % 4], calm = sec % 4 === 3, v = (sec + (pb >= 4 ? 1 : 0)) % 4;
+        let a = (v === 1 || v === 3) ? m.arp[7 - i] : m.arp[i], b = calm ? null : m.bass[i];
+        if (a !== null && a !== undefined) a += off + ((v === 2 && i >= 4) || (v === 3 && i < 4) || calm ? 12 : 0);
+        if (sec === 0 && pb < 4) a = null;
+        if (b !== null && b !== undefined) b += off;
         if (a !== null && a !== undefined) tone(c, mNext, hz(m.root * 2, a), eighth * 1.6, m.wave, m.vol);
         if (b !== null && b !== undefined) tone(c, mNext, hz(m.root, b), eighth * 1.8, mMode === 'home' ? 'sine' : 'square', m.vol * 1.1);
-        if (i === 0) for (const p of m.pad) tone(c, mNext, hz(m.root * 2, p), eighth * 7, 'triangle', m.vol * 0.45);
-        if (m.hat && i % 2 === 1) noise(c, mNext, 0.04, 0.025, 'highpass', 6000);
+        if (i === 0) for (const p of m.pad) tone(c, mNext, hz(m.root * 2, p + off), eighth * 7, 'triangle', m.vol * 0.45);
+        if (m.hat && sec > 0 && !calm && i % 2 === 1) noise(c, mNext, 0.04, 0.025, 'highpass', 6000);
         mNext += eighth; mStep++;
       }
     } catch (e) { /* BGM が鳴らなくても進行を止めない */ }

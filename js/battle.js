@@ -157,7 +157,7 @@
     if (share <= 0.4) return null;   // 混成（偏りが 4 割以下）には対策を入れない
     return { cls, types: COUNTERS[cls], share, p: Math.min(IK.COUNTER_MAX, 0.8 * (share - 0.4) + 0.04) };   // 偏りが大きいほど、最大で選ぶ部隊の COUNTER_MAX まで対策を選ぶ
   };
-  const BASE_W = { skel: 3, guard: 1.5, wolf: 1.5, catapult: 1, knight: 2, ranger: 1, mage: 2, healer: 1, ballista: 1.5, golem: 1, wyvern: 1.5, griffon: 1.2, dragon: 1 };
+  const BASE_W = { skel: 3, guard: 1.5, wolf: 1.5, catapult: 1, knight: 2, ranger: 1, mage: 2, healer: 1, ballista: 1.5, golem: 1, wyvern: 1.5, griffon: 1.2, dragon: 1, sorcerer: 1, illusionist: 1 };
   // eliteRate: 上位が混ざる率（1=すべて上位）。0 のときは乱数を余分に使わない（既存の seed の編成が変わらない）
   function compose(s, budget, tendency, eliteRate, counter) {
     const out = [], has = {}; let rem = budget; eliteRate = eliteRate || 0;
@@ -165,7 +165,7 @@
     if (eliteRate >= 1) rem = Math.max(rem, 3);   // 最も安い上位のコスト。予算が足りなくても敵が 0 体にならない
     const cost = t => (eliteRate >= 1 && IK.ELITE_OF[t]) ? D(IK.ELITE_OF[t]).cost : D(t).cost;
     for (let g = 0; g < maxN; g++) {
-      const opts = Object.keys(BASE_W).concat(Object.keys(EXTRA_W).filter(t => tendency.w[t] !== undefined || (counter && counter.types.includes(t)))).filter(t => cost(t) <= rem && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
+      const opts = Object.keys(BASE_W).concat(Object.keys(EXTRA_W).filter(t => tendency.w[t] !== undefined || (counter && counter.types.includes(t)))).filter(t => cost(t) <= rem && !((t === 'sorcerer' || t === 'illusionist') && s.opts.diff !== 'hard' && s.opts.diff !== 'extreme') && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
       if (!opts.length) break;
       const w = t => (BASE_W[t] !== undefined ? BASE_W[t] : EXTRA_W[t]) * (tendency.w[t] !== undefined ? tendency.w[t] : 1);
       let pool = opts;

@@ -37,22 +37,22 @@
     return;
   }
   for (const d of (ds==='all' ? Object.keys(IK.DIFF) : [ds])) for (const m of (ms==='all' ? IK.missionsFor(d) : [ms])) {
-    const st = {win:0, lose:0, timeout:0, hq:0, wipe:0, stall:0}; let turns = 0, errs = [], done = 0;
+    const st = {win:0, lose:0, timeout:0, hq:0, wipe:0, stall:0, f:0, k:0}; let turns = 0, errs = [], done = 0;
     for (let i = 0; i < n; i++) {
       const seed = base + i * 7919;
       try {
         const s0 = {aseed: seed}; let deck = IK.battle.autoDeck(s0, owned, cap, slots).map(x => ({type: x.type, upg: UP(x.type)}));
         if (q.get('only')) { deck = []; const ots = q.get('only').split(','); let k = 0, stuck = 0; while (deck.length < slots && stuck < ots.length) { const ot = ots[k++ % ots.length], c1 = IK.battle.unitCost(ot); if (deck.reduce((a, x) => a + IK.battle.unitCost(x.type), 0) + c1 <= cap) { deck.push({type: ot, upg: UP(ot)}); stuck = 0; } else stuck++; } }   // 検査用: 1 種類だけで編成
         const s = IK.battle.create(Object.assign({seed, mission: m, diff: d, deck, size: SZ}, q.get('map') ? {map: q.get('map')} : {}, q.get('persona') ? {persona: +q.get('persona') - 1} : {})); let g = 0; const t0 = performance.now();
-        while (!s.winner && g++ < 400) IK.ai.playTurn(s);
+        let rdy = false; while (!s.winner && g++ < 400) { IK.ai.playTurn(s); if (!rdy && s.units.some(u => IK.UNITS[u.type].beam && IK.engine.chargeStateOf(u) === 'ready')) { rdy = true; st.rdy = (st.rdy || 0) + 1; } }
         if (!s.winner) { st.stall++; continue; }
-        done++; turns += s.turn;
+        done++; turns += s.turn; for (const a of s.log) { if (a[0] === 'f') st.f++; else if (a[0] === 'k') st.k++; }
         if (q.get('diag') && s.winner !== 'blue') { const red = s.units.filter(u => u.side === 'red'), blue = s.units.filter(u => u.side === 'blue'); diag.push('seed ' + seed + ' ' + s.reason + ' T' + s.turn + ' groups=' + (s.groups || []).map(x => x.id + (x.active ? 'A' : 'd')).join(',') + ' red=' + red.length + ' dorm=' + red.filter(u => u.dorm).length + ' blue=' + blue.length + ' redAt=' + red.slice(0, 5).map(u => u.type + (u.dorm ? '*' : '') + u.q + ',' + u.r).join(' ') + ' blueAt=' + blue.map(u => u.type + u.q + ',' + u.r).join(' ') + ' hq=' + s.hq.q + ',' + s.hq.r); }
         if (s.winner==='blue') st.win++; else { st.lose++; if (s.reason==='timeout') st.timeout++; else if (s.reason==='hq') st.hq++; else if (s.reason==='wipe') st.wipe++; }
       } catch (e) { errs.push('seed '+seed+': '+String(e.stack||e).slice(0,260)); }
     }
     allErr += errs.length;
-    lines.push(m+' '+d+': win='+st.win+' lose='+st.lose+' (hq='+st.hq+' wipe='+st.wipe+' timeout='+st.timeout+') stall='+st.stall+' avgTurn='+(turns/Math.max(1,done)).toFixed(1)+' errors='+errs.length+(errs.length?'\n'+errs.slice(0,2).join('\n'):''));
+    lines.push(m+' '+d+': win='+st.win+' lose='+st.lose+' (hq='+st.hq+' wipe='+st.wipe+' timeout='+st.timeout+') stall='+st.stall+' avgTurn='+(turns/Math.max(1,done)).toFixed(1)+' errors='+errs.length+(st.f || st.rdy ? ' beams(撃)='+st.f+' 撃てる状態になった戦闘='+(st.rdy||0) : '')+(errs.length?'\n'+errs.slice(0,2).join('\n'):''));
   }
   const o = lines.join('\n') + (diag.length ? '\n' + diag.slice(0, 12).join('\n') : '') + '\nTOTAL errors=' + allErr; document.getElementById('out').textContent = o; document.body.setAttribute('data-result', o.replace(/"/g, "'").replace(/\n/g, ' | '));
 })();

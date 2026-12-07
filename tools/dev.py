@@ -26,7 +26,7 @@ except Exception:
 EDGE = next(c for c in ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'] if os.path.exists(c))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace(chr(92), '/')
 JOBS = int(os.environ.get('DEV_JOBS', '4'))
-UI_TESTS = ['flow', 'deck', 'shop', 'watch', 'boss', 'meta', 'feat', 'big']
+UI_TESTS = ['flow', 'deck', 'shop', 'watch', 'boss', 'meta', 'feat', 'big', 'beamui']
 DIFFS = ['easy', 'normal', 'hard', 'extreme']
 DNAME = {'easy': '易', 'normal': '普通', 'hard': '難', 'extreme': '極'}
 MNAME = {'capture': '占領', 'annihilate': '殲滅', 'flagship': '旗艦', 'hunt': '討伐', 'defense': '防衛', 'escort': '護衛', 'escape': '脱出', 'holdout': '拠点', 'raid': '強襲'}

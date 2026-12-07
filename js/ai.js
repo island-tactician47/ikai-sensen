@@ -30,6 +30,7 @@
           let score = pv.acc * dmg * unitVal(t);
           if (t.id === flagId && side === 'blue') score *= 1.8;
           if (pv.kill) score += pv.acc * (D(t).cost || 4) * 0.5;
+          if (D(t).beam && (t.chg || 0) >= D(t).beam.charge - 1) score *= 2.2;   // もうすぐ撃てる敵は、溜めを崩すために優先して撃つ
           if (lv >= 2 && t.hp < t.maxhp) score *= 1 + 0.4 * (1 - t.hp / t.maxhp); // 集中攻撃: 傷ついた敵を優先
           score -= pv.acc * pv.recoil * unitVal(u) * 0.9;
           if (pv.counter && lv >= 1) score -= (pv.kill ? 1 - pv.acc : 1) * pv.counter.acc * Math.min(u.hp, pv.counter.dmg) * unitVal(u) * 0.9;
@@ -51,7 +52,7 @@
   const F = k => !(IK.AI_OFF && IK.AI_OFF[k]);   // 既定は有効。IK.AI_ON は既定で切っている機能（expo）を試すとき用
   const maxRange = u => Math.max(...E.weaponsOf(u).map(w => w.rmax));
   const isSpotter = u => D(u).vis >= 4;                                      // 索敵役（偵察車・斥候・ドローン）
-  const fragile = u => !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
+  const fragile = u => !!D(u).beam || !!D(u).jam || !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
   const isArty = u => maxRange(u) >= 4;
   const visFoes = (s, side) => s.units.filter(o => o.side !== side && E.canSee(s, side, o));
 
@@ -177,6 +178,7 @@
       const [q, r] = k.split(',').map(Number), p = { q, r };
       let score = (spotNear ? -0.15 : -1) * (P ? P.dist : 1) * H.dist(p, goal) + E.coverOf(s, u, q, r) * 0.5 * (P ? P.def : 1) + E.arand(s) * 0.05;
       if (maxR > 1 && !d.heal) score += Math.min(H.dist(p, goal), maxR + 1) === maxR ? 1 : 0; // 射程ぎりぎりを好む
+      if (smart && beamDanger(s, side, p)) score -= 4;   // 溜め中の敵の直線上は避ける
       if (smart) {
         // 実際の脅威（ZOC・占有込みの到達範囲）が大きい場所は避ける。弱った部隊・脆い部隊ほど強く
         const th = F('thr') ? threatReal(p) : 0, frail = 1 + 1.5 * (1 - u.hp / u.maxhp) + (fragile(u) ? 0.6 : 0);
@@ -227,6 +229,22 @@
     if (!u.done && s.units.includes(u)) E.wait(s, u);
     return { kind: 'move', unit: u, from };
   }
+  // チャージ武器の部隊: 撃てるとき、味方を巻き込まず、敵（コストの合計）が 2 以上になる方向があれば撃つ。なければ通常の動き（溜めは動いても減らない）
+  const bval = t => D(t).cost || 1;
+  function beamFire(s, u, from) {
+    if (!E.canFire(s, u)) return null;
+    const side = u.side; let best = null;
+    for (let dir = 0; dir < 6; dir++) {
+      let v = 0, ally = false;
+      for (const t of E.beamHits(s, u, dir)) { if (t.side === side) { ally = true; break; } if (E.canSee(s, side, t)) v += bval(t); }
+      if (!ally && (!best || v > best.v)) best = { dir, v };
+    }
+    if (!best || best.v < 2) return null;
+    const res = E.fire(s, u, best.dir);
+    return res ? { kind: 'beam', unit: u, from, res } : null;
+  }
+  // 見えている溜め中の敵の直線上にいる（撃たれる）マスか
+  const beamDanger = (s, side, p) => s.units.some(f => f.side !== side && D(f).beam && (f.chg || 0) >= D(f).beam.charge - 1 && E.canSee(s, side, f) && [0, 1, 2, 3, 4, 5].some(d => E.beamCells(s, f, d).some(c => c.q === p.q && c.r === p.r)));
   AI.step = function (s) {
     if (s.winner) return null;
     const side = s.side, foeSide = other(side), lv = level(s, side);
@@ -242,6 +260,7 @@
       const r = supplyPlan(s, sup);
       if (r) return r;
     }
+    for (const c of todo) if (D(c).beam && !c.dorm && E.canFire(s, c)) { const r = beamFire(s, c, { q: c.q, r: c.r }); if (r) return r; }   // 撃てる部隊は、まず撃てる列を探す
     if (lv >= 2 && F('best')) {   // 難しいAI: 全部隊の攻撃案を比べ、最も得な攻撃から順に実行する
       let bu = null, ba = null;
       for (const c of todo) { const a = bestAttack(s, c); if (a && a.score > -0.3 && (!ba || a.score > ba.score)) { ba = a; bu = c; } }
@@ -257,6 +276,7 @@
       return { kind: 'move', unit: u, from };
     }
     advance(s, u);
+    if (D(u).beam && !u.done && s.units.includes(u)) { const r = beamFire(s, u, from); if (r) return r; }   // 動いたあとの位置からも撃てる
     if (!u.done && s.units.includes(u)) E.wait(s, u);
     return { kind: 'move', unit: u, from };
   };

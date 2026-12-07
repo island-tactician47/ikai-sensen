@@ -117,6 +117,10 @@
       const p = s.mission.target, ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.92); ctx.fillStyle = 'rgba(255,90,80,.2)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ff6a5a'; ctx.stroke();
       ctx.fillStyle = '#ff9d92'; ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('司', ce.x, ce.y + size * 0.18);
     }
+    if (view.beam) for (let dir = 0; dir < 6; dir++) {   // チャージ武器: 6 方向の直線（選んだ方向は濃く）
+      const pick = view.beam.dir === dir;
+      for (const c of E.beamCells(s, view.beam.from, dir)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = pick ? 'rgba(120,230,255,.45)' : 'rgba(120,230,255,.16)'; ctx.fill(); ctx.strokeStyle = pick ? '#7fe9ff' : 'rgba(120,230,255,.45)'; ctx.lineWidth = pick ? 2 : 1; ctx.stroke(); }
+    }
     for (const u of s.units) {
       if (view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u)) continue; // 視界の外の敵は描かない
       if (view.hidden && view.hidden[u.id]) continue;
@@ -129,6 +133,11 @@
       ctx.lineWidth = (view.sel === u) ? 3 : (active ? 2 : 1); ctx.strokeStyle = view.sel === u ? '#fff' : (active ? '#ffe9a0' : 'rgba(0,0,0,.6)'); ctx.stroke();
       if (d.fly) { ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.1, 0, 7); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
       if (d.boss) { ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.2, 0, 7); ctx.strokeStyle = '#ffcf4a'; ctx.lineWidth = 2; ctx.stroke(); }
+      if (d.beam) {   // チャージ: 溜め中は細い点線、発射できるときは太い水色の枠と札
+        const rdy = (u.chg || 0) >= d.beam.charge; ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.14, 0, 7); ctx.strokeStyle = '#7fe9ff'; ctx.lineWidth = rdy ? 4 : 1.5; ctx.setLineDash(rdy ? [] : [5, 3]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = 'bold ' + (size * 0.46) + 'px sans-serif'; ctx.textAlign = 'center'; const tx = rdy ? '発射可' : '溜' + (u.chg || 0) + '/' + d.beam.charge, tw2 = ctx.measureText(tx).width + 6;
+        ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(ce.x - tw2 / 2, ce.y - rad - size * 0.6, tw2, size * 0.46); ctx.fillStyle = '#7fe9ff'; ctx.fillText(tx, ce.x, ce.y - rad - size * 0.24);
+      }
       IK.icons.draw(ctx, u.type, ce.x, ce.y - size * 0.06, rad * 0.76, col);
       if (d.weak && view.sel && view.sel.side !== u.side) { const wc = R.center(u.q + d.weak[0], u.r + d.weak[1]); ctx.beginPath(); ctx.arc(wc.x, wc.y, size * 0.2, 0, 7); ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
       const frac = Math.max(0, u.hp / u.maxhp), bw = size * (big ? 1.6 : 1), by = ce.y + rad * 0.78;
@@ -143,12 +152,12 @@
     const ev = s.opts && s.opts.event; // 戦場イベントの色味
     if (ev === 'fog' || ev === 'storm' || ev === 'night' || ev === 'rain') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : ev === 'night' ? 'rgba(10,15,45,.30)' : ev === 'rain' ? 'rgba(40,60,100,.20)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
     if (view.targets) for (const t of view.targets) {
-      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
+      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : (view.beam && t.side === view.beam.from.side) ? '#ff2bd6' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
       const ce = R.unitCenter(t), f = view.forecast && view.forecast[t.id];
       if (f) {
         ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; const w = ctx.measureText(f).width + 6;
         ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(ce.x - w / 2, ce.y - size * 1.12, w, size * 0.62);
-        ctx.fillStyle = view.supplyMode ? '#c8ffd9' : '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
+        ctx.fillStyle = view.supplyMode ? '#c8ffd9' : (view.beam && t.side === view.beam.from.side) ? '#ff9ef0' : '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
       }
     }
     if (view.fx) for (const f of view.fx) {

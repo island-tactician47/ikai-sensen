@@ -44,7 +44,7 @@
   const cmdOf = (s, u) => (u.side === 'blue' && s.opts && s.opts.cmd && IK.COMMANDERS[s.opts.cmd]) || null;   // 指揮官（自軍だけ）
   // 観測射撃: 同じ側の観測役（spotter）の視界に標的がいるか。標的が分かるときだけ（表示用の標的なしの呼び出しでは数えない）
   E.spotted = (s, w, a, t) => {
-    if (!w.spot || !t) return false;
+    if (!w.spot || !t || E.jammed(s, a)) return false;   // ジャミングの中の部隊は観測射撃の恩恵を受けない
     for (const o of s.units) if (o !== a && o.side === a.side && o.hp > 0 && D(o).spotter && E.unitDist(o, o.from || o, t) <= E.visOf(s, o)) return true;   // 視界と同じく、確定前の移動は元の位置で数える（動いて覗いて取り消す、をさせない）
     return false;
   };
@@ -139,11 +139,12 @@
   E.inRange = function (w, a, b, aPos) { const d = E.unitDist(a, aPos || a, b); return d >= w.rmin && d <= w.rmax; };
 
   // ---- 索敵: 味方の視界の和。視界の外の敵は見えず、狙えない（反撃は視界に関係なく可）
-  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0) - (u.side === 'blue' && hcOf(s, 'vis') ? 1 : 0) + ((cmdOf(s, u) || {}).vis || 0));
+  E.jammed = (s, u) => IK.JAM && s.units.some(o => o.side !== u.side && o.hp > 0 && D(o).jam && E.unitDist(o, o, u) <= IK.JAM.R);   // 敵のジャミング部隊の周囲
+  E.visOf = (s, u) => Math.max(1, u.vis - (E.jammed(s, u) ? IK.JAM.VIS : 0) + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0) - (u.side === 'blue' && hcOf(s, 'vis') ? 1 : 0) + ((cmdOf(s, u) || {}).vis || 0));
   E.visSet = function (s, side) {
     const own = s.units.filter(u => u.side === side);
     const vp = u => u.from || u;   // 移動が未確定の間は、元の位置から見る（動かして覗き、取り消す偵察を防ぐ）
-    const sig = own.map(u => u.id + ':' + vp(u).q + ',' + vp(u).r).join('|');
+    const sig = own.map(u => u.id + ':' + vp(u).q + ',' + vp(u).r).join('|') + '#' + s.units.filter(o => o.side !== side && D(o).jam).map(o => o.id + ':' + o.q + ',' + o.r).join('|');   // ジャミング部隊の位置も、視界の計算に効く
     s._vis = s._vis || {};
     if (s._vis[side] && s._vis[side].sig === sig) return s._vis[side].set;
     const set = new Set();
@@ -275,6 +276,41 @@
     if (ab.ends) { u.done = true; u.from = null; }
     return true;
   };
+  // ---- チャージ武器（直線）。動いていても溜まる。攻撃を受けない自軍ターンを charge 回しのぐと撃てる（攻撃を受けると 0 に戻る）。
+  // 撃つと、隣のマスから len マスの直線上の全部隊（味方も・視界外も）に、戦車砲 4 発分の弾（命中 99%）。山で止まる。弾薬 1 発で 1 回。ログ ['f', id, 方向 0..5]
+  // 状態: u.chg（溜めたターン数。charge 以上で発射できる）、u.hurt（攻撃を受けた。次のターン開始に溜めが増えない）
+  E.chargeStateOf = u => { const b = D(u).beam; return !b ? 'idle' : (u.chg || 0) >= b.charge ? 'ready' : 'charging'; };
+  E.hurtCharge = function (u) { if (D(u).beam && u.hp > 0) { u.chg = 0; u.hurt = 1; } };   // 攻撃を受けると溜めが消える
+  E.canFire = (s, u) => !!(D(u).beam && u.side === s.side && !s.winner && !u.done && E.chargeStateOf(u) === 'ready' && u.ammo > 0);
+  E.beamWeapon = u => Object.assign({ id: D(u).beam.weapon }, IK.WEAPONS[D(u).beam.weapon]);
+  E.beamCells = function (s, u, dir) {   // 方向 dir の直線のマス（山の手前まで）
+    const out = [], d = H.DIRS[dir]; let q = u.q, r = u.r;
+    for (let k = 0; k < D(u).beam.len; k++) { q += d[0]; r += d[1]; if (!H.inMap(q, r) || E.terrainAt(s, q, r) === 'mountain') break; out.push({ q, r }); }
+    return out;
+  };
+  E.beamHits = function (s, u, dir) {
+    const out = [];
+    for (const c of E.beamCells(s, u, dir)) { const o = E.unitAt(s, c.q, c.r); if (o && o !== u && !out.includes(o)) out.push(o); }
+    return out;
+  };
+  E.fire = function (s, u, dir) {
+    if (!E.canFire(s, u) || !(dir >= 0 && dir < 6)) return null;
+    log(s, ['f', u.id, dir]);
+    const cells = E.beamCells(s, u, dir), hits = [], w = E.beamWeapon(u);
+    u.ammo--; u.lit = true; u.chg = 0; u.hurt = 0;
+    for (const t of E.beamHits(s, u, dir)) {
+      if (t.dorm && t.grp) E.wake(s, t.grp);
+      const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
+      if (hit) {
+        rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg;
+        if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); }
+      }
+      hits.push(rec);
+    }
+    u.done = true; u.from = null; u.abUndo = null;
+    E.checkWin(s);
+    return { dir, cells, hits };
+  };
   E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; u.abUndo = null; };
   // 補給部隊の行動（攻撃の代わり）: 隣り合う味方を 1 体選んで、弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
   const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
@@ -299,6 +335,7 @@
   E.attack = function (s, a, t, w) {
     if (!w || !E.usable(a, w) || !E.inRange(w, a, t)) return null;
     log(s, ['a', a.id, t.id, w.id]);
+    const hpA = a.hp, hpT = t.hp;
     a.lit = true;   // 撃った部隊は、次の自軍ターンの開始まで見つかる（森に潜んでいても）
     if (t.dorm && t.grp) E.wake(s, t.grp);   // 攻撃を受けた塊は、その場で動き出す
     const res = { w, hit: E.rand(s) < E.accOf(s, w, a, t), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
@@ -326,6 +363,8 @@
     if (a.buf && a.buf.kind === 'att') a.buf = null; a.abUndo = null;   // 攻撃用の特殊能力は次の攻撃で使い切る
     if (!res.selfKilled && !res.counterKilled) { a.done = true; a.from = null; }
     for (const x of [a, t]) if (x.hp > 0 && s.units.includes(x)) { const n = E.cutHeads(x); if (x === t) res.cut = Math.max(res.cut, n); }
+    if (a.hp < hpA) E.hurtCharge(a);
+    if (t.hp < hpT) E.hurtCharge(t);   // 攻撃を受けた（反撃・反動を含む）部隊は溜めが消える
     E.checkWin(s);
     return res;
   };
@@ -449,13 +488,14 @@
       if (u.side !== side) continue;
       const d = D(u);
       u.done = false; u.moved = false; u.from = null; u.abUndo = null;
+      if (d.beam) { if (u.hurt) u.hurt = 0; else u.chg = Math.min((u.chg || 0) + 1, d.beam.charge); }   // 攻撃を受けなかったターンは、溜めが 1 増える
       if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
       const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
       if (nearHq || onSupply || dropNow) { u.ammo = E.maxAmmo(u); u.fuel = E.maxFuel(u); if (d.mp) u.mp = d.mp; }
       else {
         if (d.mp) u.mp = Math.min(d.mp, u.mp + IK.MP_REGEN);
-        if (side === 'red' && d.ammo < 99) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
+        if (side === 'red' && d.ammo < 99 && !d.beam) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
       }
       if (onSupply) u.hp = Math.min(u.maxhp, u.hp + IK.CITY_HEAL);
     }
@@ -501,6 +541,7 @@
     else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
     else if (a[0] === 'x') E.ability(s, u);
+    else if (a[0] === 'f') return E.fire(s, u, a[2]);
     else if (a[0] === 's') { const t = a[2] === undefined ? undefined : s.units.find(x => x.id === a[2]); return a[2] !== undefined && !t ? null : E.supply(s, u, t); }
     else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) return E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);

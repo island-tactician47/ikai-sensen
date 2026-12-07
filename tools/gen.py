@@ -12,6 +12,8 @@ def feats(u):
     if u.get('fly'): f.append('飛行')
     if u.get('noTank'): f.append('山に入れない')
     if u.get('noBridge'): f.append('橋を渡れない')
+    if u.get('beam'): f.append('チャージ武器（攻撃を受けず%dターンで発射、直線%dマスに戦車砲4発分）'%(u['beam']['charge'],u['beam']['len']))
+    if u.get('jam'): f.append('ジャミング（周囲2マスの敵は視界-1・観測射撃なし）')
     if u.get('heal'): f.append('隣の%sを毎ターン+%d'%({'foot':'歩兵','veh':'','air':''}.get('foot') if u.get('healKinds')==['foot'] else ('車両・航空機' if u.get('healKinds') else '味方'),u['heal']))
     if u.get('supplier'): f.append('補給（行動で隣の味方 1 体を選び、弾薬・燃料を満タン、HP+1/4）')
     if u.get('ammo',99)<99: f.append('弾薬%d'%u['ammo'])

@@ -85,12 +85,16 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
     castlegun:{ name: '城砲',     rmin: 2, rmax: 4, atk: 8, acc: 0.70, pierce: 2 },
     bonebreath:{ name: '屍竜の息', rmin: 2, rmax: 4, atk: 8, acc: 0.75, pierce: 99 },
     shadowbolt:{ name: '影の矢',   rmin: 2, rmax: 3, atk: 8, acc: 0.80, pierce: 99 },
+    railbeam: { name: 'レールガン', rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true },   // 戦車砲（攻撃 8・貫通 3）4 発分
+    sorcbeam: { name: '魔導砲',     rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true },
     irongun:  { name: '鉄砲',     rmin: 2, rmax: 4, atk: 9, acc: 0.70, pierce: 4 },
     flak:     { name: '対空火',   rmin: 1, rmax: 2, atk: 4, acc: 0.80, pierce: 0 },
   };
 
   // 部隊。vis 視界（歩兵=3が基準、索敵用は4〜5。山の上は+1）
   // hp 体力 / mov 移動 / armor 装甲 / weapons 武器 / ammo 弾薬 / fuel 燃料 / mp 魔力（99=無制限）
+  // beam チャージ武器 { len 直線のマス数, charge 溜めに要る（攻撃を受けない）ターン数, weapon 弾の武器 }（動いても溜まる。弾薬 1 発で 1 回。直線上の全部隊に当たる。山で止まる。engine.js のチャージ武器）
+  // jam ジャミング（IK.JAM の範囲の敵は視界 -1、観測射撃の恩恵がなくなる）
   // fly 飛行 / noTank 山に入れない / noBridge 橋を渡れない（重量級） / heal 隣接の味方を毎ターン回復 healKinds 対象（なければ全員） / supplier 補給部隊（行動で隣の味方を1体選び、弾薬・燃料を満タン・HP+1/4）
   // cost 出撃コスト（敵は敵編成の予算計算に使う）/ kind 兵種 foot|veh|air|mon / front 配置の前寄り度(大きいほど前)
   // cells 占有マス（ボス。[0,0] が基準マス）/ weak 弱点マス（その位置が射程に入る攻撃は weakMul 倍）
@@ -111,6 +115,8 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
     mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
     commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
     heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true, noBridge: true },
+    rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 6, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
+    ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 3, front: 1, noTank: true, jam: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
     supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, cost: 3, front: 1 },
     // ---- 王国軍（敵）
@@ -123,6 +129,8 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
     wolf:  { side: 'red', name: '狼騎兵',   kind: 'mon',  vis: 3, hp: 18, mov: 7, armor: 0, weapons: ['fang'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     catapult:{ side: 'red', name: '投石器', kind: 'mon',  vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['stone', 'dagger'], ammo: 3, fuel: 99, cost: 4, front: 0 },
     assassin:{ side: 'red', name: '暗殺者', kind: 'foot', vis: 3, hp: 10, mov: 5, armor: 0, weapons: ['stab'], ammo: 99, fuel: 99, cost: 2, front: 3 },
+    sorcerer:{ side: 'red', name: '大魔導師', kind: 'foot', vis: 3, hp: 14, mov: 2, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, beam: { len: 5, charge: 3, weapon: 'sorcbeam' } },
+    illusionist:{ side: 'red', name: '幻術師', kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, weapons: ['staff'], ammo: 99, fuel: 99, cost: 3, front: 1, jam: true },
     giant: { side: 'red', name: '巨人',     kind: 'mon',  vis: 2, hp: 34, mov: 3, armor: 2, weapons: ['club', 'boulder'], ammo: 2, fuel: 99, cost: 5, front: 3, noTank: true },
     spider:{ side: 'red', name: '大蜘蛛',   kind: 'mon',  vis: 3, hp: 16, mov: 5, armor: 1, weapons: ['spiderbite'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     ballista:{ side: 'red', name: '弩砲',   kind: 'mon',  vis: 2, hp: 14,  mov: 2, armor: 1, weapons: ['ballista', 'dagger'], ammo: 3, fuel: 99, cost: 3, front: 0 },
@@ -157,9 +165,9 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
 
   // ---- 上位ユニット（各兵科の最大強化を上回る攻撃と防御）。元の部隊から生成する。
   // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
-  // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種。id は 元のid + 'E'
+  // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種（v0.9 の大魔導師を足して 12 種）。id は 元のid + 'E'
   IK.ELITE_HP = 24; IK.ELITE_ATK = 1.6;
-  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider'];   // 名前は「次世代」＋元の名前
+  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider', 'sorcerer', 'illusionist'];   // 名前は「次世代」＋元の名前
 
   IK.ELITE_OF = {};   // 元の id → 上位の id
   IK.ELITE_BASES.forEach(b => {
@@ -396,7 +404,8 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.VIS_REFUND = [0, 5, 15];   // 旧・索敵強化 n 段にかけた合計（1 段 5 点、2 段 +10 点）
   // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov
   // その強化項目が部隊に意味を持つか（弾数は弾薬を使う部隊だけ）
-  IK.upgApplies = (t, k) => k !== 'ammo' || IK.UNITS[t].ammo < 99;
+  IK.upgApplies = (t, k) => (k !== 'ammo' || IK.UNITS[t].ammo < 99) && !(IK.UNITS[t].beam && k === 'acc');   // チャージ武器は命中が固定（99%）なので、命中の強化は効かない
+  IK.JAM = { R: 2, VIS: 1 };   // ジャミング部隊の周囲 R マスの敵は視界 -VIS
   IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0); };
 
   // ---- 成長の価格（戦勝点）
@@ -404,7 +413,7 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.META = {
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
-    unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30,
+    unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, ewar: 25,
       mortarE: 50, commandoE: 60, heavyE: 120, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };

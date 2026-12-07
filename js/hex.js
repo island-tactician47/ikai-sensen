@@ -2,7 +2,7 @@
 (function (G) {
   const IK = G.IK;
   const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
-  const H = {};
+  const H = {}; H.DIRS = DIRS;
   H.key = (q, r) => q + ',' + r;
   H.fromOffset = (c, row) => ({ q: c - (row - (row & 1)) / 2, r: row });
   H.toOffset = (q, r) => ({ c: q + (r - (r & 1)) / 2, row: r });

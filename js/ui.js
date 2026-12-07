@@ -72,9 +72,12 @@
     if (d.ammo < 99) t.push('弾薬 ' + u.ammo + '/' + (u.maxAmmo === undefined ? d.ammo : u.maxAmmo));
     if (d.fuel < 99) t.push('燃料 ' + u.fuel + '/' + E.maxFuel(u));
     if (d.mp) t.push('魔力 ' + u.mp + '/' + d.mp);
+    if (d.beam) t.push(E.chargeStateOf(u) === 'ready' ? '<b style="color:#7fe9ff">発射できる</b>' : 'チャージ ' + (u.chg || 0) + '/' + d.beam.charge);
     if (d.ability && u.side === 'blue') t.push('特殊「' + IK.ABILITIES[d.ability].name + '」残' + (u.abil || 0) + (u.cd > 0 ? '（あと' + u.cd + 'ターン）' : '') + (u.buf ? '　<b style="color:#ffcf4a">発動中</b>' : ''));
     const feat = [];
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
+    if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。直線' + d.beam.len + 'マスの全部隊（味方も）に戦車砲4発分・命中99%。山で止まる');
+    if (d.jam) feat.push('ジャミング：周囲' + IK.JAM.R + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる');
     if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
     if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
     if (d.heads) feat.push('首' + u.heads + '/' + d.heads + '本（切れた分だけ攻撃力低下。2ターンで1本再生）'); if (d.summonEvery) feat.push(d.summonEvery + 'ターンごとに召喚');
@@ -117,6 +120,13 @@
     const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.disabled = !!dis; b.onclick = fn; $('btns').appendChild(b);
   }
   // 特殊能力。行動済みになる能力は取り消せないので確認を出す。それ以外は「取り消し」で、移動と一緒に使用回数ごと戻せる
+  function doFire() {
+    const go = () => { UI.closeOverlay(); const a = sel, res = E.fire(s, a, beamDir); showBeam(a, res); deselect(); refresh(); autosave(); checkEnd(); };
+    const ally = E.beamHits(s, sel, beamDir).filter(t => t.side === sel.side).length;
+    if (!ally) { go(); return; }
+    const box = UI.overlay('<h2>味方を巻き込みます</h2><p>この直線には味方が' + ally + '体います。撃つと味方も即死します。</p><button class="warn" id="yes">それでも撃つ</button><button class="pri" id="no">やめる</button>');
+    box.querySelector('#yes').onclick = go; box.querySelector('#no').onclick = UI.closeOverlay;
+  }
   function useAbility(ab) {
     const go = () => { UI.closeOverlay(); E.ability(s, sel); snd('start'); if (sel.done) deselect(); else setTargets(sel, mode === 'moved' ? sel : { q: sel.q, r: sel.r }, true); refresh(); autosave(); };   // 予想（命中・ダメージ）を発動後の値に更新する
     if (!ab.ends) { go(); return; }
@@ -141,6 +151,10 @@
       const n = E.supplyTargets(s, sel).length;
       btn('補給（' + n + '体から選ぶ）', wsel === 'supply' ? 'pri' : '', () => { wsel = 'supply'; setTargets(sel, sel, true); refresh(); }, !n);
     }
+    if ((mode === 'moved' || mode === 'sel') && D(sel).beam) {   // チャージ武器: 撃てるときだけ「直線を撃つ」→ 方向のマスをタップ → 「発射！」
+      if (E.canFire(s, sel)) { btn('直線を撃つ 弾' + sel.ammo, wsel === 'beam' ? 'pri' : '', () => { wsel = 'beam'; beamDir = null; setTargets(sel, sel, true); refresh(); }); if (wsel === 'beam' && beamDir !== null) btn('発射！', 'warn', doFire); }
+      else btn('チャージ ' + Math.min(sel.chg || 0, D(sel).beam.charge) + '/' + D(sel).beam.charge + (sel.ammo <= 0 ? '（弾切れ）' : ''), '', () => {}, true);
+    }
     if ((mode === 'moved' || mode === 'sel') && D(sel).ability && E.canAbility(s, sel)) {   // 特殊能力
       const ab = IK.ABILITIES[D(sel).ability];
       btn('特殊：' + ab.name + (ab.uses < 99 ? ' 残' + sel.abil : ''), '', () => useAbility(ab));
@@ -159,10 +173,15 @@
     btn(R.zoomName(), 'zl', () => { R.setZoom(2); refresh(); }, R.zi === 2);   // 押すと標準に戻る
     btn('＋', 'zm', () => { R.setZoom(R.zi + 1); refresh(); }, R.zi >= 4);
   }
-  function deselect() { mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
+  function deselect() { beamDir = null; mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
   const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
   // keep=true: プレイヤーが選んだ武器を、標的がなくてもそのまま使う
   function setTargets(u, pos, keep) {
+    if (wsel === 'beam' && D(u).beam) {   // チャージ武器: 選んだ方向の直線に当たる部隊（視界外の敵は出さない）
+      targets = []; forecast = {};
+      if (beamDir !== null) { const bw = E.beamWeapon(u); for (const t of E.beamHits(s, u, beamDir)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, bw, u, u.hp, t), t.hp) + ' ' + Math.round(bw.acc * 100) + '%'; } }
+      return;
+    }
     const ws = E.weaponsOf(u), wasSup = wsel === 'supply'; tw = {};
     for (const w of ws) tw[w.id] = E.targetsFor(s, u, pos, w);
     if (!keep) {
@@ -186,6 +205,7 @@
       forecast[t.id] = txt;
     }
   }
+  let beamDir = null;   // チャージ武器: 選んだ発射方向（画面だけの状態）
   let bossSeen = null;   // 画面だけの記録。ボスが初めて見えたとき、一度だけ知らせる（戦闘の状態・保存・リプレイには入れない）
   function bossAlert() {
     if (!s || rp || player !== 'blue') return;
@@ -197,7 +217,7 @@
   function refresh() { if (!s) return; hud(); info(); buttons(); draw(); bossAlert(); }
   UI.refresh = refresh;
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
-  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
+  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
   function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
   function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
   function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }
@@ -220,6 +240,13 @@
     if (!res) return;
     ring(u, '#7fd69a'); snd('select');
     res.targets.forEach((t, i) => { setTimeout(() => { ring(t.unit, '#7fd69a'); pop(t.unit, (t.hp ? '+' + t.hp : '補給') + (t.ammo ? ' 弾' : '') + (t.fuel ? ' 燃' : ''), '#7fd69a'); }, 120 * (i + 1)); });
+  }
+  function showBeam(u, res) {
+    if (!res) return;
+    const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), a = R.unitCenter(u), last = res.cells[res.cells.length - 1];
+    if (last) { const b = R.center(last.q, last.r); fx.push({ kind: 'line', x: a.x, y: a.y, x2: b.x, y2: b.y, color: '#7fe9ff', t0: performance.now(), dur: 450 }); animate(); }
+    snd('shot');
+    later(300, () => { for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#7fe9ff'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } snd('boom'); });
   }
   function showAttack(a, t, res) {
     if (!res) return;
@@ -299,10 +326,11 @@
       }
       if (a.kind === 'attack') { tween(a.unit, a.from); showAttack(a.unit, a.target, a.res); }
       else if (a.kind === 'supply') { tween(a.unit, a.from); showSupply(a.unit, a.res); }
+      else if (a.kind === 'beam') { tween(a.unit, a.from); showBeam(a.unit, a.res); }
       else tween(a.unit, a.from);
       refresh();
       if (a.unit && visibleUnit(a.unit)) { const c = R.unitCenter(a.unit); R.focus(c.x, c.y, false); }   // 広い地図: 動いた敵が画面外ならそこへスクロール
-      timer = setTimeout(tick, a.kind === 'attack' ? 800 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40));
+      timer = setTimeout(tick, a.kind === 'attack' || a.kind === 'beam' ? 800 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40));
     };
     timer = setTimeout(tick, 400);
   }
@@ -322,6 +350,7 @@
     if (a[0] === 'm' && u) tween(u, from);
     refresh();
     if (a[0] === 's' && res && u) showSupply(u, res);
+    if (a[0] === 'f' && res && u) showBeam(u, res);
     if (a[0] === 'a' && res && u && t) showAttack(u, t, res);   // 弾道・命中・ダメージの演出もリプレイで出す
     timer = setTimeout(rpTick, 450 / rp.speed);
   }
@@ -339,11 +368,13 @@
       const res = E.attack(s, a, t, atWeapon()); showAttack(a, t, res); deselect(); refresh(); autosave(); checkEnd();
     };
     if (mode === 'moved') {
+      if (wsel === 'beam' && D(sel).beam) { beamTap(p); return; }
       if (at && targets.includes(at)) { act(at); }
       return;
     }
     if (mode === 'sel') {
       if (at === sel) { deselect(); refresh(); snd('select'); return; }   // もう一度タップで選択解除
+      if (wsel === 'beam' && D(sel).beam) { if (at && at.side === player && !at.done) { select(at); return; } beamTap(p); return; }   // ほかの味方をタップすると選択が切り替わる
       if (at && targets.includes(at)) { act(at); return; }
       if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); if (!sel.from && (p.q !== from.q || p.r !== from.r)) { banner('敵と接触！移動確定', 1100); snd('select'); } return; }
       if (at && at.side === player && !at.done && at !== sel) { select(at); return; }
@@ -352,7 +383,13 @@
     if (at && at.side === player && !at.done) { select(at); return; }
     inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh();
   }
-  function select(u) { sel = u; wsel = null; inspect = null; inspectHq = false; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
+  // 直線のマスをタップして発射の方向を選ぶ。直線以外のマスなら、直線の選択をやめる（動かさない）
+  function beamTap(p) {
+    const d = [0, 1, 2, 3, 4, 5].find(x => E.beamCells(s, sel, x).some(c => c.q === p.q && c.r === p.r));
+    if (d !== undefined) { beamDir = d; setTargets(sel, sel, true); refresh(); snd('select'); }
+    else { wsel = null; beamDir = null; setTargets(sel, sel); refresh(); }
+  }
+  function select(u) { sel = u; wsel = null; beamDir = null; inspect = null; inspectHq = false; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
 
   document.addEventListener('DOMContentLoaded', () => {
     R.init($('cv'));
@@ -368,6 +405,10 @@
         const me = s.units.find(x => x.side === s.side && x.type === P.get('near')), foe = s.units.find(x => x.side !== s.side);
         const spot = me && foe && H.ring(me, 2, 2).find(p => H.inMap(p.q, p.r) && !E.unitAt(s, p.q, p.r) && s.tiles[H.key(p.q, p.r)] !== 'water');
         if (spot) { foe.q = spot.q; foe.r = spot.r; me.done = false; select(me); }
+      } else if (P.get('beam') !== null) {   // 検査・撮影用: チャージ済みのレールガン車を中央に置き、東へ直線上に敵と味方を並べて選ぶ
+        const c0 = H.fromOffset(2, 6), g = E.spawn(s, 'rail', c0.q, c0.r); g.chg = IK.UNITS.rail.beam.charge; g.done = false; s.side = 'blue';
+        [[2, 'skel'], [3, 'inf'], [5, 'knight']].forEach(([k, t]) => { const p = { q: c0.q + k, r: c0.r }; if (H.inMap(p.q, p.r) && !E.unitAt(s, p.q, p.r)) E.spawn(s, t, p.q, p.r); });
+        s._vis = null; select(g); wsel = 'beam'; beamDir = +(P.get('beam') || 0); setTargets(g, g, true);
       } else if (P.get('pick')) { const u = s.units.find(x => x.side === s.side && !x.done); if (u) select(u); }
       UI.show('battle'); UI.closeOverlay(); R.layout(); refresh(); return;
     }
