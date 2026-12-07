@@ -250,11 +250,12 @@
   S.codex = function () {
     const g = M.get(), U = IK.UNITS, ids = t => Object.keys(U).filter(k => !U[k].elite && !U[k].noDeck && U[k].side === t);
     const blue = ids('blue'), red = ids('red').filter(k => !U[k].boss), boss = ids('red').filter(k => U[k].boss);
+    const eli = t => Object.keys(U).filter(k => U[k].elite && U[k].side === t);   // 次世代（上位）
     const cell = (t, known) => known ? '<div class="cdx">' + icon(t) + '<small>' + esc(U[t].name) + '</small></div>' : '<div class="cdx"><div class="unk">？</div><small>未遭遇</small></div>';
-    const seenN = [...red, ...boss].filter(t => g.seen[t] || g.bossKilled[t]).length;
+    const seenN = [...red, ...boss, ...eli('red')].filter(t => g.seen[t] || g.bossKilled[t]).length;
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>図鑑</b></div>' +
-      '<div class="card"><div class="lbl">連合軍 <span class="mut">タップで性能</span></div><div class="cdxg">' + blue.map(t => cell(t, true)).join('') + '</div></div>' +
-      '<div class="card"><div class="lbl">王国軍 <span class="mut">戦うと載る（' + seenN + '/' + (red.length + boss.length) + '）</span></div><div class="cdxg">' + red.map(t => cell(t, g.seen[t])).join('') + '</div>' +
+      '<div class="card"><div class="lbl">連合軍 <span class="mut">タップで性能</span></div><div class="cdxg">' + blue.map(t => cell(t, true)).join('') + '</div><div class="lbl">次世代 <span class="mut">上位部隊</span></div><div class="cdxg">' + eli('blue').map(t => cell(t, true)).join('') + '</div></div>' +
+      '<div class="card"><div class="lbl">王国軍 <span class="mut">戦うと載る（' + seenN + '/' + (red.length + boss.length + eli('red').length) + '）</span></div><div class="cdxg">' + red.map(t => cell(t, g.seen[t])).join('') + '</div><div class="lbl">次世代 <span class="mut">戦うと載る</span></div><div class="cdxg">' + eli('red').map(t => cell(t, g.seen[t])).join('') + '</div>' +
       '<div class="lbl">ボス</div><div class="cdxg">' + boss.map(t => cell(t, g.seen[t] || g.bossKilled[t])).join('') + '</div></div></div>');
     $('back').onclick = S.home; paintIcons(el); bindDetail(el);
   };
