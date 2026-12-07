@@ -652,6 +652,10 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     ok(g.owned.includes('supply') && !g.owned.includes('medic') && !g.owned.includes('engineer') && g.owned.filter(t => t === 'supply').length === 1, '移行: 工兵・衛生兵は補給部隊1種になる');
     ok(g.upg.supply && g.upg.supply.hp === 3 && g.upg.supply.acc === 1 && !g.upg.medic && !g.upg.engineer, '移行: 強化は大きいほうを引き継ぐ');
     ok(g.deck.filter(t => t === 'supply').length === 2 && !g.deck.includes('medic') && !g.deck.includes('engineer'), '移行: 編成の工兵・衛生兵も補給部隊に変わる'); M.reset(); }
+  { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units.length = 0;
+    const j = E.spawn(s, 'ewarE', 2, 5), near = E.spawn(s, 'skel', 5, 5), far = E.spawn(s, 'skel', 7, 5);
+    ok(E.unitDist(j, j, near) === 3 && E.jammed(s, near) && !E.jammed(s, far), '次世代電子戦車のジャミングは 3 マス先まで届く（5 マス先は届かない）');
+    const s2 = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s2.units.length = 0; E.spawn(s2, 'ewar', 2, 5); const n2 = E.spawn(s2, 'skel', 5, 5); ok(!E.jammed(s2, n2), '元の電子戦車のジャミングは 3 マス先に届かない'); }
   // --- 4d. v0.10: ボスの砲塔（中・大マップ）と新ボス
   { // ランダム戦（難・極、全部の広さ）にキャンペーン専用のボスは出ない／生成面のボスに砲塔がつく（広い面だけ）
     let leak = 0; for (const sz of ['S', 'M', 'L']) for (const df of ['hard', 'extreme']) for (const ms of ['flagship', 'holdout', 'annihilate', 'defense']) for (let sd = 1; sd <= 6; sd++) {
@@ -1073,8 +1077,10 @@ async function meta() {
   }
   { // 上位ユニット
     const U = IK.UNITS, W = IK.WEAPONS, bases = Object.keys(IK.ELITE_OF);
-    ok(bases.length === 32 && bases.filter(b => U[b].side === 'blue').length === 14 && bases.filter(b => U[b].side === 'red').length === 18, '上位: 連合14種（レールガン車を含む）・王国18種（大魔導師・幻術師を含む）');
+    ok(bases.length === 33 && bases.filter(b => U[b].side === 'blue').length === 15 && bases.filter(b => U[b].side === 'red').length === 18, '上位: 連合15種（レールガン車・電子戦車を含む）・王国18種（大魔導師・幻術師を含む）');
     { const r = IK.UNITS.railE, b = IK.UNITS.rail, so = IK.UNITS.sorcererE; ok(r && r.elite === 'rail' && r.beam.charge === b.beam.charge && r.beam.len === b.beam.len + 1 && r.hp === b.hp + IK.ELITE_HP && r.beam.weapon === b.beam.weapon && IK.META.unlock.railE > IK.META.unlock.rail, '次世代レールガン車: 溜めは元と同じ・射程 1 長く・HP 増・解禁は元より高い'); ok(so && so.beam.charge === 3 && so.beam.len === 6, '次世代 大魔導師も同じ強化'); }
+    { const w = IK.UNITS.ewarE, il = IK.UNITS.illusionistE; ok(w && w.jam === 3 && w.hate > 1 && w.hp === IK.UNITS.ewar.hp + IK.ELITE_HP && IK.META.unlock.ewarE === 60 && il && il.jam === true && !il.hate, '次世代電子戦車: ジャミング範囲 3・ヘイト高め・解禁 60 点／次世代幻術師は元のまま');
+      ok(E.jamR({ type: 'ewarE' }) === 3 && E.jamR({ type: 'ewar' }) === 2 && E.jamR({ type: 'illusionistE' }) === 2, 'ジャミング範囲: 次世代電子戦車 3・元の電子戦車 2・次世代幻術師 2'); }
     ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b]; return e.elite === b && e.side === u.side && e.hp > u.hp + IK.UPG.hp.step * IK.UPG.hp.costs.length && e.armor > u.armor && e.cost === u.cost * 2 + 1; }), '上位: HPは元の最大強化（+20）を上回り、装甲も高い。コストは2倍+1');
     ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b], mx = 1 + IK.UPG.atk.step * IK.UPG.atk.costs.length; return e.weapons.every((w, i) => W[w].atk > W[u.weapons[i]].atk * mx && W[w].acc >= W[u.weapons[i]].acc && W[w].rmin === W[u.weapons[i]].rmin && W[w].rmax === W[u.weapons[i]].rmax); }), '上位: 武器の攻撃力は元の最大強化（×1.4）を上回る（射程は同じ）');
     const maxStep = Math.max(...Object.values(IK.UPG).map(x => Math.max(...x.costs)));

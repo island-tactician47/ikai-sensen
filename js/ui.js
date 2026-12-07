@@ -79,7 +79,7 @@
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。直線' + d.beam.len + 'マスの全部隊（味方も）に戦車砲4発分・命中99%。山で止まる');
     if (d.turrets) feat.push('砲塔（中・大マップ）：攻撃を受けずに' + d.turrets[0].charge + 'ターンで狙いを定め、次のターンに直線' + d.turrets[0].len + 'マスへ戦車砲3発分。砲塔のマスを射程に入れた攻撃で止まる');
-    if (d.jam) feat.push('ジャミング：周囲' + IK.JAM.R + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる');
+    if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
     if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
     if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
     if (d.heads) feat.push('首' + u.heads + '/' + d.heads + '本（切れた分だけ攻撃力低下。2ターンで1本再生）'); if (d.summonEvery) feat.push(d.summonEvery + 'ターンごとに召喚');

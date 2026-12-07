@@ -140,7 +140,8 @@
   E.inRange = function (w, a, b, aPos) { const d = E.unitDist(a, aPos || a, b); return d >= w.rmin && d <= w.rmax; };
 
   // ---- 索敵: 味方の視界の和。視界の外の敵は見えず、狙えない（反撃は視界に関係なく可）
-  E.jammed = (s, u) => IK.JAM && s.units.some(o => o.side !== u.side && o.hp > 0 && D(o).jam && E.unitDist(o, o, u) <= IK.JAM.R);   // 敵のジャミング部隊の周囲
+  E.jamR = o => typeof D(o).jam === 'number' ? D(o).jam : IK.JAM.R;   // 部隊ごとのジャミング範囲（数値なら上位）
+  E.jammed = (s, u) => IK.JAM && s.units.some(o => o.side !== u.side && o.hp > 0 && D(o).jam && E.unitDist(o, o, u) <= E.jamR(o));   // 敵のジャミング部隊の周囲
   E.visOf = (s, u) => Math.max(1, u.vis - (E.jammed(s, u) ? IK.JAM.VIS : 0) + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0) - (u.side === 'blue' && hcOf(s, 'vis') ? 1 : 0) + ((cmdOf(s, u) || {}).vis || 0));
   E.visSet = function (s, side) {
     const own = s.units.filter(u => u.side === side);

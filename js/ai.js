@@ -30,6 +30,7 @@
           let score = pv.acc * dmg * unitVal(t);
           if (t.id === flagId && side === 'blue') score *= 1.8;
           if (pv.kill) score += pv.acc * (D(t).cost || 4) * 0.5;
+          if (D(t).hate) score *= D(t).hate;   // ヘイトの高い部隊（次世代電子戦車）は優先して狙われる
           if (D(t).beam && (t.chg || 0) >= D(t).beam.charge - 1) score *= 2.2;   // もうすぐ撃てる敵は、溜めを崩すために優先して撃つ
           if (lv >= 2 && t.hp < t.maxhp) score *= 1 + 0.4 * (1 - t.hp / t.maxhp); // 集中攻撃: 傷ついた敵を優先
           score -= pv.acc * pv.recoil * unitVal(u) * 0.9;

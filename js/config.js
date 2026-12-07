@@ -181,7 +181,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
   // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
   // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種（v0.9 の大魔導師を足して 12 種）。id は 元のid + 'E'
   IK.ELITE_HP = 24; IK.ELITE_ATK = 1.6;
-  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'rail', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider', 'sorcerer', 'illusionist'];   // 名前は「次世代」＋元の名前
+  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'rail', 'ewar', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider', 'sorcerer', 'illusionist'];   // 名前は「次世代」＋元の名前
 
   IK.ELITE_OF = {};   // 元の id → 上位の id
   IK.ELITE_BASES.forEach(b => {
@@ -193,6 +193,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + 1,
       ammo: base.ammo < 99 ? base.ammo + 2 : base.ammo });
     if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { len: base.beam.len + 1 });   // チャージ武器の上位は、射程が 1 マス長い（溜めの長さは元と同じ。HP と装甲は一般の上位と同じ）
+    if (base.jam && base.side === 'blue') { IK.UNITS[id].jam = 3; IK.UNITS[id].hate = 1.8; }   // 連合の電子戦車の上位は、ジャミングが 1 マス広く、敵に優先して狙われる（王国の次世代幻術師は元のまま）
     if (base.mp) IK.UNITS[id].mp = base.mp + 2;
     if (base.heal) IK.UNITS[id].heal = Math.round(base.heal * 1.5);
     IK.ELITE_OF[b] = id;
@@ -429,7 +430,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
     unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, ewar: 25,
-      mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
+      mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };
 

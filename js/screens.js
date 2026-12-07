@@ -28,7 +28,7 @@
     if (d.spotter) feat.push('観測役（視界内の標的への砲・狙撃銃・ロケットの命中 +' + Math.round(IK.SPOT_ACC * 100) + '%）'); if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）');
     if (d.ability) feat.push('特殊能力「' + IK.ABILITIES[d.ability].name + '」：' + IK.ABILITIES[d.ability].text + (IK.ABILITIES[d.ability].cd ? '（再使用まで' + IK.ABILITIES[d.ability].cd + 'ターン）' : ''));
     if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。撃つと直線' + d.beam.len + 'マスの全部隊（味方も、視界外も）に戦車砲4発分（命中99%）。山で止まる。弾薬1発で1回');
-    if (d.jam) feat.push('ジャミング：周囲' + IK.JAM.R + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃（命中+）の恩恵もなくなる');
+    if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃（命中+）の恩恵もなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
     if (d.supplier) feat.push('補給：行動で、隣り合う味方を1体選び、弾薬・燃料を満タンにしてHPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.elite) feat.push('上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
