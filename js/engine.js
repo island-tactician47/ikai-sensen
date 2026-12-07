@@ -126,7 +126,7 @@
   E.inRange = function (w, a, b, aPos) { const d = E.unitDist(a, aPos || a, b); return d >= w.rmin && d <= w.rmax; };
 
   // ---- 索敵: 味方の視界の和。視界の外の敵は見えず、狙えない（反撃は視界に関係なく可）
-  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : 0));
+  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0));
   E.visSet = function (s, side) {
     const own = s.units.filter(u => u.side === side);
     const vp = u => u.from || u;   // 移動が未確定の間は、元の位置から見る（動かして覗き、取り消す偵察を防ぐ）
@@ -142,8 +142,16 @@
   E.canSee = function (s, side, u) {
     if (!IK.FOG || u.side === side) return true;
     const v = E.visSet(s, side);
-    for (const c of E.cells(u)) if (v.has(H.key(c.q, c.r))) return true;
-    return false;
+    let inView = false;
+    for (const c of E.cells(u)) if (v.has(H.key(c.q, c.r))) { inView = true; break; }
+    if (!inView) return false;
+    // 森に潜む地上部隊（1マス）: 近く（FOREST_REVEAL 以内）に味方が来るか、撃った直後でなければ見えない。隣り合えば必ず見える
+    if (!u.lit && !D(u).fly && !D(u).boss && E.terrainAt(s, u.q, u.r) === 'forest') {
+      let near = false;
+      for (const o of s.units) if (o.side === side) { const p = o.from || o; if (H.dist(p, u) <= IK.FOREST_REVEAL) { near = true; break; } }
+      if (!near) return false;
+    }
+    return true;
   };
 
   // pos から武器 w で撃てる敵
@@ -255,6 +263,7 @@
   E.attack = function (s, a, t, w) {
     if (!w || !E.usable(a, w) || !E.inRange(w, a, t)) return null;
     log(s, ['a', a.id, t.id, w.id]);
+    a.lit = true;   // 撃った部隊は、次の自軍ターンの開始まで見つかる（森に潜んでいても）
     if (t.dorm && t.grp) E.wake(s, t.grp);   // 攻撃を受けた塊は、その場で動き出す
     const res = { w, hit: E.rand(s) < E.accOf(s, w, a), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
     spend(a, w);
@@ -267,6 +276,7 @@
     }
     if (!res.killed && !res.selfKilled) {
       const cw = E.counterWeapon(s, t, a, a, t.hp);
+      if (cw) t.lit = true;   // 反撃した部隊も見つかる
       if (cw) {
         const c = res.counter = { w: cw, hit: E.rand(s) < E.accOf(s, cw, t), dmg: 0, recoil: 0 };
         spend(t, cw);
@@ -309,7 +319,10 @@
     if (m.type === 'capture' && m.points.every(p => p.owner === 'blue')) finish(s, 'blue', 'mission');
     else if (m.type === 'annihilate' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
     else if (m.type === 'flagship' && s.flagDead) finish(s, 'blue', 'mission');
-    else if (m.type === 'defense' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
+    else if (IK.MISSIONS[m.type].hold && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
+    if (!s.winner && m.type === 'escort' && !E.get(s, m.convoyId)) finish(s, 'red', 'convoy');
+    if (!s.winner && m.type === 'holdout' && m.points.every(p => p.owner === 'red')) finish(s, 'red', 'forts');
+    if (!s.winner && m.type === 'escape' && blue.length + (s.escaped || 0) < m.need) finish(s, 'red', 'wipe');
     if (!s.winner && !blue.length) finish(s, 'red', 'wipe');
     return s.winner;
   };
@@ -320,6 +333,14 @@
       if (holder) p.owner = side;
     }
     if (side === 'red' && s.units.some(u => u.side === 'red' && grounded(u) && onPoint(u, s.hq))) finish(s, 'red', 'hq');
+    const m = s.mission;
+    if (side === 'blue' && !s.winner) {
+      if (m.type === 'escort') { const c = E.get(s, m.convoyId); if (c && m.exit.some(p => onPoint(c, p))) finish(s, 'blue', 'mission'); }
+      else if (m.type === 'escape') {   // 出口でターンを終えた部隊は脱出する（倒れた扱いにしない）
+        for (const u of s.units.filter(x => x.side === 'blue' && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
+        if ((s.escaped || 0) >= m.need) finish(s, 'blue', 'mission');
+      } else if (m.type === 'raid' && s.units.some(u => u.side === 'blue' && grounded(u) && onPoint(u, m.target))) finish(s, 'blue', 'mission');
+    }
   };
   E.resign = function (s) { if (s.winner) return; log(s, ['r']); finish(s, 'red', 'resign'); };
 
@@ -331,7 +352,10 @@
     if (m.type === 'capture') mp = m.points.filter(p => p.owner === 'blue').length / m.points.length;
     else if (m.type === 'annihilate') mp = kill;
     else if (m.type === 'flagship') { const f = E.get(s, m.flagId); mp = f ? 1 - f.hp / f.maxhp : 1; }
-    else if (m.type === 'defense') mp = Math.min(1, (s.turn - 1) / m.turns);
+    else if (IK.MISSIONS[m.type].hold) mp = Math.min(1, (s.turn - 1) / m.turns);
+    else if (m.type === 'escort') { const c = E.get(s, m.convoyId); mp = c ? 1 - Math.min(...m.exit.map(p => H.dist(c, p))) / Math.max(1, H.dist(s.hq, m.exit[0])) : 0; }
+    else if (m.type === 'escape') mp = Math.min(1, (s.escaped || 0) / m.need);
+    else if (m.type === 'raid') { const g = s.units.filter(u => u.side === 'blue' && grounded(u)); mp = g.length ? 1 - Math.min(...g.map(u => H.dist(u, m.target))) / Math.max(1, H.dist(s.hq, m.target)) : 0; }
     return Math.max(kill, mp);
   };
 
@@ -370,9 +394,12 @@
     s.side = s.side === 'blue' ? 'red' : 'blue';
     if (s.side === 'blue') {
       s.turn++;
-      if (s.turn > s.mission.turns) { if (s.mission.type === 'defense') finish(s, 'blue', 'survive'); else finish(s, 'red', 'timeout'); return; }
+      if (s.turn > s.mission.turns) { const mm = s.mission; if (mm.type === 'defense') finish(s, 'blue', 'survive');
+        else if (mm.type === 'holdout') { if (mm.points.filter(p => p.owner === 'blue').length >= Math.ceil(mm.points.length / 2)) finish(s, 'blue', 'survive'); else finish(s, 'red', 'timeout'); }
+        else finish(s, 'red', 'timeout'); return; }
     }
     const side = s.side;
+    for (const u of s.units) if (u.side === side) u.lit = false;
     if (side === 'red') { E.wakeCheck(s); spawnWave(s); }
     for (const u of s.units) {
       if (u.side !== side) continue;

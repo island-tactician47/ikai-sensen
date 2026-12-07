@@ -9,7 +9,7 @@
     L: { name: '大', w: 22, h: 26, enemy: 1.1, turns: 2.4, pts: 2.4, fuel: 2.4, groups: 5, text: '約5.8倍（22×26）。機動力の高い部隊が活きる' },
   };
   IK.WAKE_DIST = 6;   // 敵の塊は、自軍がこの距離まで近づく（または攻撃を受ける）と動き出す   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
-IK.VERSION = '0.5';
+IK.VERSION = '0.6';
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
@@ -17,6 +17,7 @@ IK.VERSION = '0.5';
     mountain: { name: '山',   cost: 3, def: 0.3, color: '#8a857c', noTank: true },
     water:    { name: '水',   cost: 99, def: 0,  color: '#5f7f9b' },
     city:     { name: '都市', cost: 1, def: 0.2, color: '#a89f90' }, // 補給・回復
+    bridge:   { name: '橋',   cost: 1, def: 0,   color: '#9a8466' }, // 川・池を渡れる所（ランダムマップに数か所）
     fort:     { name: '砦',   cost: 1, def: 0.3, color: '#988a72' }, // 補給・回復（占領ミッションの拠点）
   };
 
@@ -35,6 +36,8 @@ IK.VERSION = '0.5';
     cannon:   { name: '戦車砲',   rmin: 2, rmax: 3, atk: 8, acc: 0.75, pierce: 3, cost: 'ammo' },
     mg:       { name: '機銃',     rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
     howitzer: { name: '榴弾砲',   rmin: 2, rmax: 4, atk: 9, acc: 0.65, pierce: 4, cost: 'ammo', moveFire: false },
+    sniperrifle:{ name: '狙撃銃', rmin: 3, rmax: 5, atk: 9, acc: 0.80, pierce: 2, cost: 'ammo', moveFire: false },
+    atmissile:{ name: '対戦車ミサイル', rmin: 2, rmax: 3, atk: 9, acc: 0.75, pierce: 5, cost: 'ammo', vsFly: 0.3 },
     pistol:   { name: '拳銃',     rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     rocket:   { name: 'ロケット', rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
     gun:      { name: '機関砲',   rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
@@ -59,6 +62,8 @@ IK.VERSION = '0.5';
     lance:    { name: '騎槍',     rmin: 1, rmax: 1, atk: 6, acc: 0.85, pierce: 1, recoil: 0.2, melee: true },
     javelin:  { name: '投槍',     rmin: 2, rmax: 3, atk: 3, acc: 0.70, pierce: 0, cost: 'ammo' },
     greatsword:{ name: '大剣',    rmin: 1, rmax: 1, atk: 8, acc: 0.85, pierce: 1, recoil: 0.2, melee: true },
+    fang:     { name: '牙',       rmin: 1, rmax: 1, atk: 5, acc: 0.85, pierce: 0, recoil: 0.2, melee: true },
+    stone:    { name: '投石',     rmin: 3, rmax: 5, atk: 8, acc: 0.60, pierce: 3, cost: 'ammo', moveFire: false },
     darkbolt: { name: '闇弾',     rmin: 1, rmax: 3, atk: 5, acc: 0.85, pierce: 99, cost: 'mp' },
     // 敵専用ボス
     deathbolt:{ name: '死の波動', rmin: 2, rmax: 3, atk: 7, acc: 0.80, pierce: 99 },
@@ -89,6 +94,9 @@ IK.VERSION = '0.5';
     heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, weapons: ['rocket', 'gun'], ammo: 5,  fuel: 14, fly: true, cost: 3, front: 1 },
     scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
     drone: { side: 'blue', name: 'ドローン', kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
+    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, weapons: ['sniperrifle', 'pistol'], ammo: 5, fuel: 99, cost: 3, front: 0 },
+    atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
+    convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
     supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, cost: 3, front: 1 },
     // ---- 王国軍（敵）
     skel:  { side: 'red', name: '骸骨兵',   kind: 'foot', vis: 2, hp: 12,  mov: 3, armor: 0, weapons: ['bone'], ammo: 99, fuel: 99, cost: 1, front: 2 },
@@ -97,6 +105,8 @@ IK.VERSION = '0.5';
     ranger:{ side: 'red', name: '斥候',     kind: 'foot', vis: 4, hp: 12,  mov: 5, armor: 0, weapons: ['shortbow'], ammo: 99, fuel: 99, cost: 1, front: 1 },
     mage:  { side: 'red', name: '魔導士',   kind: 'foot', vis: 3, hp: 14,  mov: 3, armor: 0, weapons: ['fireball', 'staff'], ammo: 99, fuel: 99, mp: 5, cost: 3, front: 0 },
     healer:{ side: 'red', name: '癒し手',   kind: 'foot', vis: 2, hp: 14,  mov: 3, armor: 0, weapons: ['staff'], ammo: 99, fuel: 99, heal: 6, cost: 2, front: 0 },
+    wolf:  { side: 'red', name: '狼騎兵',   kind: 'mon',  vis: 3, hp: 18, mov: 7, armor: 0, weapons: ['fang'], ammo: 99, fuel: 99, cost: 2, front: 3 },
+    catapult:{ side: 'red', name: '投石器', kind: 'mon',  vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['stone', 'dagger'], ammo: 3, fuel: 99, cost: 4, front: 0 },
     ballista:{ side: 'red', name: '弩砲',   kind: 'mon',  vis: 2, hp: 14,  mov: 2, armor: 1, weapons: ['ballista', 'dagger'], ammo: 3, fuel: 99, cost: 3, front: 0 },
     golem: { side: 'red', name: 'ゴーレム', kind: 'mon',  vis: 2, hp: 40, mov: 2, armor: 5, weapons: ['fist'], ammo: 99, fuel: 99, cost: 4, front: 3, noTank: true },
     wyvern:{ side: 'red', name: 'ワイバーン', kind: 'air', vis: 3, hp: 18,  mov: 6, armor: 0, weapons: ['talon', 'spit'], ammo: 99, fuel: 99, fly: true, cost: 2, front: 2 },
@@ -123,7 +133,7 @@ IK.VERSION = '0.5';
   // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
   // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種。id は 元のid + 'E'
   IK.ELITE_HP = 24; IK.ELITE_ATK = 1.6;
-  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon'];   // 名前は「次世代」＋元の名前
+  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'wolf', 'catapult'];   // 名前は「次世代」＋元の名前
 
   IK.ELITE_OF = {};   // 元の id → 上位の id
   IK.ELITE_BASES.forEach(b => {
@@ -215,7 +225,7 @@ IK.VERSION = '0.5';
       '....H....'] },
   };
 
-  // キャンペーン（全8面）。cap/slots はその面での編成の上限（自分の上限が低ければそちら）
+  // キャンペーン（全12面）。cap/slots はその面での編成の上限（自分の上限が低ければそちら）
   // enemies 敵の初期配置 / waves 増援 / flag 旗艦 / boss 追加のボス / reward 初回クリアの報酬（points, unlock）。diff はAIの強さと戦勝点の倍率に使う
   IK.CAMPAIGN = [
     { id: 'c1', name: '上陸作戦', story: '異界の草原に降り立った連合軍。まずは近くの砦を確保して足場を作れ。', mission: 'capture', diff: 'easy', map: 'plains', seed: 101, event: 'none', cap: 10, slots: 5,
@@ -234,6 +244,15 @@ IK.VERSION = '0.5';
       enemies: ['skel', 'skel', 'skel', 'skel', 'healer', 'ranger', 'knight', 'knight', 'knight'], waves: [], reward: { points: 20, unlock: 'mlrs' } },
     { id: 'c8', name: '竜と巨像', story: '異界の門の最奥。古竜と巨像を倒し、この世界の戦いを終わらせろ。', mission: 'flagship', diff: 'extreme', map: 'gate', seed: 108, event: 'reinforce', cap: 24, slots: 8, flag: 'elder', boss: 'colossus',
       enemies: ['knight', 'knight', 'mage', 'mage', 'mage', 'healer', 'guard', 'guard', 'dragon'], waves: [], reward: { points: 40 } },
+    // ---- 第2章（新たな脅威）。第8面でいったん決着したあとの戦い
+    { id: 'c9', name: '補給線を守れ', story: '門を閉じたはずの異界から、まだ残党が湧き出してくる。前線へ物資を送る輸送隊を、敵陣の出口まで護衛せよ。', mission: 'escort', diff: 'normal', map: 'road', seed: 109, event: 'night', cap: 18, slots: 7,
+      enemies: ['skel', 'skel', 'skel', 'wolf', 'wolf', 'wolf', 'knight', 'knight', 'ranger', 'mage', 'mage'], waves: [], reward: { points: 20, unlock: 'atinf' } },
+    { id: 'c10', name: '包囲を破れ', story: '偵察隊が狼の群れに囲まれた。包囲網を抜け、半数以上を出口から脱出させろ。', mission: 'escape', diff: 'hard', map: 'plains', seed: 110, event: 'none', cap: 20, slots: 8,
+      enemies: ['wolf', 'wolf', 'wolf', 'wolf', 'skel', 'skel', 'skel', 'knight', 'knight', 'knight', 'ranger', 'ranger', 'mage', 'mage'], waves: [], reward: { points: 28, unlock: 'sniper' } },
+    { id: 'c11', name: '最後の砦', story: '山間の砦群が、夜の闇に紛れた攻城部隊に狙われている。砦を半数以上守り抜け。', mission: 'holdout', diff: 'hard', map: 'peaks', seed: 111, event: 'night', cap: 22, slots: 8, turns: 9,
+      enemies: ['catapult', 'guard', 'guard', 'skel', 'skel', 'knight'], waves: [{ turn: 2, types: ['wolf', 'skel'] }, { turn: 4, types: ['catapult', 'knight', 'mage'] }, { turn: 6, types: ['guard', 'wolf', 'wolf'] }, { turn: 8, types: ['golem', 'mage'] }], reward: { points: 32 } },
+    { id: 'c12', name: '敵司令部強襲', story: '異界の門の奥に、残党を率いる敵司令部が見つかった。短期決戦で司令部を占領し、戦いを終わらせろ。', mission: 'raid', diff: 'extreme', map: 'gate', seed: 112, event: 'reinforce', cap: 26, slots: 9, turns: 11,
+      enemies: ['golem', 'guard', 'guard', 'catapult', 'knight', 'knight', 'wolf', 'wolf', 'mage', 'mage', 'healer', 'skel', 'skel'], waves: [], reward: { points: 50 } },
   ];
 
   // 実績（条件は meta.js）。reward は達成時の戦勝点
@@ -248,14 +267,14 @@ IK.VERSION = '0.5';
     { id: 'boss_slayer', name: 'ボス殺し',     text: 'ボスを倒す', reward: 8 },
     { id: 'boss_all',    name: '五大の討伐者', text: '5種類のボスをすべて倒す', reward: 20 },
     { id: 'defender',    name: '鉄壁',         text: '防衛ミッションに勝利する', reward: 4 },
-    { id: 'all_missions',name: '四つの戦場',   text: '4種類のミッションすべてで勝利する', reward: 8 },
+    { id: 'all_missions',name: '八つの戦場',   text: '8種類のミッションすべてで勝利する', reward: 8 },
     { id: 'extreme_win', name: '極みの戦士',   text: '難易度「極」で勝利する', reward: 15 },
     { id: 'collector',   name: '全部隊解禁',   text: '連合軍の全部隊（上位を除く）を解禁する', reward: 10 },
     { id: 'elite_first', name: '精鋭の証',     text: '上位部隊を初めて解禁する', reward: 5 },
     { id: 'elite_all',   name: '精鋭の軍団',   text: '連合軍の上位部隊をすべて解禁する', reward: 20 },
     { id: 'maxed',       name: '練磨',         text: '1つの部隊の強化をすべて最大にする', reward: 10 },
     { id: 'full_deck',   name: '大編成',       text: '出撃枠を10、コスト上限を50にする', reward: 10 },
-    { id: 'camp_clear',  name: '異界の英雄',   text: 'キャンペーンの全8面をクリアする', reward: 30 },
+    { id: 'camp_clear',  name: '異界の英雄',   text: 'キャンペーンの全12面をクリアする', reward: 30 },
     { id: 'resign',      name: '引き際',       text: '投了する（称号のみ。序盤の投了で点を稼げないよう報酬なし）', reward: 0 },
   ];
 
@@ -265,10 +284,13 @@ IK.VERSION = '0.5';
     fog:       { name: '濃霧',   text: '全部隊の視界が1減る' },
     storm:     { name: '嵐',     text: '飛行部隊は命中-20%・移動-1' },
     reinforce: { name: '増援',   text: '3ターン目に敵の増援が来る' },
+    night:     { name: '夜間',   text: '全部隊の視界が2減る（最低1）。森に潜む部隊はさらに見つけにくい' },
   };
+  IK.FOREST_REVEAL = 2;   // 森にいる地上部隊は、味方の部隊がこの距離以内に来るか、撃ったあとでないと見えない
   IK.EVENT_CHANCE = 0.4; IK.STORM_ACC = 0.8;
 
   // 初期の手持ち（連合）と出撃の初期編成
+  IK.blueTypes = () => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && !IK.UNITS[t].noDeck);   // 編成・解禁の対象（輸送隊などは除く）
   IK.START_OWNED = ['inf', 'scout', 'tank', 'art'];
   IK.START_DECK = ['inf', 'inf', 'tank', 'art', 'scout'];
 
@@ -292,8 +314,8 @@ IK.VERSION = '0.5';
   IK.META = {
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
-    unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20,
-      infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
+    unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14,
+      sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };
 
@@ -303,7 +325,11 @@ IK.VERSION = '0.5';
     capture:   { name: '占領',     base: 10, turns: 16, enemyMul: 1.12, text: '指定の砦をすべて確保する' },
     annihilate:{ name: '殲滅',     base: 10, turns: 16, enemyMul: 1.02, text: '敵部隊を全滅させる' },
     flagship:  { name: '旗艦撃破', base: 12, turns: 16, enemyMul: 1.15, text: '敵の旗艦を倒す' },
-    defense:   { name: '防衛',     base: 14, turns: 10, enemyMul: 1.25, text: 'ターン終了まで本陣を守り切る' },
+    defense:   { name: '防衛',     base: 14, turns: 10, enemyMul: 1.25, hold: true, text: 'ターン終了まで本陣を守り切る' },
+    escort:    { name: '護衛',     base: 12, turns: 16, enemyMul: 0.95,  text: '輸送隊を敵陣側の出口（金色のマス）まで送り届ける。輸送隊が倒れたら負け' },
+    escape:    { name: '脱出',     base: 14, turns: 14, enemyMul: 0.75, text: '部隊の半数以上を、敵陣側の出口（金色のマス）から脱出させる。出口に着いてターンを終えた部隊が脱出する' },
+    holdout:   { name: '拠点防衛', base: 14, turns: 10, enemyMul: 1.15, hold: true, text: '最初は自軍の拠点（砦）を、ターン終了まで半数以上守る。全部奪われたら負け' },
+    raid:      { name: '強襲',     base: 12, turns: 12, enemyMul: 1.05, text: '敵の司令部（赤いマス）を占領する。地上部隊がそのマスでターンを終えれば勝ち' },
   };
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
   IK.DIFF = {
@@ -312,6 +338,11 @@ IK.VERSION = '0.5';
     hard:    { name: '難',   enemy: 1.1, boss: 1, mult: 1.5, ai: 2, elite: 0.3, defMul: 1.2, text: '不利・ボスが出る' },
     extreme: { name: '極',   enemy: 1.35, boss: 2, mult: 2.0, ai: 2, elite: 1, defMul: 1.25, text: '大幅に不利・強化ボス' },
   };
+  // 日替わりチャレンジ: 日付でシード・ミッション・イベント・編成が決まる（全員同じ。強化なし）。報酬は 1 日 1 回
+  IK.DAILY = { base: 6, streakStep: 2, streakMax: 5, cap: 16, maxUnits: 6 };
+  // 連戦モード: 戦闘を勝ち進む。部隊は消耗したまま次へ。戦闘のあとに報酬を 3 択で選ぶ。負けるか、あきらめると終了し、勝った数に応じた戦勝点が入る
+  IK.RUN = { heal: 0.4, maxStage: 30, diffs: ['easy', 'normal', 'normal', 'hard', 'hard', 'extreme'], ptsA: 4, ptsB: 0.6,
+    rewards: { heal: '全軍修理', recruit: '増援', hp: '訓練', atk: '兵器改良', acc: '照準調整', revive: '復員' } };
   IK.DMG_SCALE = 1.0;      // 全ダメージの倍率（HP を2倍にして表示の刻みを細かくした。1戦の長さの調整に使う）
   IK.STAGE_ENEMY_MUL = 0.85;   // キャンペーンの敵の数の倍率（シミュで調整）
   IK.POWER_UPG = 0.15;     // 強化の「戦力値」への換算率。出撃コストは強化で変わらず、敵の量だけが（強化コスト×この値）の分だけ増える
@@ -324,6 +355,8 @@ IK.VERSION = '0.5';
     { name: '航空特化', w: { wyvern: 3, griffon: 3, dragon: 2, skel: 0.5, guard: 0.3 } },
     { name: '物量',     w: { skel: 4, ranger: 1.5, guard: 0.5, golem: 0.2, dragon: 0.2 } },
     { name: '重装',     w: { guard: 3, golem: 3, knight: 2, skel: 0.7, wyvern: 0.4 } },
+    { name: '機動',     w: { wolf: 3, knight: 2, griffon: 2, wyvern: 2, guard: 0.3, golem: 0.2, ballista: 0.5 } },
+    { name: '攻城',     w: { catapult: 3, ballista: 2.5, mage: 2, golem: 1.5, skel: 0.7, wyvern: 0.5 } },
   ];
 
   IK.HQ_RESUPPLY = 1;     // 本陣の何マス以内で補給

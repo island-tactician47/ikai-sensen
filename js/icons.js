@@ -319,6 +319,30 @@
       c.fillStyle = k; c.beginPath(); c.arc(-0.09, -0.02, 0.05, 0, 7); c.arc(0.09, -0.02, 0.05, 0, 7); c.fill();
     },
   };
+  // v0.6 追加の部隊
+  ICONS.sniper = (c, k) => {   // 狙撃兵: 伏せた姿と長い狙撃銃
+    c.beginPath(); c.ellipse(-0.1, 0.25, 0.55, 0.22, 0, 0, 7); c.fill(); c.beginPath(); c.arc(-0.55, 0.12, 0.2, 0, 7); c.fill();
+    c.fillRect(-0.3, 0.05, 1.15, 0.1); c.fillRect(0.2, -0.1, 0.22, 0.12); c.fillStyle = k; c.beginPath(); c.arc(0.31, -0.04, 0.04, 0, 7); c.fill();
+  };
+  ICONS.atinf = (c, k) => {   // 対戦車兵: 肩にミサイル発射筒
+    c.beginPath(); c.arc(0, -0.5, 0.22, 0, 7); c.fill(); c.beginPath(); c.roundRect(-0.28, -0.25, 0.56, 0.75, 0.15); c.fill();
+    c.save(); c.translate(0.05, -0.22); c.rotate(-0.5); c.fillRect(-0.6, -0.1, 1.45, 0.2); c.fillStyle = k; c.fillRect(0.75, -0.06, 0.1, 0.12); c.restore();
+    c.fillStyle = '#fff'; c.fillRect(-0.28, 0.5, 0.2, 0.35); c.fillRect(0.08, 0.5, 0.2, 0.35);
+  };
+  ICONS.wolf = (c, k) => {   // 狼騎兵: 狼の頭
+    c.beginPath(); c.moveTo(-0.7, -0.75); c.lineTo(-0.35, -0.2); c.lineTo(0.35, -0.2); c.lineTo(0.7, -0.75); c.lineTo(0.72, 0.1); c.lineTo(0.25, 0.75); c.lineTo(0, 0.85); c.lineTo(-0.25, 0.75); c.lineTo(-0.72, 0.1); c.closePath(); c.fill();
+    c.fillStyle = k; c.beginPath(); c.arc(-0.27, 0.0, 0.1, 0, 7); c.arc(0.27, 0.0, 0.1, 0, 7); c.fill(); c.beginPath(); c.moveTo(-0.1, 0.55); c.lineTo(0.1, 0.55); c.lineTo(0, 0.7); c.closePath(); c.fill();
+  };
+  ICONS.catapult = (c, k) => {   // 投石器: 木の枠・腕・石
+    c.fillRect(-0.8, 0.5, 1.6, 0.14); c.beginPath(); c.moveTo(-0.5, 0.5); c.lineTo(0, -0.1); c.lineTo(0.1, -0.1); c.lineTo(-0.35, 0.5); c.closePath(); c.fill();
+    c.save(); c.translate(0.0, -0.05); c.rotate(-0.9); c.fillRect(-0.15, -0.07, 1.1, 0.14); c.restore(); c.beginPath(); c.arc(0.6, -0.78, 0.17, 0, 7); c.fill();
+    c.beginPath(); c.arc(-0.45, 0.72, 0.16, 0, 7); c.arc(0.4, 0.72, 0.16, 0, 7); c.fill();
+  };
+  ICONS.convoy = (c, k) => {   // 輸送隊: トラックの荷台と運転席
+    c.beginPath(); c.roundRect(-0.85, -0.3, 1.0, 0.65, 0.1); c.fill(); c.beginPath(); c.roundRect(0.2, -0.05, 0.65, 0.4, 0.1); c.fill();
+    c.fillStyle = k; c.fillRect(0.45, 0.0, 0.3, 0.15); c.beginPath(); c.arc(-0.5, 0.45, 0.17, 0, 7); c.arc(0.55, 0.45, 0.17, 0, 7); c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 0.08; c.beginPath(); c.arc(-0.5, 0.45, 0.17, 0, 7); c.arc(0.55, 0.45, 0.17, 0, 7); c.stroke();
+  };
   // 車両は円の中で小さく見えるので、少し大きく・上へ寄せる
   [['mechE', 1.15, -0.14], ['tankE', 1.15, -0.14], ['artE', 1.15, -0.14], ['mlrsE', 1.15, -0.14], ['aaE', 1.0, -0.02], ['scoutE', 1.0, 0.02]].forEach(([id, sc, dy]) => { const f = ICONS[id]; ICONS[id] = (c, k) => { c.save(); c.translate(0, dy); c.scale(sc, sc); f(c, k); c.restore(); }; });
   // c: Canvas 2D, (x,y) 中心, r 半径, k: 陣営色（くり抜き部分の色）。未定義の種類は頭文字のラベルで代替（例外を出さない）

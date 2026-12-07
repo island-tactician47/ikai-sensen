@@ -39,6 +39,7 @@ button.warn{background:#8a3b34}
 .chipb.on{border-color:#ffe9a0;background:#3a4560}
 .big{width:100%;min-height:54px;margin-top:10px;font-size:17px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rost{display:inline-flex;flex-direction:column;align-items:center}.rost small{font-size:10px;color:#8e97ab}
 .deckrow{display:flex;flex-wrap:wrap;gap:4px;min-height:40px}
 canvas.ic{width:44px;height:44px;flex:0 0 44px}
 .err{color:#ff8a7a;font-size:12px;margin-top:6px}.bad{color:#ff8a7a}

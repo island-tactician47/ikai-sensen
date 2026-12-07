@@ -4,7 +4,7 @@
 // AI 同士の検査。?n=試合数&seed=&mission=all|capture..&diff=all|easy..&owned=start|all&cap=14&slots=5&upg=none|mid|max&size=S|M|L
 (function(){
   const q = new URLSearchParams(location.search), n = +(q.get('n')||10), base = +(q.get('seed')||1);
-  const ms = q.get('mission')||'annihilate', ds = q.get('diff')||'normal', owned = q.get('owned')==='all' ? Object.keys(IK.UNITS).filter(t=>IK.UNITS[t].side==='blue') : IK.START_OWNED;
+  const ms = q.get('mission')||'annihilate', ds = q.get('diff')||'normal', owned = q.get('owned')==='all' ? IK.blueTypes() : IK.START_OWNED;
   // 全部隊に同じ強化を入れて検査する（none=強化なし / mid=HP・攻撃・命中2段+弾1 / max=全て最大）
   const diag = [];
   const SZ = q.get('size')||'S', UPLV = q.get('upg')||'none', UP = t => { const o = {}; for (const k in IK.UPG) { if (!IK.upgApplies(t, k)) continue; o[k] = UPLV==='max' ? IK.UPG[k].costs.length : UPLV==='mid' ? (({hp:2,atk:2,acc:2,ammo:1})[k]||0) : 0; } return o; };

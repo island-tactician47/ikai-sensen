@@ -26,11 +26,18 @@
   // 広い地図は、本陣（自軍の配置）が見える位置から始める
   function focusStart() { if (!s || !bigMap()) return; const c = R.center(s.hq.q, s.hq.r); R.focus(c.x, c.y, true); }
   // opts: { seed, mission, diff, deck, size }。brief=true で開始前の作戦説明を出す
-  UI.begin = function (opts, brief) {
+  UI.begin = function (opts, brief, force) {
+    const g0 = M.get();   // 出撃中の連戦があるのに別の戦闘を始めると、連戦は敗北で終わる。確認する
+    if (!force && g0.run && g0.run.phase === 'fight' && !(opts && opts.run === true && opts.runId === g0.run.id) && M.runFightLive()) {
+      const box = UI.overlay('<h2>連戦が終了します</h2><p>出撃中の連戦の戦闘があります。別の戦闘を始めると、連戦は<b>敗北</b>で終了します（' + g0.run.score + '勝ぶんの戦勝点を受け取ります）。</p><button class="warn" id="yes">別の戦闘を始める</button><button id="no">やめる</button>');
+      box.querySelector('#yes').onclick = () => { UI.closeOverlay(); M.runQuit(); UI.begin(opts, brief, true); };
+      box.querySelector('#no').onclick = UI.closeOverlay; return;
+    }
     reset(); R.zoom = 'near';
     try { s = IK.battle.create(opts); } catch (e) { s = null; UI.home(); UI.overlay('<h2>戦闘を始められません</h2><p>' + String(e.message || e).replace(/[<>&]/g, '') + '</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = UI.closeOverlay; return; }
     player = 'blue';
     const g = M.get(); g.lastOpts = { mission: s.opts.mission, diff: s.opts.diff, seed: s.opts.seed }; M.put();
+    if (s.opts.run) M.runBegin(s);   // 連戦: 出撃した（途中で捨てると敗北扱い）
     UI.show('battle'); R.layout(); refresh(); focusStart(); M.saveBattle(s);
     const go = () => { UI.closeOverlay(); banner('作戦開始', 900); snd('start'); };
     if (brief === false) { UI.closeOverlay(); return; }
@@ -78,6 +85,10 @@
     if (m.type === 'capture') return '拠点 ' + m.points.filter(p => p.owner === 'blue').length + '/' + m.points.length;
     if (m.type === 'annihilate') { const n = s.units.filter(u => u.side === 'red' && E.canSee(s, 'blue', u)).length; return '撃破 ' + s.stats.deadN.red + '（視界内の敵 ' + n + '）'; }
     if (m.type === 'flagship') { const f = E.get(s, m.flagId); return f && (player === 'none' || E.canSee(s, 'blue', f)) ? '旗艦HP ' + f.hp + '/' + f.maxhp : '旗艦：未発見'; }
+    if (m.type === 'escort') { const c = E.get(s, m.convoyId); return (c ? '輸送隊HP ' + c.hp + '/' + c.maxhp + '・出口まで' + Math.min(...m.exit.map(p => H.dist(c, p))) + 'マス' : '輸送隊：全滅') + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T'; }
+    if (m.type === 'escape') return '脱出 ' + (s.escaped || 0) + '/' + m.need + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
+    if (m.type === 'raid') return '敵司令部まで' + Math.min(99, ...s.units.filter(u => u.side === 'blue' && !D(u).fly).map(u => H.dist(u, m.target))) + 'マス・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
+    if (m.type === 'holdout') return '拠点 ' + m.points.filter(p => p.owner === 'blue').length + '/' + m.points.length + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
     return '残り ' + Math.max(0, m.turns - s.turn + 1) + 'ターン';
   }
   // 共有用の文字列。同じシード・マップ・ミッションなら地形と本陣・砦の位置が同じになる（敵の編成は編成コストと難易度でも変わる）
@@ -85,7 +96,7 @@
   function resultText() {
     const r = s.reason, w = s.winner === 'blue';
     if (w) return r === 'survive' ? '防衛成功' : '作戦成功';
-    return { hq: '本陣を占領された', wipe: '部隊が全滅', timeout: 'ターン切れ', resign: '投了' }[r] || '敗北';
+    return { hq: '本陣を占領された', wipe: '部隊が全滅', timeout: 'ターン切れ', resign: '投了', convoy: '輸送隊が全滅', forts: '拠点をすべて奪われた' }[r] || '敗北';
   }
   function info() {
     const el = $('info');
@@ -143,7 +154,7 @@
     if (!keep) {
       let best = null;
       for (const w of ws) for (const t of tw[w.id]) { const pv = E.preview(s, u, pos, t, w), e = pv.acc * pv.dmg; if (!best || e > best.e) best = { e, id: w.id }; }
-      if (!ws.some(w => w.id === wsel) || (!(tw[wsel] || []).length && best)) wsel = best ? best.id : (ws.find(w => E.usable(u, w)) || ws[0]).id;
+      if (!ws.some(w => w.id === wsel) || (!(tw[wsel] || []).length && best)) wsel = best ? best.id : (((ws.find(w => E.usable(u, w)) || ws[0]) || {}).id || null);   // 武器のない部隊（輸送隊）も選べる
     }
     const sup = D(u).supplier ? E.supplyTargets(s, u, pos) : [];   // 補給部隊: 隣の味方を 1 体選んで補給する（武器の代わり）
     if (!keep && sup.length && (wasSup || (mode === 'moved' && !Object.values(tw).some(a => a.length)))) wsel = 'supply';   // 選択直後は自動で補給にしない（味方をタップして選択を切り替えられるように）。移動後だけ自動
@@ -210,20 +221,32 @@
   function showResult() {
     if (player === 'none') { refresh(); return; }
     const p = M.award(s), win = s.winner === 'blue', st = s.opts.stage ? M.stage(s.opts.stage) : null, nextSt = st && win ? IK.CAMPAIGN[IK.CAMPAIGN.indexOf(st) + 1] : null;
-    const extra = (p.stage ? '<br><b style="color:#ffcf4a">初回クリア！ +' + p.stage.points + '点' + (p.stage.unlock ? '　新部隊：' + IK.UNITS[p.stage.unlock].name : '') + '</b>' : '') + (p.ach && p.ach.length ? '<br>' + p.ach.map(a => '<b style="color:#9be08d">実績「' + a.name + '」' + (a.reward ? ' +' + a.reward + '点' : '') + '</b>').join('<br>') : '');
+    const extra = (p.daily ? '<br><b style="color:#ffcf4a">日替わり達成！ +' + p.daily.points + '点（' + p.daily.streak + '日連続）</b>' : (s.opts.daily && win ? '<br><span style="color:#8e97ab">' + (s.opts.daily === M.today() ? '今日の報酬は受け取り済みです' : 'この日付の報酬は対象外です（今日の日替わりから挑戦してください）') + '</span>' : '')) + (p.stage ? '<br><b style="color:#ffcf4a">初回クリア！ +' + p.stage.points + '点' + (p.stage.unlock ? '　新部隊：' + IK.UNITS[p.stage.unlock].name : '') + '</b>' : '') + (p.ach && p.ach.length ? '<br>' + p.ach.map(a => '<b style="color:#9be08d">実績「' + a.name + '」' + (a.reward ? ' +' + a.reward + '点' : '') + '</b>').join('<br>') : '');
     snd(win ? 'win' : 'lose');
+    if (s.opts.run && p.run) { runResult(p, win); return; }
     const rows = p.kind === 'win' ? '基本 ' + p.base + '　早期決着 +' + p.early + '　撃破 +' + p.kills + '　損耗なし +' + p.lossless : '基本の1/4 × 進行率 ' + Math.round(p.progress * 100) + '%';
     const box = UI.overlay('<h2>' + (win ? '勝利' : '敗北') + '：' + resultText() + '</h2><p>戦勝点 <b style="font-size:20px">+' + p.total + '</b><br><span style="color:#8e97ab">' + rows + '</span>' + extra + '<br>所持 ' + M.get().points + ' 点　撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p>' +
       (nextSt ? '<button class="pri" id="next">次の面へ（' + nextSt.name + '）</button>' : '') + '<button ' + (nextSt ? '' : 'class="pri" ') + 'id="again">' + (st ? 'もう一度挑む' : 'もう一度（同じ設定・別マップ）') + '</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
     const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck }, true); };
     if (nextSt) box.querySelector('#next').onclick = () => stageGo(nextSt.id);
-    box.querySelector('#again').onclick = () => { const o = s.opts; if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, size: o.size, deck: M.deckList() }); else UI.home(); };
+    box.querySelector('#again').onclick = () => { const o = s.opts; if (o.daily) UI.begin(M.dailyOpts(o.daily), true); else if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, size: o.size, deck: M.deckList() }); else UI.home(); };
     box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
     box.querySelector('#home').onclick = () => { UI.home(); };
   }
+  // 連戦: 1 戦ごとの戦勝点はなし。勝てば報酬の選択へ、負けたら終了して戦勝点を受け取る
+  function runResult(p, win) {
+    const r = p.run, g = M.get();
+    const box = r.over
+      ? UI.overlay('<h2>' + (r.cleared ? '連戦 完全制覇！' : '連戦 終了') + '</h2><p>' + (win ? '' : resultText() + '<br>') + '<b style="font-size:20px">' + r.score + '勝</b>　戦勝点 <b style="color:#ffcf4a">+' + r.points + '</b><br><span style="color:#8e97ab">最高記録 ' + g.runBest + '勝　所持 ' + g.points + ' 点</span></p><button class="pri" id="home">ホームへ</button><button id="rep">リプレイ</button>')
+      : UI.overlay('<h2>勝利：' + resultText() + '</h2><p><b style="font-size:20px">連戦 ' + r.score + '勝</b><br><span style="color:#8e97ab">撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + '</span></p><button class="pri" id="reward">報酬を選ぶ</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
+    box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
+    box.querySelector('#home').onclick = () => { UI.home(); };
+    const rw = box.querySelector('#reward'); if (rw) rw.onclick = () => { UI.closeOverlay(); UI.show('home'); IK.screens.runReward(); };
+  }
   function askResign() {
-    const g = IK.MISSIONS[s.mission.type].base * IK.DIFF[s.opts.diff].mult * 0.25 * E.progress(s);
-    const box = UI.overlay('<h2>投了しますか？</h2><p>この戦闘は敗北になります。得られる戦勝点は約 <b>' + Math.round(g) + '</b>（勝利の基本点の1/4 × 進行率 ' + Math.round(E.progress(s) * 100) + '%）です。</p><button class="warn" id="yes">投了する</button><button id="no">続ける</button>');
+    const g = IK.MISSIONS[s.mission.type].base * IK.DIFF[s.opts.diff].mult * 0.25 * E.progress(s), r0 = s.opts.run ? M.get().run : null;
+    const pt = r0 ? '<b>連戦が終了します。</b>ここまでの ' + r0.score + '勝ぶん（+' + M.runPoints(r0.score) + '点）を受け取ります。' : s.opts.daily ? '日替わりの戦勝点は出ません（勝ったときだけ）。' : '得られる戦勝点は約 <b>' + Math.round(g) + '</b>（勝利の基本点の1/4 × 進行率 ' + Math.round(E.progress(s) * 100) + '%）です。';
+    const box = UI.overlay('<h2>投了しますか？</h2><p>この戦闘は敗北になります。' + pt + '</p><button class="warn" id="yes">投了する</button><button id="no">続ける</button>');
     box.querySelector('#yes').onclick = () => { UI.closeOverlay(); E.resign(s); deselect(); refresh(); checkEnd(); };
     box.querySelector('#no').onclick = UI.closeOverlay;
   }
@@ -235,7 +258,7 @@
     E.endTurn(s); refresh(); autosave();
     if (checkEnd()) return;
     snd('turn'); banner('敵のターン', 900);
-    if (s.units.filter(u => u.side === 'red').length > before && s.mission.type === 'defense') banner('敵の増援！', 1200);
+    if (s.units.filter(u => u.side === 'red').length > before && IK.MISSIONS[s.mission.type].hold) banner('敵の増援！', 1200);
     aiRun();
   }
   function aiRun() {

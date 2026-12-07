@@ -130,7 +130,9 @@
         const pool = hurt.length ? hurt : s.units.filter(o => o.side === side && o !== u && !D(o).heal);
         const g = nearest(pool); if (g) return g;
       }
-      if (m.type === 'defense' || !seen.length) return s.hq;
+      if (m.type === 'holdout' && grounded(u)) { const f = m.points.filter(p => p.owner !== 'red'); if (f.length && (!seen.length || H.dist(u, nearest(f)) <= 6)) return nearest(f); }   // 拠点を奪いに来る
+      if (m.type === 'raid' && !seen.length) return m.target;   // 敵司令部を守る
+      if (IK.MISSIONS[m.type].hold || !seen.length) return s.hq;
       return nearest(seen);
     }
     // 連合（検査用AI／観戦）
@@ -140,11 +142,15 @@
       const g = nearest(need.length ? need : s.units.filter(o => o.side === side && o !== u && !D(o).supplier));
       if (g) return g;
     }
+    if (m.exit && (m.type === 'escape' || d.convoy)) { const ex = m.exit.slice().sort((a, b) => H.dist(u, a) - H.dist(u, b))[0]; if (d.convoy && s.turn < 9 && seen.some(o => H.dist(u, o) <= 3)) return null; return ex; }   // 脱出は全員が出口へ。輸送隊も出口へ（近くに敵が見えるときは待つ）
+    if (m.type === 'escort') { if (seen.length) return nearest(seen); const ex = m.exit.slice().sort((a, b) => H.dist(u, a) - H.dist(u, b))[0]; return H.dist(u, ex) <= 3 ? null : ex; }   // 出口の近くでは立ちふさがらない   // 護衛の部隊: 敵を払いながら出口の方へ
+    if (m.type === 'raid' && grounded(u)) return m.target;
+    if (m.type === 'holdout') { const lost = m.points.filter(p => p.owner !== 'blue'); if (lost.length && grounded(u)) return nearest(lost); const near = seen.filter(f => m.points.some(p => H.dist(f, p) <= 6)); if (near.length) return nearest(near); return m.points[u.id % m.points.length]; }
     if (m.type === 'capture' && grounded(u)) {
       const open = m.points.filter(p => p.owner !== 'blue');
       if (open.length) return nearest(open);
     }
-    if (m.type === 'defense') return seen.length && H.dist(seen[0], s.hq) <= 8 ? nearest(seen) : s.hq;
+    if (IK.MISSIONS[m.type].hold && m.type !== 'holdout') return seen.length && H.dist(seen[0], s.hq) <= 8 ? nearest(seen) : s.hq;
     if (m.type === 'flagship') { const f = E.get(s, m.flagId); if (f && E.canSee(s, side, f)) return f; if (smart && f) { const g = seen.find(x => x.id === f.id); if (g) return g; } }
     if (seen.length) return nearest(seen);
     return sweepGoal(s, u);

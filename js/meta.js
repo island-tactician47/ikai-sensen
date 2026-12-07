@@ -13,8 +13,23 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0 });
   let save = null;
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov', 'vis'];
+  function cleanRun(r, x) {   // 連戦の途中経過。壊れていたら捨てる
+    if (!r || typeof r !== 'object' || Array.isArray(r) || !Number.isFinite(r.id) || !Number.isFinite(r.n) || !Array.isArray(r.roster)) return null;
+    const roster = r.roster.filter(e => e && typeof e === 'object' && typeof e.type === 'string' && hasOwn(IK.UNITS, e.type) && IK.UNITS[e.type].side === 'blue' && !IK.UNITS[e.type].noDeck).slice(0, IK.META.slotsMax).map(e => {
+      const u = {}; for (const k of RUN_UPG) u[k] = IK.upgApplies(e.type, k) ? Math.max(0, Math.min(IK.UPG[k].costs.length, ((e.upg && e.upg[k]) | 0))) : 0;
+      return { type: e.type, upg: u, hp: Number.isFinite(e.hp) ? Math.max(0.05, Math.min(1, e.hp)) : null };
+    });
+    if (!roster.length || (r.phase !== 'battle' && r.phase !== 'fight' && r.phase !== 'reward')) return null;
+    const own = (Array.isArray(r.own) ? r.own : []).filter((t, i, a) => typeof t === 'string' && hasOwn(IK.UNITS, t) && IK.UNITS[t].side === 'blue' && !IK.UNITS[t].noDeck && !IK.UNITS[t].elite && a.indexOf(t) === i);
+    if (!own.length) own.push(roster[0].type);
+    const b = r.bonus && typeof r.bonus === 'object' ? r.bonus : {}, cl = v => Math.max(0, Math.min(4, v | 0));
+    return { id: r.id | 0, n: Math.max(1, Math.min(IK.RUN.maxStage, r.n | 0)), score: Math.max(0, Math.min(IK.RUN.maxStage, r.score | 0)), phase: r.phase, roster, own, slots: Math.max(roster.length, Math.min(IK.META.slotsMax, (r.slots | 0) || IK.META.slotsStart)),
+      bonus: { hp: cl(b.hp), atk: cl(b.atk), acc: cl(b.acc) }, fallen: (Array.isArray(r.fallen) ? r.fallen : []).filter(t => typeof t === 'string' && hasOwn(IK.UNITS, t) && IK.UNITS[t].side === 'blue' && !IK.UNITS[t].noDeck).slice(-6) };
+  }
   function sanitize(x) {
     const d = M.defaults(); x = Object.assign(d, x && typeof x === 'object' ? x : {});
     // 旧版の工兵・衛生兵は補給部隊に統合した（所持・編成・強化を引き継ぐ。強化は大きいほうを取る）
@@ -25,7 +40,7 @@
       for (const k in IK.UPG) mx[k] = Math.max(a[k] | 0, b[k] | 0);
       x.upg.supply = mx; delete x.upg[o];
     }
-    x.owned = (Array.isArray(x.owned) ? x.owned : []).filter((t, i, a) => typeof t === 'string' && hasOwn(IK.UNITS, t) && IK.UNITS[t].side === 'blue' && a.indexOf(t) === i);
+    x.owned = (Array.isArray(x.owned) ? x.owned : []).filter((t, i, a) => typeof t === 'string' && hasOwn(IK.UNITS, t) && IK.UNITS[t].side === 'blue' && !IK.UNITS[t].noDeck && a.indexOf(t) === i);
     for (const t of IK.START_OWNED) if (!x.owned.includes(t)) x.owned.push(t);
     x.slots = Math.max(IK.META.slotsStart, Math.min(IK.META.slotsMax, x.slots | 0));
     x.capLevel = Math.max(0, Math.min(IK.META.capCosts.length, x.capLevel | 0));
@@ -49,6 +64,9 @@
     x.upg = up;
     x.deck = (Array.isArray(x.deck) ? x.deck : []).filter(t => x.owned.includes(t)).slice(0, x.slots);
     { const cap = IK.META.capStart + IK.META.capStep * x.capLevel; let c = 0; x.deck = x.deck.filter(t => (c += IK.UNITS[t].cost) <= cap || (c -= IK.UNITS[t].cost, false)); }   // 移行でコストが増えて上限を超えたら、入らない部隊を外す
+    { const dd = x.daily && typeof x.daily === 'object' && !Array.isArray(x.daily) ? x.daily : {};   // 日替わり・連戦の保存
+      x.daily = { last: typeof dd.last === 'string' && DATE_RE.test(dd.last) ? dd.last : '', streak: Math.max(0, Math.min(99999, dd.streak | 0)), total: Math.max(0, Math.min(99999, dd.total | 0)) };
+      x.runBest = Math.max(0, Math.min(IK.RUN.maxStage, x.runBest | 0)); x.run = cleanRun(x.run, x); }
     if (typeof x.diff !== 'string' || !has(IK.DIFF, x.diff)) x.diff = 'easy';
     if (x.mission !== 'random' && (typeof x.mission !== 'string' || !has(IK.MISSIONS, x.mission))) x.mission = 'random';
     if (x.map !== 'random' && (typeof x.map !== 'string' || !has(IK.MAPS, x.map))) x.map = 'random';
@@ -128,9 +146,9 @@
     defender: (g, s) => s && s.winner === 'blue' && s.mission.type === 'defense',
     all_missions: g => Object.keys(IK.MISSIONS).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
     extreme_win: (g, s) => s && s.winner === 'blue' && s.opts.diff === 'extreme',
-    collector: g => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && !IK.UNITS[t].elite).every(t => g.owned.includes(t)),
+    collector: g => IK.blueTypes().filter(t => !IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     elite_first: g => g.owned.some(t => IK.UNITS[t] && IK.UNITS[t].elite),
-    elite_all: g => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && IK.UNITS[t].elite).every(t => g.owned.includes(t)),
+    elite_all: g => IK.blueTypes().filter(t => IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     maxed: g => g.owned.some(t => maxedType(g, t)),
     full_deck: g => g.slots >= IK.META.slotsMax && g.capLevel >= IK.META.capCosts.length,
     camp_clear: g => IK.CAMPAIGN.every(c => g.camp[c.id]),
@@ -163,7 +181,13 @@
   // 戦闘の結果を保存へ反映（1 戦につき 1 回）
   M.award = function (s) {
     if (s.awarded) return s.awarded;
-    const g = M.get(), p = M.calcPoints(s); g.points += p.total; g.stats.battles++;
+    const g = M.get(), p = M.calcPoints(s);
+    if (s.opts.run || s.opts.daily) { p.normalTotal = p.total; p.total = 0; }   // 連戦・日替わりでは、1戦ごとの通常の戦勝点は出ない（連戦は終了時に、日替わりは 1 日 1 回）
+    if (s.opts.daily && p.kind === 'win' && s.opts.daily === M.today() && s.opts.daily > g.daily.last) {   // 今日の分だけ（古い日付で巻き戻して二重取りできない）
+      const streak = g.daily.last === M.prevDate(s.opts.daily) ? g.daily.streak + 1 : 1, pts = IK.DAILY.base + IK.DAILY.streakStep * Math.min(IK.DAILY.streakMax, streak - 1);
+      g.daily = { last: s.opts.daily, streak, total: g.daily.total + 1 }; p.total = pts; p.daily = { points: pts, streak };
+    }
+    g.points += p.total; g.stats.battles++;
     if (p.kind === 'win') { g.stats.wins++; const k = s.mission.type + ':' + s.opts.diff; g.trophies[k] = (g.trophies[k] || 0) + 1; }
     if (p.kind === 'resign') g.stats.resigns++;
     for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].boss) g.bossKilled[t] = true;
@@ -172,8 +196,87 @@
       g.camp[st.id] = true; g.points += st.reward.points || 0; p.stage = { first: true, points: st.reward.points || 0, unlock: null };
       if (st.reward.unlock && !g.owned.includes(st.reward.unlock)) { g.owned.push(st.reward.unlock); g.upg[st.reward.unlock] = {}; p.stage.unlock = st.reward.unlock; }
     }
+    if (s.opts.run && g.run && g.run.id === s.opts.runId && g.run.n === (s.opts.runN | 0) && g.run.phase === 'fight') M.runAfter(s, g, p);
     p.ach = M.checkAch(s); M.takeNewAch();
     M.put(); M.clearBattle(); s.awarded = p; return p;
+  };
+
+  // ---- 日替わりチャレンジ
+  const hash = str => { let h = 2166136261; for (const ch of String(str)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+  const lcg = seed => { let x = seed >>> 0; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; };
+  const pad = n => String(n).padStart(2, '0');
+  M.today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  M.prevDate = date => { const [y, m, d] = String(date).split('-').map(Number), t = new Date(y, m - 1, d - 1); return t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()); };
+  // 日付から決まる条件。全員同じ（強化なし・同じ編成・同じシード）
+  M.dailyDef = function (date) {
+    const rnd = lcg(hash('ikai-daily-' + date)), ms = Object.keys(IK.MISSIONS), mission = ms[Math.floor(rnd() * ms.length)];
+    const evs = ['none', 'none', 'fog', 'storm', 'reinforce', 'night'], event = evs[Math.floor(rnd() * evs.length)], size = rnd() < 0.25 ? 'M' : 'S';
+    const pool = IK.blueTypes().filter(t => !IK.UNITS[t].elite), deck = []; let cost = 0;
+    for (let guard = 0; guard < 60 && deck.length < IK.DAILY.maxUnits; guard++) {
+      const t = pool[Math.floor(rnd() * pool.length)], c = IK.UNITS[t].cost;
+      if (cost + c <= IK.DAILY.cap) { deck.push({ type: t, upg: {} }); cost += c; }
+    }
+    if (!deck.length) deck.push({ type: 'inf', upg: {} });
+    return { date, seed: hash('ikai-seed-' + date) % 1000000, mission, diff: 'normal', size, event, deck, cost };
+  };
+  M.dailyOpts = date => { const d = M.dailyDef(date); return { seed: d.seed, mission: d.mission, diff: d.diff, size: d.size, event: d.event, deck: d.deck, daily: date }; };
+
+  // ---- 連戦モード
+  M.runUpg = (r, e) => { const u = Object.assign({}, e.upg); for (const k of ['hp', 'atk', 'acc']) u[k] = (u[k] || 0) + r.bonus[k]; return u; };
+  M.runOpts = function () {
+    const r = M.get().run; if (!r) return null;
+    const rnd = lcg(hash('ikai-run-' + r.id + ':' + r.n)), ms = Object.keys(IK.MISSIONS);
+    return { seed: hash('ikai-runseed-' + r.id + ':' + r.n) % 1000000, mission: ms[Math.floor(rnd() * ms.length)], diff: IK.RUN.diffs[Math.min(r.n - 1, IK.RUN.diffs.length - 1)],
+      size: r.n > 3 && r.n % 2 === 0 ? 'M' : 'S', deck: r.roster.map(e => ({ type: e.type, upg: M.runUpg(r, e), hp: e.hp })), run: true, runN: r.n, runId: r.id };
+  };
+  M.runStart = function () {
+    const g = M.get(); if (g.run || !M.validateDeck(g.deck).ok) return false;
+    g.run = { id: Math.floor(Math.random() * 1e9), n: 1, score: 0, phase: 'battle', own: g.owned.filter(t => !IK.UNITS[t].elite), slots: g.slots, roster: g.deck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)), hp: null })), bonus: { hp: 0, atk: 0, acc: 0 }, fallen: [] };
+    { const b = M.loadBattle(); if (b && b.opts.run === true) M.clearBattle(); }   // 古い連戦の保存戦闘だけ消す
+    M.put(); return true;
+  };
+  M.runPoints = score => Math.round((IK.RUN.ptsA * score + IK.RUN.ptsB * score * score) * IK.POINT_SCALE * 2);
+  function runEnd(g, extra) { const r = g.run, pts = M.runPoints(r.score); g.points += pts; g.runBest = Math.max(g.runBest, r.score); g.run = null; return Object.assign({ over: true, score: r.score, points: pts }, extra || {}); }
+  // 戦闘の結果を連戦に反映（M.award から 1 戦につき 1 回）
+  M.runAfter = function (s, g, p) {
+    const r = g.run;
+    if (p.kind !== 'win') { const o = runEnd(g); p.run = o; p.total = o.points; return; }
+    const by = new Map(); for (const u of s.units) if (u.side === 'blue' && u.rid !== undefined) by.set(u.rid, u);
+    const esc = s.escapedRid || [], next = [], fallen = r.fallen.slice();
+    r.roster.forEach((e, i) => {
+      const u = by.get(i);
+      if (u) next.push({ type: e.type, upg: e.upg, hp: Math.min(1, u.hp / u.maxhp + IK.RUN.heal) });
+      else if (esc.includes(i)) next.push({ type: e.type, upg: e.upg, hp: Math.min(1, ((s.escapedHp && s.escapedHp[i]) || 1) + IK.RUN.heal) });
+      else fallen.push(e.type);
+    });
+    r.roster = next; r.fallen = fallen.slice(-6); r.score++;
+    if (!r.roster.length || r.score >= IK.RUN.maxStage) { const o = runEnd(g, { cleared: r.score >= IK.RUN.maxStage }); p.run = o; p.total = o.points; return; }
+    r.phase = 'reward'; p.run = { over: false, score: r.score };
+  };
+  M.runQuit = function () { const g = M.get(); if (!g.run) return null; const o = runEnd(g), b = M.loadBattle(); if (b && b.opts.run === true) M.clearBattle(); M.put(); return o; };   // 連戦の保存戦闘だけ消す（通常戦の保存は残す）
+  // 出撃した戦闘（phase 'fight'）。同じ連戦・同じ戦闘数の保存戦闘が残っていれば再開できる。残っていなければ捨てた扱い（敗北）
+  M.runBegin = function (s) { const g = M.get(), r = g.run; if (r && r.id === s.opts.runId && r.n === s.opts.runN && r.phase === 'battle') { r.phase = 'fight'; M.put(); } };
+  M.runFightLive = function () { const r = M.get().run, b = r && r.phase === 'fight' ? M.loadBattle() : null; return !!(b && b.opts.run === true && b.opts.runId === r.id && b.opts.runN === r.n); };
+  M.runAbandon = function () { const g = M.get(); if (!g.run || g.run.phase !== 'fight' || M.runFightLive()) return null; const o = runEnd(g, { abandoned: true }); M.put(); return o; };
+  // 報酬の 3 択（連戦の ID と戦闘数から決まる。読み込み直しても同じ）
+  M.runChoices = function () {
+    const g = M.get(), r = g.run; if (!r || r.phase !== 'reward') return [];
+    const rnd = lcg(hash('ikai-reward-' + r.id + ':' + r.n)), room = r.roster.length < r.slots, pool = ['heal'];   // 候補は連戦の開始時の所持・枠（購入で引き直せない）
+    for (const k of ['hp', 'atk', 'acc']) if (r.bonus[k] < 4) pool.push(k);
+    if (room) pool.push('recruit', 'recruit'); if (room && r.fallen.length) pool.push('revive');
+    const out = [];
+    while (out.length < 3 && pool.length) { const k = pool.splice(Math.floor(rnd() * pool.length), 1)[0]; if (out.some(c => c.k === k)) continue; out.push({ k }); }
+    const own = r.own;
+    for (const c of out) { if (c.k === 'recruit') c.type = own[Math.floor(rnd() * own.length)]; if (c.k === 'revive') c.type = r.fallen[r.fallen.length - 1]; }
+    return out;
+  };
+  M.runPick = function (i) {
+    const g = M.get(), r = g.run, cs = M.runChoices(), c = cs[i | 0]; if (!r || !c) return false;
+    if (c.k === 'heal') r.roster.forEach(e => { e.hp = 1; });
+    else if (c.k === 'recruit') r.roster.push({ type: c.type, upg: Object.assign({}, M.upgOf(c.type)), hp: 1 });
+    else if (c.k === 'revive') { r.fallen.pop(); r.roster.push({ type: c.type, upg: Object.assign({}, M.upgOf(c.type)), hp: 0.6 }); }
+    else r.bonus[c.k]++;
+    r.n++; r.phase = 'battle'; M.put(); return true;
   };
 
   // ---- 自動セーブ（戦闘の途中再開）
@@ -183,6 +286,10 @@
     const o = b.opts, evOk = typeof o.event === 'string' && hasOwn(IK.EVENTS, o.event), isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
     if (!isObj(o) || !isObj(b.stats) || !isObj(b.tiles) || !isObj(b.mission) || !isObj(b.hq) || !Array.isArray(o.deck) || !Array.isArray(b.mission.points || []) || !Object.values(b.tiles).every(t => typeof t === 'string' && hasOwn(IK.TERRAIN, t))) return false;
     if (!b.waves.every(w => isObj(w) && Array.isArray(w.types) && w.types.every(t => typeof t === 'string' && hasOwn(IK.UNITS, t)))) return false;
+    const mm = b.mission, cellOk = c => isObj(c) && Number.isFinite(c.q) && Number.isFinite(c.r);   // 新しいミッションの追加項目
+    if (((mm.type === 'capture' || mm.type === 'holdout') && !(Array.isArray(mm.points) && mm.points.length && mm.points.every(cellOk))) ||
+      ((mm.type === 'escort' || mm.type === 'escape') && !(Array.isArray(mm.exit) && mm.exit.length && mm.exit.every(cellOk))) || (mm.type === 'raid' && !cellOk(mm.target)) || (mm.type === 'escape' && !Number.isFinite(mm.need)) || (mm.type === 'escort' && !Number.isFinite(mm.convoyId))) return false;
+    if ((o.run !== undefined && o.run !== true) || (o.run === true && !(Number.isFinite(o.runN) && Number.isFinite(o.runId))) || (o.daily !== undefined && !(typeof o.daily === 'string' && DATE_RE.test(o.daily)))) return false;
     if (!evOk || (o.size !== undefined && !hasOwn(IK.SIZES, o.size)) || (o.stage && !IK.CAMPAIGN.some(c => c.id === o.stage)) || (o.map && !hasOwn(IK.MAPS, o.map)) || !Number.isFinite(b.mission.turns) || !b.stats) return false;
     return b.units.every(u => isObj(u) && typeof u.type === 'string' && hasOwn(IK.UNITS, u.type) && (u.side === 'blue' || u.side === 'red') && [u.hp, u.maxhp, u.q, u.r, u.ammo, u.fuel].every(Number.isFinite)) && hasOwn(IK.MISSIONS, b.mission.type) && hasOwn(IK.DIFF, o.diff);
   }

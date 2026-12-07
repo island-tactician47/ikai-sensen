@@ -19,6 +19,9 @@
         ctx.quadraticCurveTo(x - 0.25 * z, y + (dy - 0.14) * z, x, y + dy * z); ctx.quadraticCurveTo(x + 0.25 * z, y + (dy + 0.14) * z, x + 0.5 * z, y + dy * z); ctx.stroke(); }
     } else if (t === 'city') {
       for (const [dx, w, h] of [[-0.4, 0.3, 0.5], [-0.05, 0.34, 0.8], [0.34, 0.28, 0.4]]) ctx.fillRect(x + (dx - w / 2) * z, y + (0.4 - h) * z, w * z, h * z);
+    } else if (t === 'bridge') {
+      ctx.lineWidth = Math.max(2, z * 0.16); ctx.beginPath(); ctx.moveTo(x - 0.55 * z, y - 0.05 * z); ctx.lineTo(x + 0.55 * z, y - 0.05 * z); ctx.moveTo(x - 0.55 * z, y + 0.22 * z); ctx.lineTo(x + 0.55 * z, y + 0.22 * z); ctx.stroke();
+      for (const dx of [-0.38, -0.12, 0.14, 0.4]) ctx.fillRect(x + dx * z - 0.04 * z, y - 0.12 * z, 0.08 * z, 0.4 * z);
     } else if (t === 'fort') {
       ctx.fillRect(x - 0.5 * z, y - 0.05 * z, z, 0.45 * z); for (const dx of [-0.5, -0.17, 0.16]) ctx.fillRect(x + dx * z, y - 0.3 * z, 0.18 * z, 0.28 * z);
     }
@@ -95,6 +98,14 @@
       hexPath(ce.x, ce.y, size * 0.92); ctx.lineWidth = 3; ctx.setLineDash(p.owner ? [] : [4, 3]);
       ctx.strokeStyle = p.owner === 'blue' ? '#7fb2ff' : p.owner === 'red' ? '#ff8a7a' : '#fff4c2'; ctx.stroke(); ctx.setLineDash([]);
     }
+    for (const p of s.mission.exit || []) {   // 出口（護衛・脱出）
+      const ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.92); ctx.fillStyle = 'rgba(255,207,74,.22)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ffcf4a'; ctx.stroke();
+      ctx.fillStyle = '#ffcf4a'; ctx.font = 'bold ' + (size * 0.55) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('出', ce.x, ce.y + size * 0.2);
+    }
+    if (s.mission.target) {   // 敵司令部（強襲）
+      const p = s.mission.target, ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.92); ctx.fillStyle = 'rgba(255,90,80,.2)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ff6a5a'; ctx.stroke();
+      ctx.fillStyle = '#ff9d92'; ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('司', ce.x, ce.y + size * 0.18);
+    }
     for (const u of s.units) {
       if (view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u)) continue; // 視界の外の敵は描かない
       if (view.hidden && view.hidden[u.id]) continue;
@@ -119,7 +130,7 @@
       ctx.globalAlpha = 1;
     }
     const ev = s.opts && s.opts.event; // 戦場イベントの色味
-    if (ev === 'fog' || ev === 'storm') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+    if (ev === 'fog' || ev === 'storm' || ev === 'night') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : ev === 'night' ? 'rgba(10,15,45,.30)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
     if (view.targets) for (const t of view.targets) {
       for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
       const ce = R.unitCenter(t), f = view.forecast && view.forecast[t.id];
