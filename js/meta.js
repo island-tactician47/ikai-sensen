@@ -13,7 +13,7 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0 });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov', 'vis'];
@@ -52,7 +52,7 @@
     for (const m in IK.MISSIONS) for (const d in IK.DIFF) { const n = num(has(tr, m + ':' + d) ? tr[m + ':' + d] : 0); if (n) tro[m + ':' + d] = n; }
     x.trophies = tro;
     const se = x.settings && typeof x.settings === 'object' ? x.settings : {};
-    x.settings = { sound: se.sound !== false, anim: se.anim !== false };
+    x.settings = { sound: se.sound !== false, anim: se.anim !== false, music: se.music !== false };
     x.tutorial = x.tutorial === true; x.lastOpts = null;
     const flags = (src, ids) => { const o = {}, s0 = src && typeof src === 'object' ? src : {}; for (const id of ids) if (has(s0, id) && s0[id] === true) o[id] = true; return o; };
     x.camp = flags(x.camp, IK.CAMPAIGN.map(c => c.id)); x.ach = flags(x.ach, IK.ACH.map(a => a.id));
@@ -67,6 +67,12 @@
     { const dd = x.daily && typeof x.daily === 'object' && !Array.isArray(x.daily) ? x.daily : {};   // 日替わり・連戦の保存
       x.daily = { last: typeof dd.last === 'string' && DATE_RE.test(dd.last) ? dd.last : '', streak: Math.max(0, Math.min(99999, dd.streak | 0)), total: Math.max(0, Math.min(99999, dd.total | 0)) };
       x.runBest = Math.max(0, Math.min(IK.RUN.maxStage, x.runBest | 0)); x.run = cleanRun(x.run, x); }
+    x.cmdOwned = flags(x.cmdOwned, Object.keys(IK.COMMANDERS)); x.cmd = typeof x.cmd === 'string' && has(x.cmdOwned, x.cmd) ? x.cmd : 'none';
+    x.hc = (Array.isArray(x.hc) ? x.hc : []).filter((k, i, a) => typeof k === 'string' && has(IK.HANDICAPS, k) && a.indexOf(k) === i).sort();
+    { const rc = x.rec && typeof x.rec === 'object' && !Array.isArray(x.rec) ? x.rec : {}, cl = v => Math.max(0, Math.min(1e9, Math.floor(+v) || 0)), fa = rc.fast && typeof rc.fast === 'object' && !Array.isArray(rc.fast) ? rc.fast : {}, fast = {};
+      for (const m in IK.MISSIONS) if (has(fa, m)) { const n = cl(fa[m]); if (n >= 1 && n <= 999) fast[m] = n; }
+      x.rec = { kills: cl(rc.kills), lost: cl(rc.lost), streak: cl(rc.streak), best: cl(rc.best), perfect: cl(rc.perfect), fast }; x.rec.best = Math.max(x.rec.best, x.rec.streak); }
+    x.seen = flags(x.seen, Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'red'));
     if (typeof x.diff !== 'string' || !has(IK.DIFF, x.diff)) x.diff = 'easy';
     if (x.mission !== 'random' && (typeof x.mission !== 'string' || !has(IK.MISSIONS, x.mission))) x.mission = 'random';
     if (x.map !== 'random' && (typeof x.map !== 'string' || !has(IK.MAPS, x.map))) x.map = 'random';
@@ -106,6 +112,11 @@
     g.points -= c; g.upg[t][k] = (g.upg[t][k] || 0) + 1; M.put(); M.checkAch(); return true;
   };
   M.unlockCost = t => IK.META.unlock[t];
+  M.buyCmd = function (id) {
+    const g = M.get(), c = IK.COMMANDERS[id]; if (!c || g.cmdOwned[id] || g.points < c.price) return false;
+    g.points -= c.price; g.cmdOwned[id] = true; g.cmd = id; M.put(); return true;
+  };
+  M.setCmd = function (id) { const g = M.get(); if (id !== 'none' && !g.cmdOwned[id]) return false; g.cmd = id; M.put(); return true; };
   M.buyUnlock = function (t) {
     const g = M.get(), c = M.unlockCost(t);
     if (c === undefined || g.owned.includes(t) || g.points < c) return false;
@@ -144,7 +155,7 @@
     boss_slayer: (g, s) => s && Object.keys(s.stats.killed).some(t => IK.UNITS[t] && IK.UNITS[t].boss),
     boss_all: g => BOSSES().every(t => g.bossKilled[t]),
     defender: (g, s) => s && s.winner === 'blue' && s.mission.type === 'defense',
-    all_missions: g => Object.keys(IK.MISSIONS).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
+    all_missions: g => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
     extreme_win: (g, s) => s && s.winner === 'blue' && s.opts.diff === 'extreme',
     collector: g => IK.blueTypes().filter(t => !IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     elite_first: g => g.owned.some(t => IK.UNITS[t] && IK.UNITS[t].elite),
@@ -187,7 +198,16 @@
       const streak = g.daily.last === M.prevDate(s.opts.daily) ? g.daily.streak + 1 : 1, pts = IK.DAILY.base + IK.DAILY.streakStep * Math.min(IK.DAILY.streakMax, streak - 1);
       g.daily = { last: s.opts.daily, streak, total: g.daily.total + 1 }; p.total = pts; p.daily = { points: pts, streak };
     }
+    if (p.kind === 'win' && !s.opts.stage && !s.opts.run && !s.opts.daily && s.opts.hc) {   // 縛りの戦勝点（効くものだけ）
+      const bound = s.opts.hc.filter(k => (k !== 'ammo' || s.opts.deck.some(e => IK.UNITS[e.type] && IK.UNITS[e.type].ammo < 99)) && (k !== 'turns' || !IK.MISSIONS[s.mission.type].hold)).length;   // 短期決戦は防衛系では効かない
+      if (bound) { const t0 = p.total; p.total = Math.round(p.total * (1 + IK.HC_BONUS * bound)); p.hc = { n: bound, bonus: p.total - t0 }; }
+    }
     g.points += p.total; g.stats.battles++;
+    { const rc = g.rec, win = p.kind === 'win';   // 戦績（1 戦 1 回。観戦・リプレイでは増えない）
+      rc.kills += s.stats.deadN.red; rc.lost += s.stats.deadN.blue;
+      if (win) { rc.streak++; rc.best = Math.max(rc.best, rc.streak); if (!s.stats.deadN.blue) rc.perfect++; const f = rc.fast[s.mission.type]; if (!f || s.turn < f) rc.fast[s.mission.type] = Math.max(1, s.turn); } else rc.streak = 0;
+      for (const u of s.units) if (u.side === 'red' && !u.dorm) g.seen[u.type] = true;   // 待機中で一度も出会っていない敵は載らない
+       for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].side === 'red') g.seen[t] = true; }
     if (p.kind === 'win') { g.stats.wins++; const k = s.mission.type + ':' + s.opts.diff; g.trophies[k] = (g.trophies[k] || 0) + 1; }
     if (p.kind === 'resign') g.stats.resigns++;
     for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].boss) g.bossKilled[t] = true;
@@ -209,8 +229,8 @@
   M.prevDate = date => { const [y, m, d] = String(date).split('-').map(Number), t = new Date(y, m - 1, d - 1); return t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()); };
   // 日付から決まる条件。全員同じ（強化なし・同じ編成・同じシード）
   M.dailyDef = function (date) {
-    const rnd = lcg(hash('ikai-daily-' + date)), ms = Object.keys(IK.MISSIONS), mission = ms[Math.floor(rnd() * ms.length)];
-    const evs = ['none', 'none', 'fog', 'storm', 'reinforce', 'night'], event = evs[Math.floor(rnd() * evs.length)], size = rnd() < 0.25 ? 'M' : 'S';
+    const rnd = lcg(hash('ikai-daily-' + date)), ms = IK.missionsFor('normal'), mission = ms[Math.floor(rnd() * ms.length)];   // 日替わりは普通なのでボス討伐は出ない
+    const evs = ['none', 'none', 'fog', 'storm', 'reinforce', 'night', 'rain', 'supply', 'airraid', 'collapse'], event = evs[Math.floor(rnd() * evs.length)], size = rnd() < 0.25 ? 'M' : 'S';
     const pool = IK.blueTypes().filter(t => !IK.UNITS[t].elite), deck = []; let cost = 0;
     for (let guard = 0; guard < 60 && deck.length < IK.DAILY.maxUnits; guard++) {
       const t = pool[Math.floor(rnd() * pool.length)], c = IK.UNITS[t].cost;
@@ -225,8 +245,8 @@
   M.runUpg = (r, e) => { const u = Object.assign({}, e.upg); for (const k of ['hp', 'atk', 'acc']) u[k] = (u[k] || 0) + r.bonus[k]; return u; };
   M.runOpts = function () {
     const r = M.get().run; if (!r) return null;
-    const rnd = lcg(hash('ikai-run-' + r.id + ':' + r.n)), ms = Object.keys(IK.MISSIONS);
-    return { seed: hash('ikai-runseed-' + r.id + ':' + r.n) % 1000000, mission: ms[Math.floor(rnd() * ms.length)], diff: IK.RUN.diffs[Math.min(r.n - 1, IK.RUN.diffs.length - 1)],
+    const rnd = lcg(hash('ikai-run-' + r.id + ':' + r.n)), diff = IK.RUN.diffs[Math.min(r.n - 1, IK.RUN.diffs.length - 1)], ms = IK.missionsFor(diff);
+    return { seed: hash('ikai-runseed-' + r.id + ':' + r.n) % 1000000, mission: ms[Math.floor(rnd() * ms.length)], diff,
       size: r.n > 3 && r.n % 2 === 0 ? 'M' : 'S', deck: r.roster.map(e => ({ type: e.type, upg: M.runUpg(r, e), hp: e.hp })), run: true, runN: r.n, runId: r.id };
   };
   M.runStart = function () {
@@ -289,9 +309,9 @@
     const mm = b.mission, cellOk = c => isObj(c) && Number.isFinite(c.q) && Number.isFinite(c.r);   // 新しいミッションの追加項目
     if (((mm.type === 'capture' || mm.type === 'holdout') && !(Array.isArray(mm.points) && mm.points.length && mm.points.every(cellOk))) ||
       ((mm.type === 'escort' || mm.type === 'escape') && !(Array.isArray(mm.exit) && mm.exit.length && mm.exit.every(cellOk))) || (mm.type === 'raid' && !cellOk(mm.target)) || (mm.type === 'escape' && !Number.isFinite(mm.need)) || (mm.type === 'escort' && !Number.isFinite(mm.convoyId))) return false;
-    if ((o.run !== undefined && o.run !== true) || (o.run === true && !(Number.isFinite(o.runN) && Number.isFinite(o.runId))) || (o.daily !== undefined && !(typeof o.daily === 'string' && DATE_RE.test(o.daily)))) return false;
+    if ((o.cmd !== undefined && !(typeof o.cmd === 'string' && hasOwn(IK.COMMANDERS, o.cmd))) || (o.hc !== undefined && !(Array.isArray(o.hc) && o.hc.every(k => typeof k === 'string' && hasOwn(IK.HANDICAPS, k)))) || (o.persona !== undefined && !Number.isFinite(o.persona)) || (o.run !== undefined && o.run !== true) || (o.run === true && !(Number.isFinite(o.runN) && Number.isFinite(o.runId))) || (o.daily !== undefined && !(typeof o.daily === 'string' && DATE_RE.test(o.daily)))) return false;
     if (!evOk || (o.size !== undefined && !hasOwn(IK.SIZES, o.size)) || (o.stage && !IK.CAMPAIGN.some(c => c.id === o.stage)) || (o.map && !hasOwn(IK.MAPS, o.map)) || !Number.isFinite(b.mission.turns) || !b.stats) return false;
-    return b.units.every(u => isObj(u) && typeof u.type === 'string' && hasOwn(IK.UNITS, u.type) && (u.side === 'blue' || u.side === 'red') && [u.hp, u.maxhp, u.q, u.r, u.ammo, u.fuel].every(Number.isFinite)) && hasOwn(IK.MISSIONS, b.mission.type) && hasOwn(IK.DIFF, o.diff);
+    return b.units.every(u => isObj(u) && typeof u.type === 'string' && hasOwn(IK.UNITS, u.type) && (u.side === 'blue' || u.side === 'red') && [u.hp, u.maxhp, u.q, u.r, u.ammo, u.fuel].every(Number.isFinite) && (u.abil === undefined || Number.isFinite(u.abil)) && (u.cd === undefined || Number.isFinite(u.cd)) && (u.buf === undefined || u.buf === null || (isObj(u.buf) && Object.keys(u.buf).every(k => k === 'kind' ? (u.buf.kind === 'att' || u.buf.kind === 'def') : Number.isFinite(u.buf[k]))))) && hasOwn(IK.MISSIONS, b.mission.type) && hasOwn(IK.DIFF, o.diff);
   }
   // 壊れた・古いセーブは捨てて null を返す
   M.loadBattle = function () {

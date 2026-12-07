@@ -149,6 +149,19 @@
       c.beginPath(); c.moveTo(-0.28, -0.6); c.lineTo(-0.55, -0.95); c.lineTo(-0.1, -0.7); c.moveTo(0.28, -0.6); c.lineTo(0.55, -0.95); c.lineTo(0.1, -0.7); c.fill();
       c.fillStyle = k; c.fillRect(-0.18, -0.52, 0.36, 0.08); c.fillRect(-0.06, 0.0, 0.12, 0.6);
     },
+    bonedrake(c, k) { // 屍竜: 骨の翼と頭蓋
+      c.beginPath(); c.moveTo(-0.95, -0.3); c.lineTo(-0.3, -0.15); c.lineTo(-0.5, 0.1); c.lineTo(-0.3, 0.2); c.lineTo(-0.45, 0.5); c.lineTo(-0.05, 0.3); c.lineTo(0, 0.2); c.lineTo(0.05, 0.3); c.lineTo(0.45, 0.5); c.lineTo(0.3, 0.2); c.lineTo(0.5, 0.1); c.lineTo(0.3, -0.15); c.lineTo(0.95, -0.3); c.lineTo(0.55, -0.7); c.lineTo(0, -0.35); c.lineTo(-0.55, -0.7); c.closePath(); c.fill();
+      c.fillStyle = k; c.beginPath(); c.arc(-0.14, -0.1, 0.09, 0, 7); c.arc(0.14, -0.1, 0.09, 0, 7); c.fill(); for (let i = -1; i <= 1; i++) c.fillRect(i * 0.1 - 0.02, 0.1, 0.04, 0.16);
+    },
+    shadowqueen(c, k) { // 影の女王: 王冠と流れる影
+      c.beginPath(); c.moveTo(-0.6, 0.9); c.lineTo(-0.35, -0.1); c.lineTo(0.35, -0.1); c.lineTo(0.6, 0.9); c.closePath(); c.fill(); c.beginPath(); c.arc(0, -0.3, 0.3, 0, 7); c.fill();
+      c.beginPath(); c.moveTo(-0.38, -0.45); c.lineTo(-0.3, -0.95); c.lineTo(-0.12, -0.6); c.lineTo(0, -1.0); c.lineTo(0.12, -0.6); c.lineTo(0.3, -0.95); c.lineTo(0.38, -0.45); c.closePath(); c.fill();
+      c.fillStyle = k; c.beginPath(); c.arc(-0.1, -0.3, 0.05, 0, 7); c.arc(0.1, -0.3, 0.05, 0, 7); c.fill();
+    },
+    ironfiend(c, k) { // 鉄魔神: 角と砲を持つ鉄の巨体
+      c.fillRect(-0.55, -0.35, 1.1, 0.95); c.beginPath(); c.moveTo(-0.45, -0.35); c.lineTo(-0.7, -0.95); c.lineTo(-0.2, -0.5); c.closePath(); c.fill(); c.beginPath(); c.moveTo(0.45, -0.35); c.lineTo(0.7, -0.95); c.lineTo(0.2, -0.5); c.closePath(); c.fill();
+      c.fillRect(-0.9, -0.1, 0.35, 0.7); c.fillRect(0.55, -0.1, 0.35, 0.7); c.fillStyle = k; c.fillRect(-0.3, -0.15, 0.6, 0.1); c.beginPath(); c.arc(0, 0.2, 0.17, 0, 7); c.fill();
+    },
     lich(c, k) { // 死霊王: 王冠をかぶったどくろ
       c.beginPath(); c.arc(0, -0.1, 0.5, 0, 7); c.fill(); c.fillRect(-0.3, 0.2, 0.6, 0.35);
       c.beginPath(); c.moveTo(-0.5, -0.5); c.lineTo(-0.38, -0.95); c.lineTo(-0.18, -0.6); c.lineTo(0, -1.0); c.lineTo(0.18, -0.6); c.lineTo(0.38, -0.95); c.lineTo(0.5, -0.5); c.closePath(); c.fill();
@@ -332,6 +345,31 @@
   ICONS.wolf = (c, k) => {   // 狼騎兵: 狼の頭
     c.beginPath(); c.moveTo(-0.7, -0.75); c.lineTo(-0.35, -0.2); c.lineTo(0.35, -0.2); c.lineTo(0.7, -0.75); c.lineTo(0.72, 0.1); c.lineTo(0.25, 0.75); c.lineTo(0, 0.85); c.lineTo(-0.25, 0.75); c.lineTo(-0.72, 0.1); c.closePath(); c.fill();
     c.fillStyle = k; c.beginPath(); c.arc(-0.27, 0.0, 0.1, 0, 7); c.arc(0.27, 0.0, 0.1, 0, 7); c.fill(); c.beginPath(); c.moveTo(-0.1, 0.55); c.lineTo(0.1, 0.55); c.lineTo(0, 0.7); c.closePath(); c.fill();
+  };
+  ICONS.mortar = (c, k) => {   // 迫撃砲兵: 兵と斜めの筒
+    c.beginPath(); c.arc(-0.3, -0.5, 0.22, 0, 7); c.fill(); c.fillRect(-0.5, -0.25, 0.4, 0.8);
+    c.save(); c.translate(0.25, 0.55); c.rotate(-0.8); c.fillRect(-0.12, -0.9, 0.24, 1.0); c.restore(); c.fillRect(0.05, 0.5, 0.65, 0.12);
+  };
+  ICONS.commando = (c, k) => {   // 特殊部隊: ベレー帽とバイザー
+    c.beginPath(); c.arc(0, -0.15, 0.45, 0, 7); c.fill(); c.beginPath(); c.moveTo(-0.55, -0.35); c.lineTo(0.2, -0.75); c.lineTo(0.55, -0.35); c.closePath(); c.fill(); c.fillRect(-0.5, 0.3, 1.0, 0.5);
+    c.fillStyle = k; c.fillRect(-0.3, -0.2, 0.6, 0.12); c.fillRect(-0.15, 0.4, 0.3, 0.1);
+  };
+  ICONS.heavy = (c, k) => {   // 重戦車: 太い砲と大きな車体
+    c.fillRect(-0.9, 0.0, 1.8, 0.6); c.fillRect(-0.55, -0.4, 1.1, 0.45); c.fillRect(0.2, -0.3, 0.85, 0.16);
+    c.fillStyle = k; for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(i * 0.34, 0.45, 0.1, 0, 7); c.fill(); } c.fillRect(-0.5, -0.1, 0.5, 0.06);
+  };
+  ICONS.assassin = (c, k) => {   // 暗殺者: フードと二本の刃
+    c.beginPath(); c.moveTo(-0.55, 0.85); c.lineTo(-0.4, -0.4); c.lineTo(0, -0.85); c.lineTo(0.4, -0.4); c.lineTo(0.55, 0.85); c.closePath(); c.fill();
+    c.fillStyle = k; c.fillRect(-0.2, -0.4, 0.4, 0.14); c.beginPath(); c.moveTo(-0.8, 0.5); c.lineTo(-0.6, -0.2); c.lineTo(-0.5, 0.5); c.closePath(); c.fill(); c.beginPath(); c.moveTo(0.8, 0.5); c.lineTo(0.6, -0.2); c.lineTo(0.5, 0.5); c.closePath(); c.fill();
+  };
+  ICONS.giant = (c, k) => {   // 巨人: 大きな体と棍棒
+    c.beginPath(); c.arc(0, -0.5, 0.3, 0, 7); c.fill(); c.fillRect(-0.55, -0.2, 1.1, 0.8); c.fillRect(-0.4, 0.55, 0.3, 0.35); c.fillRect(0.1, 0.55, 0.3, 0.35);
+    c.save(); c.translate(0.7, 0.1); c.rotate(0.4); c.fillRect(-0.12, -0.9, 0.24, 1.3); c.restore(); c.fillStyle = k; c.fillRect(-0.2, -0.55, 0.12, 0.1); c.fillRect(0.08, -0.55, 0.12, 0.1);
+  };
+  ICONS.spider = (c, k) => {   // 大蜘蛛: 丸い胴と8本の脚
+    c.beginPath(); c.arc(0, 0.05, 0.42, 0, 7); c.fill(); c.beginPath(); c.arc(0, -0.45, 0.22, 0, 7); c.fill(); c.lineWidth = 0.12; c.strokeStyle = c.fillStyle;
+    for (const s of [-1, 1]) for (const [dy, ey] of [[-0.2, -0.75], [0, -0.3], [0.2, 0.3], [0.35, 0.85]]) { c.beginPath(); c.moveTo(s * 0.35, dy); c.lineTo(s * 0.85, dy + (ey - dy) * 0.4); c.lineTo(s * 0.95, ey); c.stroke(); }
+    c.fillStyle = k; c.beginPath(); c.arc(-0.08, -0.48, 0.04, 0, 7); c.arc(0.08, -0.48, 0.04, 0, 7); c.fill();
   };
   ICONS.catapult = (c, k) => {   // 投石器: 木の枠・腕・石
     c.fillRect(-0.8, 0.5, 1.6, 0.14); c.beginPath(); c.moveTo(-0.5, 0.5); c.lineTo(0, -0.1); c.lineTo(0.1, -0.1); c.lineTo(-0.35, 0.5); c.closePath(); c.fill();

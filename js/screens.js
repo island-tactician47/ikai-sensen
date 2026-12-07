@@ -26,6 +26,7 @@
     const bonus = (v, b, unit) => b ? ' <span class="up">(' + v + '+' + b + (unit || '') + ')</span>' : '';
     const feat = [];
     if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない');
+    if (d.ability) feat.push('特殊能力「' + IK.ABILITIES[d.ability].name + '」：' + IK.ABILITIES[d.ability].text + (IK.ABILITIES[d.ability].cd ? '（再使用まで' + IK.ABILITIES[d.ability].cd + 'ターン）' : ''));
     if (d.supplier) feat.push('補給：行動で、隣り合う味方を1体選び、弾薬・燃料を満タンにしてHPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.elite) feat.push('上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
@@ -40,7 +41,7 @@
     }).join('');
     const box = IK.ui.overlay('<h2>' + esc(d.name) + '</h2><div class="dtl"><div class="dhead">' + icon(t) + '<div class="mut">' + (own ? '所有中' : '未解禁') + '　出撃コスト ' + (own ? M.unitCost(t) : d.cost) + '</div></div>' +
       '<div class="grid">' + stat('HP', hp + bonus(d.hp, hp - d.hp)) + stat('装甲', d.armor) + stat('移動', mov + bonus(d.mov, mov - d.mov)) + stat('視界', vis + bonus(d.vis, vis - d.vis)) +
-      (ammo !== null ? stat('弾薬', ammo + bonus(d.ammo, ammo - d.ammo)) : '') + (d.fuel < 99 ? stat('燃料', d.fuel) : '') + (d.mp ? stat('魔力', d.mp) : '') + stat('攻撃強化', '+' + Math.round((am - 1) * 100) + '%') + '</div>' +
+      (ammo !== null ? stat('弾薬', ammo + bonus(d.ammo, ammo - d.ammo)) : '') + (d.fuel < 99 ? stat('燃料', Math.round(d.fuel * IK.FUEL_MUL)) : '') + (d.mp ? stat('魔力', d.mp) : '') + stat('攻撃強化', '+' + Math.round((am - 1) * 100) + '%') + '</div>' +
       (feat.length ? '<div class="mut ft">' + feat.map(esc).join('<br>') + '</div>' : '') + '<div class="wps">' + ws + '</div></div>' +
       '<button class="pri" id="dclose">閉じる</button>');
     paintIcons(box); box.querySelector('#dclose').onclick = IK.ui.closeOverlay;
@@ -49,33 +50,64 @@
   function bindDetail(root) { root.querySelectorAll('canvas[data-ic]').forEach(c => { c.style.cursor = 'pointer'; c.onclick = ev => { ev.stopPropagation(); S.unitDetail(c.dataset.ic); }; }); }
 
   // ---- ホーム
+  let homeSeed = '';   // ホームで指定したシード（空ならランダム）
+  const sbtn = (k, label, val, off, wide) => '<button class="setb' + (wide ? ' wide' : '') + (off ? ' off' : '') + '"' + (off ? ' disabled' : '') + ' data-set="' + k + '"><small>' + label + '</small><b>' + val + '</b></button>';
   S.home = function () {
+    if (IK.audio) IK.audio.music('home');
     const g = M.get(), v = M.validateDeck(g.deck), saved = M.hasBattle();
     const missions = [['random', 'ランダム']].concat(Object.keys(IK.MISSIONS).map(k => [k, IK.MISSIONS[k].name]));
     const el = put('<div class="home"><h1>異界戦線<small>（仮）</small></h1><div class="sub">現代の軍隊が、剣と魔法の世界へ。</div>' +
       '<div class="card"><div class="row"><b>戦勝点 ' + g.points + '</b><span>' + g.stats.wins + '勝 / ' + g.stats.battles + '戦</span></div>' +
-      '<div class="lbl">ミッション</div><div class="chips">' + missions.map(([k, n]) => chip('', n, g.mission === k, 'data-m="' + k + '"')).join('') + '</div>' +
-      '<div class="lbl">マップ <span class="mut">' + (g.map === 'random' ? '毎回ランダムに生成' : IK.MAPS[g.map].text) + '</span></div><div class="chips">' + [['random', 'ランダム']].concat(Object.keys(IK.MAPS).map(k => [k, IK.MAPS[k].name])).map(([k, n]) => chip('', n, g.map === k, 'data-map="' + k + '"')).join('') + '</div>' +
-      '<div class="lbl">難易度 <span class="mut">' + IK.DIFF[g.diff].text + '／戦勝点 ×' + IK.DIFF[g.diff].mult + '</span></div><div class="chips">' + Object.keys(IK.DIFF).map(k => chip('', IK.DIFF[k].name, g.diff === k, 'data-d="' + k + '"')).join('') + '</div>' +
-      '<div class="lbl">広さ <span class="mut">' + (g.map !== 'random' ? '固定マップは小のみ' : IK.SIZES[g.size].text + '／戦勝点 ×' + IK.SIZES[g.size].pts) + '</span></div><div class="chips">' + Object.keys(IK.SIZES).map(k => chip('', IK.SIZES[k].name, (g.map !== 'random' ? 'S' : g.size) === k, g.map !== 'random' ? 'disabled' : 'data-sz="' + k + '"')).join('') + '</div>' +
+      '<div class="setgrid">' + sbtn('diff', '難易度', '【' + IK.DIFF[g.diff].name + '】') + sbtn('mission', 'ミッション', '【' + (g.mission === 'random' ? 'ランダム' : IK.MISSIONS[g.mission].name) + '】') +
+      sbtn('map', 'マップ', '【' + (g.map === 'random' ? 'ランダム' : IK.MAPS[g.map].name) + '】') + sbtn('size', '広さ', '【' + (g.map !== 'random' ? '小' : IK.SIZES[g.size].name) + '】', g.map !== 'random') +
+      sbtn('hc', '縛り', '【' + (g.hc.length ? (g.hc.length === 1 ? IK.HANDICAPS[g.hc[0]].name : g.hc.length + '種') : 'なし') + '】') + sbtn('cmd', '指揮官', '【' + (g.cmd !== 'none' ? IK.COMMANDERS[g.cmd].name : 'なし') + '】') +
+      sbtn('seed', 'シード', '【' + (homeSeed || 'ランダム') + '】', false, true) + '</div>' +
+      '<div class="hint">' + IK.DIFF[g.diff].text + '／戦勝点 ×' + IK.DIFF[g.diff].mult + (g.map === 'random' ? '／' + IK.SIZES[g.size].text + '（×' + IK.SIZES[g.size].pts + '）' : '／固定マップは小のみ') + '</div>' +
       '<div class="lbl">出撃編成 <span class="mut">' + g.deck.length + '/' + g.slots + '枠　コスト ' + v.cost + '/' + v.cap + '</span></div><div class="deckrow">' + g.deck.map(t => icon(t)).join('') + '</div>' +
       (v.ok ? '' : '<div class="err">' + v.errors.join(' ／ ') + '</div>') +
       '<button class="pri big" id="go" ' + (v.ok ? '' : 'disabled') + '>出撃</button>' + (saved ? '<button class="big" id="resume">戦闘を再開する</button>' : '') + '</div>' +
-      '<div class="row seedrow"><span class="mut">シード（空欄でランダム。同じシード・マップ・ミッションなら地形が同じ）</span><input id="seed" inputmode="numeric" maxlength="7" placeholder="例 12345"></div>' +
+      '<div class="sect">モード</div><button class="big camp" id="camp">キャンペーン <small>' + IK.CAMPAIGN.filter(c => g.camp[c.id]).length + '/' + IK.CAMPAIGN.length + '</small></button>' +
       '<div class="grid2"><button id="daily">日替わり <small>' + (g.daily.last === M.today() ? '達成' : '未達成') + (g.daily.streak ? '・' + g.daily.streak + '日連続' : '') + '</small></button><button id="run">連戦 <small>' + (g.run ? '第' + g.run.n + '戦' : '最高 ' + g.runBest + '勝') + '</small></button></div>' +
-      '<button class="big camp" id="camp">キャンペーン <small>' + IK.CAMPAIGN.filter(c => g.camp[c.id]).length + '/' + IK.CAMPAIGN.length + '</small></button>' +
-      '<div class="grid2"><button id="deck">編成</button><button id="shop">強化・解禁</button><button id="ach">実績 <small>' + IK.ACH.filter(a => g.ach[a.id]).length + '/' + IK.ACH.length + '</small></button><button id="help">遊び方</button><button id="cfg">設定</button></div>' + trophyHtml(g) + '</div>');
-    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { g.mission = b.dataset.m; M.put(); S.home(); });
-    el.querySelectorAll('[data-map]').forEach(b => b.onclick = () => { g.map = b.dataset.map; M.put(); S.home(); });
-    el.querySelectorAll('[data-sz]').forEach(b => b.onclick = () => { g.size = b.dataset.sz; M.put(); S.home(); });
-    el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { g.diff = b.dataset.d; M.put(); S.home(); });
+      '<div class="sect">メニュー</div>' +
+      '<div class="grid3"><button id="deck">編成</button><button id="shop">強化・解禁</button><button id="ach">実績 <small>' + IK.ACH.filter(a => g.ach[a.id]).length + '/' + IK.ACH.length + '</small></button><button id="codex">図鑑 <small>' + Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'red' && !IK.UNITS[t].elite).filter(t => g.seen[t]).length + '/' + Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'red' && !IK.UNITS[t].elite).length + '</small></button><button id="rec">戦績</button><button id="help">遊び方</button></div><button class="sm" id="cfg">設定（効果音・BGM・引き継ぎコード）</button>' + '<details class="more tro"><summary>トロフィー（勝利した回数）</summary>' + trophyHtml(g) + '</details></div>');
+    // ---- 設定ボタン: 現在の選択だけを 2 列に並べ、タップで小さなウィンドウから選ぶ
+    const closePk = () => { $('ov').onclick = null; IK.ui.closeOverlay(); };
+    const pk = (title, hint, opts, pick, keep) => {
+      const box = IK.ui.overlay('<h2>' + title + '</h2>' + (hint ? '<p class="pkh">' + hint + '</p>' : '') + '<div class="pk">' + opts.map((o, i) => '<button data-i="' + i + '" class="' + (o.on ? 'on ' : '') + (o.lock ? 'lock' : '') + '"' + (o.tip ? ' title="' + esc(o.tip) + '"' : '') + '>' + esc(o.label) + (o.sub ? '<small>' + esc(o.sub) + '</small>' : '') + '</button>').join('') + '</div><button id="pkx">' + (keep ? '決定' : '閉じる') + '</button>');
+      box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { pick(opts[+b.dataset.i]); });
+      box.querySelector('#pkx').onclick = () => { closePk(); S.home(); };
+      $('ov').onclick = e => { if (e.target === $('ov')) { closePk(); S.home(); } };
+    };
+    const done = () => { M.put(); closePk(); S.home(); };
+    el.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
+      const k = b.dataset.set;
+      if (k === 'diff') pk('難易度', '', Object.keys(IK.DIFF).map(d => ({ k: d, label: IK.DIFF[d].name, sub: '戦勝点 ×' + IK.DIFF[d].mult, on: g.diff === d, tip: IK.DIFF[d].text })), o => { g.diff = o.k; done(); });
+      else if (k === 'mission') pk('ミッション', '', [['random', 'ランダム']].concat(Object.keys(IK.MISSIONS).map(m => [m, IK.MISSIONS[m].name])).map(([m, n]) => ({ k: m, label: n, on: g.mission === m, tip: m === 'random' ? '' : IK.MISSIONS[m].text })), o => { g.mission = o.k; done(); });
+      else if (k === 'map') pk('マップ', '固定マップは広さが小のみ', [['random', 'ランダム']].concat(Object.keys(IK.MAPS).map(m => [m, IK.MAPS[m].name])).map(([m, n]) => ({ k: m, label: n, on: g.map === m, tip: m === 'random' ? '' : IK.MAPS[m].text })), o => { g.map = o.k; done(); });
+      else if (k === 'size') pk('広さ', '戦勝点は広いほど増える', Object.keys(IK.SIZES).map(z => ({ k: z, label: IK.SIZES[z].name, sub: '×' + IK.SIZES[z].pts, on: g.size === z, tip: IK.SIZES[z].text })), o => { g.size = o.k; done(); });
+      else if (k === 'hc') {
+        const open = () => pk('縛り（複数可）', '効いている縛り 1 つにつき、勝利時の戦勝点が +' + Math.round(IK.HC_BONUS * 100) + '%', Object.keys(IK.HANDICAPS).map(h => ({ k: h, label: IK.HANDICAPS[h].name, sub: IK.HANDICAPS[h].text, on: g.hc.includes(h) })), o => { const i = g.hc.indexOf(o.k); if (i >= 0) g.hc.splice(i, 1); else g.hc.push(o.k); g.hc.sort(); M.put(); open(); }, true);
+        open();
+      } else if (k === 'cmd') pk('指揮官', '戦勝点で解禁。選ぶと自軍全体が強くなる（日替わり・連戦には付かない）', [{ k: 'none', label: 'なし', on: g.cmd === 'none' }].concat(Object.keys(IK.COMMANDERS).map(c => ({ k: c, label: IK.COMMANDERS[c].name, sub: g.cmdOwned[c] ? '解禁済み' : IK.COMMANDERS[c].price + '点', on: g.cmd === c, lock: !g.cmdOwned[c], tip: IK.COMMANDERS[c].text }))), o => {
+        const c = o.k; if (c === 'none' || g.cmdOwned[c]) { M.setCmd(c); closePk(); S.home(); return; }
+        const d = IK.COMMANDERS[c], box = IK.ui.overlay('<h2>' + d.name + 'を解禁</h2><p>' + d.text + '</p><p>' + d.price + ' 点（所持 ' + g.points + ' 点）</p><button class="pri" id="yes" ' + (g.points >= d.price ? '' : 'disabled') + '>解禁して任命する</button><button id="no">やめる</button>');
+        $('ov').onclick = null; box.querySelector('#yes').onclick = () => { if (M.buyCmd(c)) { closePk(); S.home(); } }; box.querySelector('#no').onclick = () => { closePk(); S.home(); };
+      });
+      else if (k === 'seed') {
+        const box = IK.ui.overlay('<h2>シード</h2><p>空欄でランダム。同じシード・マップ・ミッションなら地形が同じになります。</p><input id="seedin" class="seedin" inputmode="numeric" maxlength="7" placeholder="例 12345" value="' + esc(homeSeed) + '"><button class="pri" id="sok">決定</button><button id="sno">ランダムに戻す</button>');
+        box.querySelector('#sok').onclick = () => { homeSeed = ($('seedin').value || '').replace(/[^0-9]/g, ''); closePk(); S.home(); };
+        box.querySelector('#sno').onclick = () => { homeSeed = ''; closePk(); S.home(); };
+        $('ov').onclick = e => { if (e.target === $('ov')) { closePk(); S.home(); } };
+      }
+    });
     $('go').onclick = () => {
-      const typed = ($('seed').value || '').replace(/[^0-9]/g, ''), seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), m = g.mission === 'random' ? Object.keys(IK.MISSIONS)[seed % Object.keys(IK.MISSIONS).length] : g.mission;
-      IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckList() }, true);
+      const typed = homeSeed, seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), ml = IK.missionsFor(g.diff), m = g.mission === 'random' ? ml[seed % ml.length] : g.mission;
+      if (!ml.includes(m)) { IK.ui.overlay('<h2>ボス討伐は難・極のみ</h2><p>難易度を「難」か「極」にしてください。</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = IK.ui.closeOverlay; return; }
+      IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckList(), hc: g.hc.slice(), cmd: g.cmd !== 'none' ? g.cmd : undefined }, true);
     };
     if (saved) $('resume').onclick = () => { if (!IK.ui.resume()) S.home(); };
     $('camp').onclick = S.campaign; $('ach').onclick = S.ach; $('daily').onclick = S.daily; $('run').onclick = () => (g.run && g.run.phase === 'reward') ? S.runReward() : S.run();
-    $('deck').onclick = S.deck; $('shop').onclick = () => S.shop('up'); $('help').onclick = S.help; $('cfg').onclick = S.settings;
+    $('codex').onclick = S.codex; $('rec').onclick = S.records; $('deck').onclick = S.deck; $('shop').onclick = () => S.shop('up'); $('help').onclick = S.help; $('cfg').onclick = S.settings;
   };
   function trophyHtml(g) {
     let h = '<div class="card"><div class="lbl">トロフィー（勝利した回数）</div><table class="tro"><tr><th></th>' + Object.keys(IK.DIFF).map(k => '<th>' + IK.DIFF[k].name + '</th>').join('') + '</tr>';
@@ -156,7 +188,7 @@
     }).join('');
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>キャンペーン</b></div>' + rows + '</div>');
     $('back').onclick = S.home;
-    el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const c = M.stage(b.dataset.st); IK.ui.begin({ stage: c.id, deck: M.stageDeck(c).deck }, true); });
+    el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const c = M.stage(b.dataset.st); IK.ui.begin({ stage: c.id, deck: M.stageDeck(c).deck, cmd: M.get().cmd !== 'none' ? M.get().cmd : undefined }, true); });
   };
 
   // ---- 日替わりチャレンジ
@@ -205,6 +237,30 @@
   };
 
   // ---- 実績
+  // ---- 図鑑（敵は出会うまで「？」。連合軍はいつでも見られる）
+  S.codex = function () {
+    const g = M.get(), U = IK.UNITS, ids = t => Object.keys(U).filter(k => !U[k].elite && !U[k].noDeck && U[k].side === t);
+    const blue = ids('blue'), red = ids('red').filter(k => !U[k].boss), boss = ids('red').filter(k => U[k].boss);
+    const cell = (t, known) => known ? '<div class="cdx">' + icon(t) + '<small>' + esc(U[t].name) + '</small></div>' : '<div class="cdx"><div class="unk">？</div><small>未遭遇</small></div>';
+    const seenN = [...red, ...boss].filter(t => g.seen[t] || g.bossKilled[t]).length;
+    const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>図鑑</b></div>' +
+      '<div class="card"><div class="lbl">連合軍 <span class="mut">タップで性能</span></div><div class="cdxg">' + blue.map(t => cell(t, true)).join('') + '</div></div>' +
+      '<div class="card"><div class="lbl">王国軍 <span class="mut">戦うと載る（' + seenN + '/' + (red.length + boss.length) + '）</span></div><div class="cdxg">' + red.map(t => cell(t, g.seen[t])).join('') + '</div>' +
+      '<div class="lbl">ボス</div><div class="cdxg">' + boss.map(t => cell(t, g.seen[t] || g.bossKilled[t])).join('') + '</div></div></div>');
+    $('back').onclick = S.home; paintIcons(el); bindDetail(el);
+  };
+  // ---- 戦績
+  S.records = function () {
+    const g = M.get(), r = g.rec, st = g.stats, rate = st.battles ? Math.round(st.wins / st.battles * 100) : 0;
+    const fast = Object.keys(IK.MISSIONS).map(m => '<tr><td>' + IK.MISSIONS[m].name + '</td><td>' + (r.fast[m] ? r.fast[m] + ' ターン' : '－') + '</td></tr>').join('');
+    const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>戦績</b></div><div class="card">' +
+      '<div class="row"><span>戦闘</span><b>' + st.battles + ' 戦 ' + st.wins + ' 勝（' + rate + '%）</b></div><div class="row"><span>投了</span><b>' + st.resigns + '</b></div>' +
+      '<div class="row"><span>撃破した敵</span><b>' + r.kills + '</b></div><div class="row"><span>失った部隊</span><b>' + r.lost + '</b></div>' +
+      '<div class="row"><span>無傷の勝利</span><b>' + r.perfect + '</b></div><div class="row"><span>連勝（現在 / 最高）</span><b>' + r.streak + ' / ' + r.best + '</b></div>' +
+      '<div class="row"><span>連戦の最高記録</span><b>' + g.runBest + ' 勝</b></div><div class="row"><span>日替わり（連続 / 通算）</span><b>' + g.daily.streak + ' / ' + g.daily.total + ' 日</b></div></div>' +
+      '<div class="card"><div class="lbl">ミッション別の最短勝利</div><table class="tbl">' + fast + '</table></div></div>');
+    $('back').onclick = S.home;
+  };
   S.ach = function () {
     const g = M.get();
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>実績 ' + IK.ACH.filter(a => g.ach[a.id]).length + '/' + IK.ACH.length + '</b></div>' +
@@ -237,11 +293,13 @@
     const g = M.get();
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>設定</b></div><div class="card">' +
       '<div class="row"><span>効果音</span><button id="snd">' + (g.settings.sound ? 'オン' : 'オフ') + '</button></div>' +
+      '<div class="row"><span>BGM</span><button id="bgm">' + (g.settings.music ? 'オン' : 'オフ') + '</button></div>' +
       '<div class="row"><span>移動アニメ</span><button id="anim">' + (g.settings.anim ? 'オン' : 'オフ') + '</button></div></div>' +
       '<div class="card"><div class="lbl">引き継ぎコード</div><textarea id="code" rows="4" spellcheck="false"></textarea>' +
       '<div class="row"><button id="exp">書き出す</button><button id="imp">読み込む</button></div><div class="mut" id="msg"></div></div>' +
       '<div class="card"><button class="warn" id="rst">データを初期化</button></div></div>');
     $('back').onclick = S.home;
+    $('bgm').onclick = () => { g.settings.music = !g.settings.music; M.put(); if (IK.audio) { if (g.settings.music) IK.audio.musicRefresh(); else IK.audio.music('off'); } S.settings(); };
     $('snd').onclick = () => { g.settings.sound = !g.settings.sound; M.put(); S.settings(); if (g.settings.sound && IK.audio) IK.audio.play('select'); };
     $('anim').onclick = () => { g.settings.anim = !g.settings.anim; M.put(); S.settings(); };
     $('exp').onclick = () => { $('code').value = M.exportCode(); $('msg').textContent = 'このコードを保存しておくと、別の端末で読み込めます。'; };

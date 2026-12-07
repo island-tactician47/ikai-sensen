@@ -40,8 +40,9 @@
   E.phase2 = u => !!(D(u).phase2 && u.hp <= u.maxhp / 2);
   // 戦場イベントの補正はここに集約する（予想・実際・AI がすべて同じ値を使う）
   const evOf = s => (s.opts && s.opts.event) || 'none';
-  E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0));
-  E.accOf = (s, w, a) => Math.min(IK.ACC_MAX, (w.acc + (a.accAdd || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1));
+  E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0) - (evOf(s) === 'rain' && !D(u).fly ? 1 : 0) + (!D(u).fly ? ((cmdOf(s, u) || {}).mov || 0) : 0));
+  const cmdOf = (s, u) => (u.side === 'blue' && s.opts && s.opts.cmd && IK.COMMANDERS[s.opts.cmd]) || null;   // 指揮官（自軍だけ）
+  E.accOf = (s, w, a, t) => Math.min(IK.ACC_MAX, (w.acc + (a.accAdd || 0) + ((cmdOf(s, a) || {}).acc || 0) + ((a.buf && a.buf.acc) || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1) * (evOf(s) === 'rain' ? IK.RAIN_ACC : 1) * (t && t.buf && t.buf.evade ? 1 - t.buf.evade : 1));
   E.headsMul = u => { const d = D(u); return d.heads ? Math.max(1 / d.heads, u.heads / d.heads) : 1; };
 
   function passable(type, terr) {
@@ -62,12 +63,15 @@
   };
 
   // ---- 部隊の生成。upg = { hp, atk, acc, mov, vis, ammo }（段数）
+  const hcOf = (s, k) => !!(s.opts && Array.isArray(s.opts.hc) && s.opts.hc.includes(k));
+  const hcAmmo = (s, d, v) => (d.side === 'blue' && hcOf(s, 'ammo')) ? Math.max(1, Math.ceil(v / 2)) : v;   // 縛り: 弾薬半分（自軍だけ）
   E.spawn = function (s, type, q, r, upg, extra) {
     const d = IK.UNITS[type], up = upg || {};
     const maxhp = Math.round((d.hp + (up.hp || 0) * IK.UPG.hp.step) * ((extra && extra.hpMul) || 1));
     const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis + (up.vis || 0), atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
-      ammo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, maxAmmo: d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : d.ammo, fuel: d.fuel < 99 ? Math.round(d.fuel * ((IK.SIZES[(s.opts && s.opts.size) || 'S'] || IK.SIZES.S).fuel || 1)) : d.fuel, maxFuel: d.fuel < 99 ? Math.round(d.fuel * ((IK.SIZES[(s.opts && s.opts.size) || 'S'] || IK.SIZES.S).fuel || 1)) : d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
+      ammo: d.ammo < 99 ? hcAmmo(s, d, d.ammo + (up.ammo || 0) * IK.UPG.ammo.step) : d.ammo, maxAmmo: d.ammo < 99 ? hcAmmo(s, d, d.ammo + (up.ammo || 0) * IK.UPG.ammo.step) : d.ammo, fuel: d.fuel < 99 ? Math.round(d.fuel * IK.FUEL_MUL) : d.fuel, maxFuel: d.fuel < 99 ? Math.round(d.fuel * IK.FUEL_MUL) : d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
     if (d.heads) u.heads = d.heads;
+    if (d.ability) { u.abil = IK.ABILITIES[d.ability].uses; u.cd = 0; }
     if (extra && extra.by) u.by = extra.by;
     s.units.push(u); return u;
   };
@@ -126,7 +130,7 @@
   E.inRange = function (w, a, b, aPos) { const d = E.unitDist(a, aPos || a, b); return d >= w.rmin && d <= w.rmax; };
 
   // ---- 索敵: 味方の視界の和。視界の外の敵は見えず、狙えない（反撃は視界に関係なく可）
-  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0));
+  E.visOf = (s, u) => Math.max(1, u.vis + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0) - (u.side === 'blue' && hcOf(s, 'vis') ? 1 : 0) + ((cmdOf(s, u) || {}).vis || 0));
   E.visSet = function (s, side) {
     const own = s.units.filter(u => u.side === side);
     const vp = u => u.from || u;   // 移動が未確定の間は、元の位置から見る（動かして覗き、取り消す偵察を防ぐ）
@@ -166,8 +170,9 @@
   // 武器 w で攻撃側 a（体力 aHp）が、t に与えるダメージ（命中したとき）。a・t は現在の位置にいるものとして測る
   E.dmgCalc = function (s, w, a, aHp, t) {
     const ad = D(a), td = D(t);
-    let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * (0.4 + 0.6 * aHp / a.maxhp);
-    v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor - w.pierce));
+    let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * ((a.buf && a.buf.atk) || 1) * (0.4 + 0.6 * aHp / a.maxhp);
+    v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor + ((t.buf && t.buf.armor) || 0) - w.pierce));
+    v *= ((t.buf && t.buf.take) || 1) * ((cmdOf(s, t) || {}).take || 1);
     if (!td.fly) v *= 1 - IK.TERRAIN[E.terrainAt(s, t.q, t.r)].def;
     if (w.vsFly && td.fly) v *= w.vsFly;
     if (w.vsGround && !td.fly) v *= w.vsGround;
@@ -190,18 +195,18 @@
     let best = null;
     for (const w of E.weaponsOf(d)) {
       if (!E.inRange(w, d, a) || !E.usable(d, w, false)) continue;
-      const e = E.accOf(s, w, d) * E.dmgCalc(s, w, d, dHp, a);
+      const e = E.accOf(s, w, d, a) * E.dmgCalc(s, w, d, dHp, a);
       if (!best || e > best.e) best = { w, e };
     }
     return best && best.w;
   };
   // 予想（乱数なし）。a は（現在地の）pos から t を w で撃つ
   E.preview = function (s, a, pos, t, w) {
-    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), counter: null };
+    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), counter: null };
     if (!pv.kill) {
       const t2 = Object.assign({}, t, { hp: t.hp - dmg }); E.cutHeads(t2); // 被弾後の首の数・HP半分の強化を反映する
       const cw = E.counterWeapon(s, t2, a, pos, t2.hp);
-      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t), dmg: cd, recoil: recoilOf(cw, cd) }; }
+      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd) }; }
     }
     return pv;
   };
@@ -239,6 +244,16 @@
     log(s, ['u', u.id]);
     u.q = u.from.q; u.r = u.from.r; u.fuel = u.from.fuel; u.moved = false; u.from = null; return true;
   };
+  // 特殊能力（自軍の手番・未行動の部隊。残り回数と再使用までのターンがあるとき）。ログ ['x', id]
+  E.canAbility = function (s, u) { const d = D(u); return !!(d.ability && u.side === s.side && !s.winner && !u.done && (u.abil || 0) > 0 && !(u.cd > 0) && !u.buf); };
+  E.ability = function (s, u) {
+    if (!E.canAbility(s, u)) return false;
+    const ab = IK.ABILITIES[D(u).ability];
+    u.abil--; u.cd = ab.cd || 0; u.buf = Object.assign({ kind: ab.kind }, ab.buf);
+    log(s, ['x', u.id]);
+    if (ab.ends) { u.done = true; u.from = null; }
+    return true;
+  };
   E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; };
   // 補給部隊の行動（攻撃の代わり）: 隣り合う味方を 1 体選んで、弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
   const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
@@ -265,7 +280,7 @@
     log(s, ['a', a.id, t.id, w.id]);
     a.lit = true;   // 撃った部隊は、次の自軍ターンの開始まで見つかる（森に潜んでいても）
     if (t.dorm && t.grp) E.wake(s, t.grp);   // 攻撃を受けた塊は、その場で動き出す
-    const res = { w, hit: E.rand(s) < E.accOf(s, w, a), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
+    const res = { w, hit: E.rand(s) < E.accOf(s, w, a, t), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
     spend(a, w);
     if (res.hit) {
       res.weak = E.weakHit(w, a, t);
@@ -278,7 +293,7 @@
       const cw = E.counterWeapon(s, t, a, a, t.hp);
       if (cw) t.lit = true;   // 反撃した部隊も見つかる
       if (cw) {
-        const c = res.counter = { w: cw, hit: E.rand(s) < E.accOf(s, cw, t), dmg: 0, recoil: 0 };
+        const c = res.counter = { w: cw, hit: E.rand(s) < E.accOf(s, cw, t, a), dmg: 0, recoil: 0 };
         spend(t, cw);
         if (c.hit) {
           c.dmg = E.dmgCalc(s, cw, t, t.hp, a); a.hp -= c.dmg; c.recoil = recoilOf(cw, c.dmg); t.hp -= c.recoil;
@@ -287,6 +302,7 @@
         }
       }
     }
+    if (a.buf && a.buf.kind === 'att') a.buf = null;   // 攻撃用の特殊能力は次の攻撃で使い切る
     if (!res.selfKilled && !res.counterKilled) { a.done = true; a.from = null; }
     for (const x of [a, t]) if (x.hp > 0 && s.units.includes(x)) { const n = E.cutHeads(x); if (x === t) res.cut = Math.max(res.cut, n); }
     E.checkWin(s);
@@ -318,7 +334,7 @@
     // 反動などの相打ちでは、ミッションの達成を全滅より先に見る（最後の1体が敵の最後の1体を倒して倒れても勝ち）
     if (m.type === 'capture' && m.points.every(p => p.owner === 'blue')) finish(s, 'blue', 'mission');
     else if (m.type === 'annihilate' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
-    else if (m.type === 'flagship' && s.flagDead) finish(s, 'blue', 'mission');
+    else if (IK.MISSIONS[m.type].flag && s.flagDead) finish(s, 'blue', 'mission');
     else if (IK.MISSIONS[m.type].hold && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
     if (!s.winner && m.type === 'escort' && !E.get(s, m.convoyId)) finish(s, 'red', 'convoy');
     if (!s.winner && m.type === 'holdout' && m.points.every(p => p.owner === 'red')) finish(s, 'red', 'forts');
@@ -351,7 +367,7 @@
     let mp = 0;
     if (m.type === 'capture') mp = m.points.filter(p => p.owner === 'blue').length / m.points.length;
     else if (m.type === 'annihilate') mp = kill;
-    else if (m.type === 'flagship') { const f = E.get(s, m.flagId); mp = f ? 1 - f.hp / f.maxhp : 1; }
+    else if (IK.MISSIONS[m.type].flag) { const f = E.get(s, m.flagId); mp = f ? 1 - f.hp / f.maxhp : 1; }
     else if (IK.MISSIONS[m.type].hold) mp = Math.min(1, (s.turn - 1) / m.turns);
     else if (m.type === 'escort') { const c = E.get(s, m.convoyId); mp = c ? 1 - Math.min(...m.exit.map(p => H.dist(c, p))) / Math.max(1, H.dist(s.hq, m.exit[0])) : 0; }
     else if (m.type === 'escape') mp = Math.min(1, (s.escaped || 0) / m.need);
@@ -389,7 +405,7 @@
   E.endTurn = function (s) {
     if (s.winner) return;
     log(s, ['e']);
-    for (const u of s.units) if (u.side === s.side) u.from = null;
+    for (const u of s.units) if (u.side === s.side) { u.from = null; if (u.buf && u.buf.kind === 'att') u.buf = null; }   // 攻撃用の特殊能力はこのターンだけ
     E.settle(s, s.side); E.checkWin(s); if (s.winner) return;
     s.side = s.side === 'blue' ? 'red' : 'blue';
     if (s.side === 'blue') {
@@ -400,14 +416,22 @@
     }
     const side = s.side;
     for (const u of s.units) if (u.side === side) u.lit = false;
+    const evT = Math.max(3, Math.round(s.mission.turns * 0.3)); s.note = null;
+    if (evOf(s) === 'collapse' && side === 'blue' && s.turn === evT) {   // 橋が1本崩れる（誰も立っていない橋から E.rand で選ぶ）
+      const bs = Object.keys(s.tiles).filter(k => s.tiles[k] === 'bridge' && !E.unitAt(s, ...k.split(',').map(Number))).sort();
+      if (bs.length) { const k = bs[Math.floor(E.rand(s) * bs.length)]; s.tiles[k] = 'water'; s._vis = null; s.note = '橋が崩れた！'; }
+    }
+    const dropNow = evOf(s) === 'supply' && s.turn === evT;
+    if (dropNow && side === 'blue') s.note = '補給投下！';
     if (side === 'red') { E.wakeCheck(s); spawnWave(s); }
     for (const u of s.units) {
       if (u.side !== side) continue;
       const d = D(u);
       u.done = false; u.moved = false; u.from = null;
+      if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
       const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
-      if (nearHq || onSupply) { u.ammo = E.maxAmmo(u); u.fuel = E.maxFuel(u); if (d.mp) u.mp = d.mp; }
+      if (nearHq || onSupply || dropNow) { u.ammo = E.maxAmmo(u); u.fuel = E.maxFuel(u); if (d.mp) u.mp = d.mp; }
       else {
         if (d.mp) u.mp = Math.min(d.mp, u.mp + IK.MP_REGEN);
         if (side === 'red' && d.ammo < 99) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
@@ -455,6 +479,7 @@
     else if (a[0] === 'u') E.undo(s, u);
     else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
+    else if (a[0] === 'x') E.ability(s, u);
     else if (a[0] === 's') { const t = a[2] === undefined ? undefined : s.units.find(x => x.id === a[2]); return a[2] !== undefined && !t ? null : E.supply(s, u, t); }
     else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) return E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);

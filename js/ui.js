@@ -13,7 +13,7 @@
   const snd = n => { if (IK.audio) IK.audio.play(n); };
 
   // ---- 画面切り替え・オーバーレイ
-  UI.show = function (name) { $('battle').style.display = name === 'battle' ? '' : 'none'; $('screen').style.display = name === 'battle' ? 'none' : ''; if (name === 'battle') { R.layout(); } };
+  UI.show = function (name) { $('battle').style.display = name === 'battle' ? '' : 'none'; $('screen').style.display = name === 'battle' ? 'none' : ''; if (name === 'battle') { R.layout(); if (IK.audio && s) { const f = s.mission && s.mission.flagId ? E.get(s, s.mission.flagId) : null, bs = s.bossId ? E.get(s, s.bossId) : null; IK.audio.music(((f && IK.UNITS[f.type].boss) || bs) ? 'boss' : 'battle'); } } };
   UI.overlay = function (html) { $('ovbox').innerHTML = html; $('ov').classList.add('on'); return $('ovbox'); };
   UI.closeOverlay = function () { $('ov').classList.remove('on'); };
   function banner(text, ms) { const b = $('banner'); b.textContent = text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), ms || 1300); }
@@ -21,7 +21,7 @@
 
   // ---- 戦闘の開始・再開
   function reset() {
-    epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; busy = false; fx = []; anim = {}; rp = null;
+    bossSeen = null; epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; busy = false; fx = []; anim = {}; rp = null;
   }
   // 広い地図は、本陣（自軍の配置）が見える位置から始める
   function focusStart() { if (!s || !bigMap()) return; const c = R.center(s.hq.q, s.hq.r); R.focus(c.x, c.y, true); }
@@ -43,7 +43,7 @@
     if (brief === false) { UI.closeOverlay(); return; }
     const m = IK.MISSIONS[s.opts.mission], df = IK.DIFF[s.opts.diff], it = s.intel, st = s.opts.stage ? M.stage(s.opts.stage) : null, ev = s.opts.event !== 'none' ? IK.EVENTS[s.opts.event] : null, turns = s.mission.turns;
     const box = UI.overlay('<h2>' + (st ? '第' + (IK.CAMPAIGN.indexOf(st) + 1) + '面 ' + st.name : m.name + '（' + df.name + '）') + '</h2>' + (st ? '<p class="story">' + st.story + '</p>' : '') + (ev ? '<p class="evtline"><b>戦場イベント：' + ev.name + '</b>　' + ev.text + '</p>' : '') + '<p>' + (st ? m.name + '（' + df.name + '）　' : '') + m.text + (s.opts.mission === 'defense' ? '（' + turns + 'ターン）' : '（' + turns + 'ターン以内）') + '<br>敗北条件：本陣を敵の地上部隊に占領される／全滅<br>' +
-      '地形：' + it.theme + (s.opts.size && s.opts.size !== 'S' ? '（' + IK.SIZES[s.opts.size].name + '・' + IK.W + '×' + IK.H + '）' : '') + '　敵の傾向：' + it.tendency + (it.groups ? '<br>敵は' + it.groups + 'つの塊に分かれて待ち構えている（近づく・攻撃すると動き出す）' : '') + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + it.seen.map(t => IK.UNITS[t].name).join('・') + ' など' + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
+      '地形：' + it.theme + (s.opts.size && s.opts.size !== 'S' ? '（' + IK.SIZES[s.opts.size].name + '・' + IK.W + '×' + IK.H + '）' : '') + '　敵の傾向：' + it.tendency + (IK.ai.persona(s, 'red') ? '<br>敵の指揮官：<b>' + IK.ai.persona(s, 'red').name + '</b>（' + IK.ai.persona(s, 'red').text + '）' : '') + (it.groups ? '<br>敵は' + it.groups + 'つの塊に分かれて待ち構えている（近づく・攻撃すると動き出す）' : '') + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + it.seen.map(t => IK.UNITS[t].name).join('・') + ' など' + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
     box.querySelector('#go').onclick = () => { go(); if (!M.get().tutorial) tutorial(); };
   };
   UI.resume = function () {
@@ -72,6 +72,7 @@
     if (d.ammo < 99) t.push('弾薬 ' + u.ammo + '/' + (u.maxAmmo === undefined ? d.ammo : u.maxAmmo));
     if (d.fuel < 99) t.push('燃料 ' + u.fuel + '/' + E.maxFuel(u));
     if (d.mp) t.push('魔力 ' + u.mp + '/' + d.mp);
+    if (d.ability && u.side === 'blue') t.push('特殊「' + IK.ABILITIES[d.ability].name + '」残' + (u.abil || 0) + (u.cd > 0 ? '（あと' + u.cd + 'ターン）' : '') + (u.buf ? '　<b style="color:#ffcf4a">発動中</b>' : ''));
     const feat = [];
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.noTank) feat.push('山に入れない'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
@@ -84,7 +85,7 @@
     const m = s.mission;
     if (m.type === 'capture') return '拠点 ' + m.points.filter(p => p.owner === 'blue').length + '/' + m.points.length;
     if (m.type === 'annihilate') { const n = s.units.filter(u => u.side === 'red' && E.canSee(s, 'blue', u)).length; return '撃破 ' + s.stats.deadN.red + '（視界内の敵 ' + n + '）'; }
-    if (m.type === 'flagship') { const f = E.get(s, m.flagId); return f && (player === 'none' || E.canSee(s, 'blue', f)) ? '旗艦HP ' + f.hp + '/' + f.maxhp : '旗艦：未発見'; }
+    if (IK.MISSIONS[m.type].flag) { const f = E.get(s, m.flagId); return f && (player === 'none' || E.canSee(s, 'blue', f)) ? '旗艦HP ' + f.hp + '/' + f.maxhp : '旗艦：未発見'; }
     if (m.type === 'escort') { const c = E.get(s, m.convoyId); return (c ? '輸送隊HP ' + c.hp + '/' + c.maxhp + '・出口まで' + Math.min(...m.exit.map(p => H.dist(c, p))) + 'マス' : '輸送隊：全滅') + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T'; }
     if (m.type === 'escape') return '脱出 ' + (s.escaped || 0) + '/' + m.need + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
     if (m.type === 'raid') return '敵司令部まで' + Math.min(99, ...s.units.filter(u => u.side === 'blue' && !D(u).fly).map(u => H.dist(u, m.target))) + 'マス・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
@@ -133,11 +134,15 @@
       const n = E.supplyTargets(s, sel).length;
       btn('補給（' + n + '体から選ぶ）', wsel === 'supply' ? 'pri' : '', () => { wsel = 'supply'; setTargets(sel, sel, true); refresh(); }, !n);
     }
+    if ((mode === 'moved' || mode === 'sel') && D(sel).ability && E.canAbility(s, sel)) {   // 特殊能力
+      const ab = IK.ABILITIES[D(sel).ability];
+      btn('特殊：' + ab.name + (ab.uses < 99 ? ' 残' + sel.abil : ''), '', () => { E.ability(s, sel); snd('start'); if (sel.done) deselect(); else setTargets(sel, mode === 'moved' ? sel : { q: sel.q, r: sel.r }, true); refresh(); autosave(); });   // 予想（命中・ダメージ）を発動後の値に更新する
+    }
     if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); if (sel.from) btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); }); zoomBtn(); return; }
     if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
     btn('ターン終了', 'pri', endPlayerTurn);
-    btn('投了', 'warn', askResign);
     zoomBtn();
+    btn('投了', 'tiny', askResign);   // 押し間違えないよう、小さく端に置く
   }
   // 広い地図: 全体表示と拡大表示（スクロール）を切り替える
   const bigMap = () => IK.W > 9 || IK.H > 11;
@@ -172,7 +177,15 @@
       forecast[t.id] = txt;
     }
   }
-  function refresh() { if (!s) return; hud(); info(); buttons(); draw(); }
+  let bossSeen = null;   // 画面だけの記録。ボスが初めて見えたとき、一度だけ知らせる（戦闘の状態・保存・リプレイには入れない）
+  function bossAlert() {
+    if (!s || rp || player !== 'blue') return;
+    const key = s.opts.seed + '|' + (s.opts.mission || '');
+    if (bossSeen === key) return;
+    const b = s.units.find(u => u.side === 'red' && IK.UNITS[u.type].boss && !u.dorm && E.canSee(s, 'blue', u));
+    if (b) { bossSeen = key; banner('ボス出現：' + IK.UNITS[b.type].name, 1500); if (IK.audio) { IK.audio.play('boom'); IK.audio.music('boss'); } }
+  }
+  function refresh() { if (!s) return; hud(); info(); buttons(); draw(); bossAlert(); }
   UI.refresh = refresh;
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
   function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
@@ -222,14 +235,16 @@
     if (player === 'none') { refresh(); return; }
     const p = M.award(s), win = s.winner === 'blue', st = s.opts.stage ? M.stage(s.opts.stage) : null, nextSt = st && win ? IK.CAMPAIGN[IK.CAMPAIGN.indexOf(st) + 1] : null;
     const extra = (p.daily ? '<br><b style="color:#ffcf4a">日替わり達成！ +' + p.daily.points + '点（' + p.daily.streak + '日連続）</b>' : (s.opts.daily && win ? '<br><span style="color:#8e97ab">' + (s.opts.daily === M.today() ? '今日の報酬は受け取り済みです' : 'この日付の報酬は対象外です（今日の日替わりから挑戦してください）') + '</span>' : '')) + (p.stage ? '<br><b style="color:#ffcf4a">初回クリア！ +' + p.stage.points + '点' + (p.stage.unlock ? '　新部隊：' + IK.UNITS[p.stage.unlock].name : '') + '</b>' : '') + (p.ach && p.ach.length ? '<br>' + p.ach.map(a => '<b style="color:#9be08d">実績「' + a.name + '」' + (a.reward ? ' +' + a.reward + '点' : '') + '</b>').join('<br>') : '');
+    if (IK.audio) IK.audio.music('off');
+    if (win) banner('勝利！', 1100);
     snd(win ? 'win' : 'lose');
     if (s.opts.run && p.run) { runResult(p, win); return; }
     const rows = p.kind === 'win' ? '基本 ' + p.base + '　早期決着 +' + p.early + '　撃破 +' + p.kills + '　損耗なし +' + p.lossless : '基本の1/4 × 進行率 ' + Math.round(p.progress * 100) + '%';
     const box = UI.overlay('<h2>' + (win ? '勝利' : '敗北') + '：' + resultText() + '</h2><p>戦勝点 <b style="font-size:20px">+' + p.total + '</b><br><span style="color:#8e97ab">' + rows + '</span>' + extra + '<br>所持 ' + M.get().points + ' 点　撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p>' +
       (nextSt ? '<button class="pri" id="next">次の面へ（' + nextSt.name + '）</button>' : '') + '<button ' + (nextSt ? '' : 'class="pri" ') + 'id="again">' + (st ? 'もう一度挑む' : 'もう一度（同じ設定・別マップ）') + '</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
-    const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck }, true); };
+    const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck, cmd: M.get().cmd !== 'none' ? M.get().cmd : undefined }, true); };
     if (nextSt) box.querySelector('#next').onclick = () => stageGo(nextSt.id);
-    box.querySelector('#again').onclick = () => { const o = s.opts; if (o.daily) UI.begin(M.dailyOpts(o.daily), true); else if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, size: o.size, deck: M.deckList() }); else UI.home(); };
+    box.querySelector('#again').onclick = () => { const o = s.opts; if (o.daily) UI.begin(M.dailyOpts(o.daily), true); else if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, size: o.size, deck: M.deckList(), hc: o.hc, cmd: o.cmd }); else UI.home(); };
     box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
     box.querySelector('#home').onclick = () => { UI.home(); };
   }
@@ -270,7 +285,7 @@
         E.endTurn(s);
         if (s.winner) { busy = false; refresh(); checkEnd(); return; }
         if (player === 'none' || s.side !== player) { refresh(); timer = setTimeout(tick, 300); }
-        else { busy = false; refresh(); autosave(); banner('あなたのターン ' + s.turn, 900); snd('turn'); }
+        else { busy = false; refresh(); autosave(); banner(s.note ? s.note : 'あなたのターン ' + s.turn, s.note ? 1400 : 900); snd('turn'); }
         return;
       }
       if (a.kind === 'attack') { tween(a.unit, a.from); showAttack(a.unit, a.target, a.res); }
@@ -336,9 +351,9 @@
     $('cv').addEventListener('pointerup', onTap);
     window.addEventListener('resize', () => { const k = innerWidth + 'x' + innerHeight; if (k === sizeKey) return; sizeKey = k; R.layout(); if (s) draw(); });
     sizeKey = innerWidth + 'x' + innerHeight;
-    if (P.get('demo') !== null) { // 検査・撮影用: ?demo=ステップ数&mission=&diff=&seed=&pick=1&near=type
+    if (P.get('demo') !== null) { // 検査・撮影用: ?demo=ステップ数&size=S|M|L&mission=&diff=&seed=&pick=1&near=type
       const deck = IK.battle.autoDeck({ aseed: +(P.get('seed') || 7) }, IK.START_OWNED.concat(['heli', 'mech', 'aa', 'supply']), 18, 6);
-      s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck }); player = P.get('side') || 'blue';
+      s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck, size: P.get('size') || undefined }); player = P.get('side') || 'blue';
       let n = +P.get('demo'), g = 0;
       while (n-- > 0 && !s.winner && g++ < 2000) { if (!IK.ai.step(s)) E.endTurn(s); }
       if (P.get('near')) {
@@ -351,5 +366,5 @@
     UI.show('home'); if (IK.screens) IK.screens.home();
     if (P.get('resume') !== null && M.hasBattle()) UI.resume();
   });
-  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx, wsel, targets });
+  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx, wsel, targets, forecast });
 })(globalThis);

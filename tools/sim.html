@@ -36,13 +36,13 @@
     const o = lines.join('\n') + '\nTOTAL errors=' + allErr; document.getElementById('out').textContent = o; document.body.setAttribute('data-result', o.replace(/"/g, "'").replace(/\n/g, ' | '));
     return;
   }
-  for (const m of (ms==='all' ? Object.keys(IK.MISSIONS) : [ms])) for (const d of (ds==='all' ? Object.keys(IK.DIFF) : [ds])) {
+  for (const d of (ds==='all' ? Object.keys(IK.DIFF) : [ds])) for (const m of (ms==='all' ? IK.missionsFor(d) : [ms])) {
     const st = {win:0, lose:0, timeout:0, hq:0, wipe:0, stall:0}; let turns = 0, errs = [], done = 0;
     for (let i = 0; i < n; i++) {
       const seed = base + i * 7919;
       try {
         const s0 = {aseed: seed}; const deck = IK.battle.autoDeck(s0, owned, cap, slots).map(x => ({type: x.type, upg: UP(x.type)}));
-        const s = IK.battle.create({seed, mission: m, diff: d, deck, size: SZ}); let g = 0; const t0 = performance.now();
+        const s = IK.battle.create(Object.assign({seed, mission: m, diff: d, deck, size: SZ}, q.get('map') ? {map: q.get('map')} : {}, q.get('persona') ? {persona: +q.get('persona') - 1} : {})); let g = 0; const t0 = performance.now();
         while (!s.winner && g++ < 400) IK.ai.playTurn(s);
         if (!s.winner) { st.stall++; continue; }
         done++; turns += s.turn;

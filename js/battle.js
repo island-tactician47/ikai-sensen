@@ -37,7 +37,7 @@
   }
 
   // 固定マップ: 文字の配列から地形・本陣・砦を読む。砦は占領ミッションでだけ拠点になる（他では補給の砦）
-  const CH = { '.': 'plain', f: 'forest', m: 'mountain', w: 'water', c: 'city', F: 'fort', H: 'plain' };
+  const CH = { b: 'bridge', '.': 'plain', f: 'forest', m: 'mountain', w: 'water', c: 'city', F: 'fort', H: 'plain' };
   B.fixedMap = function (id, mission) {
     const M = IK.MAPS[id], tiles = {}, points = []; let hq = null;
     M.rows.forEach((line, row) => [...line].forEach((ch, c) => {
@@ -145,7 +145,7 @@
   // eliteRate: 上位が混ざる率（1=すべて上位）。0 のときは乱数を余分に使わない（既存の seed の編成が変わらない）
   function compose(s, budget, tendency, eliteRate) {
     const out = [], has = {}; let rem = budget; eliteRate = eliteRate || 0;
-    const zz = B.zoneOf(s), maxN = zz.groups ? zz.groups * 14 : 60;   // 敵の数の上限（広い地図は塊の数に応じて）
+    const zz = B.zoneOf(s), maxN = zz.groups ? zz.maxEnemy : 60;   // 敵の数の上限（広い地図は塊の数に応じて）
     if (eliteRate >= 1) rem = Math.max(rem, 3);   // 最も安い上位のコスト。予算が足りなくても敵が 0 体にならない
     const cost = t => (eliteRate >= 1 && IK.ELITE_OF[t]) ? D(IK.ELITE_OF[t]).cost : D(t).cost;
     for (let g = 0; g < maxN; g++) {
@@ -238,24 +238,26 @@
     const size = (opts.stage || opts.map) ? 'S' : (opts.size || 'S'), z = B.setSize(size);   // キャンペーンと固定マップは小のまま
     const seed = opts.seed | 0, diff = IK.DIFF[opts.diff || 'normal'], mtype = opts.mission || 'annihilate', M = IK.MISSIONS[mtype];
     const s = { seed, aseed: (seed ^ 0x5bd1e995) | 0, tiles: {}, units: [], side: 'blue', turn: 1, winner: null, reason: null, nextId: 1, log: [], waves: [],
-      stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size, run: opts.run === true ? true : undefined, runN: opts.run === true ? (opts.runN | 0) : undefined, runId: opts.run === true ? (opts.runId | 0) : undefined, daily: typeof opts.daily === 'string' ? opts.daily : undefined } };
+      stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size, run: opts.run === true ? true : undefined, runN: opts.run === true ? (opts.runN | 0) : undefined, runId: opts.run === true ? (opts.runId | 0) : undefined, persona: opts.persona !== undefined && opts.persona !== null ? (opts.persona | 0) : undefined, cmd: typeof opts.cmd === 'string' && own(IK.COMMANDERS, opts.cmd) ? opts.cmd : undefined, hc: Array.isArray(opts.hc) && opts.hc.length ? [...new Set(opts.hc.filter(k => typeof k === 'string' && own(IK.HANDICAPS, k)))].sort() : undefined, daily: typeof opts.daily === 'string' ? opts.daily : undefined } };
     const theme = opts.theme || pick(s, THEME_KEYS);
     const map = opts.map ? B.fixedMap(opts.map, mtype) : genMap(s, theme, mtype);
     if (!opts.map) addBridges(s, map.tiles);   // 橋は専用の乱数で置く（地形生成の乱数の消費順は変えない）
     s.tiles = map.tiles; s.hq = map.hq; s.theme = opts.map ? map.theme : theme;
     const evRoll = E.rand(s), evPick = Math.floor(E.rand(s) * 4); // 乱数の消費数は opts.event の有無に関わらず同じ
-    s.opts.event = opts.event !== undefined && opts.event !== null ? opts.event : (evRoll < IK.EVENT_CHANCE ? ['fog', 'storm', 'reinforce', 'night'][evPick] : 'none');
+    s.opts.event = opts.event !== undefined && opts.event !== null ? opts.event : (evRoll < IK.EVENT_CHANCE ? ['fog', 'storm', 'reinforce', 'night'][evPick] : evRoll < IK.EVENT_CHANCE + IK.EVENT_CHANCE2 ? ['rain', 'supply', 'airraid', 'collapse'][evPick] : 'none');
+    if (s.opts.event === 'collapse' && !Object.keys(s.tiles).some(k => s.tiles[k] === 'bridge')) s.opts.event = 'rain';   // 橋がなければ豪雨
     s.mission = { type: mtype, name: M.name, turns: (stage && stage.turns) || Math.round(M.turns * z.turns), points: map.points, flagId: null };
+    if (s.opts.hc && s.opts.hc.includes('turns') && !M.hold) s.mission.turns = Math.max(4, Math.round(s.mission.turns * 0.75));   // 縛り: 短期決戦
     deploy(s, opts.deck);
     if (stage) { stageEnemies(s, stage, diff); setupMission(s); return finish(s); }
     const cost = B.deckPower(opts.deck);   // 強化した分だけ敵も少し増える（POWER_UPG）
     let budget = cost * diff.enemy * M.enemyMul * IK.ENEMY_SCALE * z.enemy * (M.hold && diff.defMul ? diff.defMul : 1);
     const tend = pick(s, IK.TENDENCY), bossHp = diff.boss >= 2 ? IK.BOSS_HP_EXTREME : 1;
-    const bosses = Object.keys(IK.UNITS).filter(t => D(t).boss);
+    const hunt = IK.MISSIONS[mtype].minBoss && diff.boss, bosses = Object.keys(IK.UNITS).filter(t => D(t).boss && (hunt || !D(t).huntOnly));   // 討伐専用のボスは討伐戦でだけ
     const enemies = [];
     let flag = null;
-    if (mtype === 'flagship') {
-      const type = diff.boss ? pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.9))) : 'general';
+    if (IK.MISSIONS[mtype].flag) {
+      const pool0 = bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.9)), pool1 = hunt ? pool0.filter(t => D(t).huntOnly) : pool0, type = diff.boss ? pick(s, pool1.length ? pool1 : pool0) : 'general';   // 討伐は専用のボスから（予算に収まらなければ通常のボス）
       flag = placeBoss(s, type, diff.boss ? bossHp : 1); s.mission.flagId = flag.id; budget -= D(type).cost;
     } else if (diff.boss && !M.hold) {
       const type = pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.8)));
@@ -265,7 +267,7 @@
       s.waves.push({ turn: Math.max(3, Math.floor(s.mission.turns / 2)), types: [type], boss: true, hpMul: bossHp }); budget -= D(type).cost;
     }
     let rb = 0; // 増援イベント: 予算の 25% を 3 ターン目の増援に回す（総量は変えない）
-    if (s.opts.event === 'reinforce') { rb = budget * 0.25; budget -= rb; }
+    if (s.opts.event === 'reinforce' || s.opts.event === 'airraid') { rb = budget * 0.25; budget -= rb; }
     const list = compose(s, Math.max(2, budget), tend, diff.elite);
     const anchors = [flag, s.bossId ? E.get(s, s.bossId) : null].filter(Boolean);   // 旗艦・ボスは最初の塊の中心に置く
     if (M.hold) {
@@ -277,6 +279,7 @@
     } else if (z.groups) placeGroups(s, list, z, anchors, null);
     else list.forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
     if (s.opts.event === 'reinforce') s.waves.push({ turn: Math.round(3 * z.turns), types: compose(s, Math.max(2, rb), tend, diff.elite), event: true });
+    if (s.opts.event === 'airraid') s.waves.push({ turn: Math.round(3 * z.turns), types: Array.from({ length: Math.max(2, Math.min(8, Math.round(rb / D('wyvern').cost))) }, (_, i) => (diff.elite > 0.5 && i % 3 === 2 ? 'griffon' : 'wyvern')), event: true });
     s.tend = tend; s.flagUnit = flag;
     setupMission(s);
     return finish(s);
@@ -338,5 +341,5 @@
     }
     return deck;
   };
-  B.randomMission = s => pick(s, Object.keys(IK.MISSIONS));
+  B.randomMission = (s, diff) => pick(s, IK.missionsFor(diff || (s.opts && s.opts.diff) || 'easy'));
 })(globalThis);

@@ -31,10 +31,11 @@
   R.zoom = 'near';
   R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); R.layout(); };
   R.layout = function () {
-    const w = Math.min(cv.parentElement.clientWidth || 390, 560);
+    const w = Math.min(cv.parentElement.clientWidth || 390, 560), ah = cv.parentElement.clientHeight;   // 盤の高さは画面から決まる（ボタンが画面の外に出ない）
     size = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
+    if (ah > 120) size = Math.min(size, Math.floor((ah - pad * 2) / (1.5 * (IK.H - 1) + 2) * 10) / 10);
     const big = IK.W > 9 || IK.H > 11;   // 広い地図: 「拡大」は小さい地図と同じ大きさで描いて盤をスクロール、「全体」は全部が入る大きさ（最小 8）
-    if (big && R.zoom !== 'fit') size = NEAR; else if (big) size = Math.max(8, size);
+    if (big && R.zoom !== 'fit') size = NEAR; else if (big) size = Math.max(6, size);
     if (cv.parentElement) cv.parentElement.classList.toggle('scroll', big);
     W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
     Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
@@ -130,7 +131,7 @@
       ctx.globalAlpha = 1;
     }
     const ev = s.opts && s.opts.event; // 戦場イベントの色味
-    if (ev === 'fog' || ev === 'storm' || ev === 'night') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : ev === 'night' ? 'rgba(10,15,45,.30)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+    if (ev === 'fog' || ev === 'storm' || ev === 'night' || ev === 'rain') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : ev === 'night' ? 'rgba(10,15,45,.30)' : ev === 'rain' ? 'rgba(40,60,100,.20)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
     if (view.targets) for (const t of view.targets) {
       for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
       const ce = R.unitCenter(t), f = view.forecast && view.forecast[t.id];

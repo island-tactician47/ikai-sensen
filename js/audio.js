@@ -34,6 +34,39 @@
     win(c, t) { [523, 659, 784, 1046].forEach((f, i) => tone(c, t + i * 0.13, f, 0.25, 'triangle', 0.14)); },
     lose(c, t) { [392, 330, 262].forEach((f, i) => tone(c, t + i * 0.18, f, 0.3, 'sawtooth', 0.08)); },
   };
+  // ---- BGM（生成。外部ファイルなし）。設定でオン/オフ。mode: 'home' | 'battle' | 'boss' | 'off'
+  const MUSIC = {
+    home:   { bpm: 72,  root: 110, arp: [0, 7, 12, 10, 7, 5, 3, 5], bass: [0, null, null, null, 5, null, null, null], pad: [0, 3, 7], wave: 'sine',     vol: 0.032 },
+    battle: { bpm: 104, root: 98,  arp: [0, null, 7, null, 3, null, 10, 7], bass: [0, 0, 7, 0, 5, 5, 3, 3], pad: [0, 7], wave: 'triangle', vol: 0.034, hat: true },
+    boss:   { bpm: 132, root: 87,  arp: [0, 1, 7, 6, 0, 3, 6, 1], bass: [0, 0, 1, 0, 6, 6, 1, 0], pad: [0, 6], wave: 'sawtooth', vol: 0.024, hat: true },
+  };
+  let mMode = 'off', mTimer = null, mStep = 0, mNext = 0;
+  const hz = (root, semi) => root * Math.pow(2, semi / 12);
+  function mTick() {
+    try {
+      const c = ac(), m = MUSIC[mMode]; if (!c || !m) return;
+      if (!mNext || mNext < c.currentTime) mNext = c.currentTime + 0.05;
+      const eighth = 60 / m.bpm / 2;
+      while (mNext < c.currentTime + 0.5) {
+        const i = mStep % 8, a = m.arp[i], b = m.bass[i];
+        if (a !== null && a !== undefined) tone(c, mNext, hz(m.root * 2, a), eighth * 1.6, m.wave, m.vol);
+        if (b !== null && b !== undefined) tone(c, mNext, hz(m.root, b), eighth * 1.8, mMode === 'home' ? 'sine' : 'square', m.vol * 1.1);
+        if (i === 0) for (const p of m.pad) tone(c, mNext, hz(m.root * 2, p), eighth * 7, 'triangle', m.vol * 0.45);
+        if (m.hat && i % 2 === 1) noise(c, mNext, 0.04, 0.025, 'highpass', 6000);
+        mNext += eighth; mStep++;
+      }
+    } catch (e) { /* BGM が鳴らなくても進行を止めない */ }
+  }
+  A.music = function (mode) {
+    if (mode === mMode && mTimer) return;
+    mMode = MUSIC[mode] ? mode : 'off'; mStep = 0; mNext = 0;
+    if (mTimer) { clearInterval(mTimer); mTimer = null; }
+    try { if (mMode === 'off' || (IK.meta && IK.meta.get().settings.music === false)) return; mTimer = setInterval(mTick, 200); mTick(); } catch (e) { mTimer = null; }
+  };
+  A.musicRefresh = function () { const m = mMode; mMode = 'off'; A.music(m === 'off' ? 'home' : m); };   // 設定を変えたあとに呼ぶ（オフなら止まり、オンなら再開する）
+  A.musicMode = () => (mTimer ? mMode : 'off');
+  // iOS などは、最初のタップのあとでないと音が出ない。最初の操作でBGMを始める
+  if (G.document) G.document.addEventListener('pointerdown', () => { try { if (mMode !== 'off' && !mTimer) A.musicRefresh(); else if (ctx && ctx.state === 'suspended') ctx.resume(); } catch (e) { /* 無視 */ } }, { passive: true });
   A.play = function (name) {
     try {
       if (IK.meta && !IK.meta.get().settings.sound) return;

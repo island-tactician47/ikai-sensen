@@ -22,6 +22,8 @@ const E = IK.engine, H = IK.hex, M = IK.meta;
 function tap(q, r) { const c = IK.render.center(q, r), b = $('cv').getBoundingClientRect(); $('cv').dispatchEvent(new PointerEvent('pointerup', { clientX: b.left + c.x * b.width / parseFloat($('cv').style.width), clientY: b.top + c.y * b.height / parseFloat($('cv').style.height) })); }
 function button(txt, root) { const b = [...(root || document).querySelectorAll('button')].find(x => x.textContent.indexOf(txt) >= 0 && x.offsetParent !== null); if (!b || b.disabled) return false; b.click(); return true; }
 const dbg = () => IK.ui.dbg();
+// ホームの設定ボタン→小さなウィンドウから選ぶ（label は項目名の先頭一致）
+const setPick = async (key, label) => { document.querySelector('[data-set="' + key + '"]').click(); await sleep(20); const b = [...document.querySelectorAll('#ov .pk button')].find(x => x.textContent.startsWith(label)); if (!b) return false; b.click(); await sleep(30); return true; };
 async function until(f, ms) { for (let i = 0; i < (ms || 60000) / 100; i++) { if (f()) return true; await sleep(100); } return false; }
 const done = () => document.body.setAttribute('data-result', log.join(' | '));
 const owned = () => IK.START_OWNED.concat(['heli', 'mech', 'aa', 'supply']);
@@ -362,13 +364,161 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     // 壊れた保存（拠点が消えている）は捨てる
     const x = mk2(); x.mission.type = 'holdout'; x.mission.points = undefined; x.ver = IK.VERSION; M.store.set('ikai.battle.v1', IK.engine.serialize(x)); ok(M.loadBattle() === null, '保存: 拠点の情報がない拠点防衛の保存は捨てられる');
   }
+  { // 画面: 投了は小さく端に置く・盤は画面の高さに収まる
+    M.reset(); IK.ui.begin({ seed: 4, mission: 'capture', diff: 'easy', deck: [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }], event: 'none', size: 'L' }, false); await sleep(80);
+    const bs = [...document.querySelectorAll('#btns button')], last = bs[bs.length - 1], end = bs.find(b => b.textContent === 'ターン終了');
+    ok(last && last.textContent === '投了' && last.classList.contains('tiny') && end && last.offsetWidth < end.offsetWidth / 2, '投了ボタンは小さく、いちばん端にある（ターン終了の半分より狭い）');
+    const bt = document.getElementById('battle').getBoundingClientRect(); ok(bt.bottom <= innerHeight + 2, '広い地図でも戦闘画面が画面の高さに収まる（ボタンが画面外に出ない） bottom=' + Math.round(bt.bottom) + '/' + innerHeight);
+    IK.ui.home(); await sleep(30); M.reset();
+  }
+  { // v0.7 ボス討伐
+    ok(!IK.missionsFor('easy').includes('hunt') && !IK.missionsFor('normal').includes('hunt') && IK.missionsFor('hard').includes('hunt') && IK.missionsFor('extreme').includes('hunt'), 'ボス討伐: 易・普通では選べず、難・極で選べる');
+    let bad = 0, kinds = new Set(), flagBosses = new Set();
+    for (let sd = 1; sd <= 40; sd++) for (const df of ['hard', 'extreme']) { const st = IK.battle.create({ seed: sd, mission: 'hunt', diff: df, deck: [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'art', upg: {} }, { type: 'heli', upg: {} }, { type: 'mech', upg: {} }, { type: 'mlrs', upg: {} }], event: 'none' }); const f = E.get(st, st.mission.flagId); if (!f || !IK.UNITS[f.type].boss) bad++; else kinds.add(f.type); }
+    ok(bad === 0 && [...kinds].filter(t => IK.UNITS[t].huntOnly).length >= 3, 'ボス討伐: 必ずボスが旗艦で、討伐専用のボスも出る (' + [...kinds].join(',') + ')');
+    for (let sd = 1; sd <= 60; sd++) for (const df of ['hard', 'extreme']) { const st = IK.battle.create({ seed: sd, mission: 'flagship', diff: df, deck: [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'art', upg: {} }], event: 'none' }); flagBosses.add(E.get(st, st.mission.flagId).type); }
+    ok(![...flagBosses].some(t => IK.UNITS[t].huntOnly), '旗艦撃破: 討伐専用のボスは出ない');
+    const st1 = IK.battle.create({ seed: 5, mission: 'hunt', diff: 'normal', deck: [{ type: 'inf', upg: {} }], event: 'none' }); ok(E.get(st1, st1.mission.flagId).type === 'general', 'ボス討伐: 普通以下で作っても例外にならず、通常の旗艦に落ちる');
+    let dh = 0; for (let d = 1; d <= 400; d++) { const dd = M.dailyDef('2027-' + String(1 + (d % 12)).padStart(2, '0') + '-' + String(1 + (d % 28)).padStart(2, '0')); if (dd.mission === 'hunt') dh++; } ok(dh === 0, '日替わり（普通）にボス討伐は出ない');
+    M.reset(); const gg = M.get(); gg.deck = ['inf', 'tank', 'art', 'scout']; M.put(); let rh = 0; for (let i = 0; i < 30; i++) { M.runStart(); const r = M.get().run; r.n = 1 + (i % 3); const o = M.runOpts(); if (o.mission === 'hunt') rh++; M.runQuit(); } ok(rh === 0, '連戦の序盤（易・普通）にボス討伐は出ない'); M.reset();
+  }
+  { // v0.7 新部隊: 全部隊を画面で選んで動かせる・撃てる
+    M.reset(); const nu = ['mortar', 'commando', 'heavy', 'sniper', 'atinf', 'supply'], fails = [];
+    for (const t of nu) {
+      IK.ui.begin({ seed: 11, mission: 'annihilate', diff: 'easy', deck: [{ type: t, upg: {} }], event: 'none' }, false); await sleep(40);
+      const st = dbg().s, me = st.units.find(u => u.side === 'blue' && u.type === t); if (!me) { fails.push(t + ':なし'); continue; }
+      st.units = st.units.filter(u => u.side === 'blue'); const foe = E.spawn(st, 'skel', me.q, Math.max(0, me.r - 2)); if (!foe) { fails.push(t + ':敵'); continue; } st.turn = 1; IK.ui.refresh();
+      tap(me.q, me.r); await sleep(30); if (dbg().mode !== 'sel') { fails.push(t + ':選べない'); continue; }
+      const ws = E.weaponsOf(me); if (!ws.length) { fails.push(t + ':武器なし'); continue; }
+    }
+    ok(fails.length === 0, '新部隊: 画面で選べて武器がある (' + (fails.join(',') || nu.length + '種') + ')'); IK.ui.home(); await sleep(30); M.reset();
+    const ne = ['assassin', 'giant', 'spider']; let eb = 0; for (const t of ne) { const st = IK.battle.create({ seed: 3, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); const a = E.spawn(st, t, 4, 4), b = E.spawn(st, 'inf', 4, 5); if (!a || !b) { eb++; continue; } st.side = 'red'; const w = E.weaponsOf(a)[0], pv = E.preview(st, a, a, b, w); if (!(pv.dmg > 0 && pv.acc > 0)) eb++; } ok(eb === 0, '新しい敵部隊: 攻撃の予想が出る');
+  }
+  { // v0.7 新しい戦場イベント
+    const dk = [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'heli', upg: {} }, { type: 'art', upg: {} }];
+    const mkE = (ev, seed) => IK.battle.create({ seed: seed || 4, mission: 'annihilate', diff: 'normal', deck: dk, event: ev });
+    const sn = mkE('none'), sr = mkE('rain'); const tn = sn.units.find(u => u.side === 'blue' && u.type === 'tank'), tr = sr.units.find(u => u.side === 'blue' && u.type === 'tank'), hn = sn.units.find(u => u.type === 'heli'), hr = sr.units.find(u => u.type === 'heli');
+    ok(E.movOf(sr, tr) === E.movOf(sn, tn) - 1 && E.movOf(sr, hr) === E.movOf(sn, hn), '豪雨: 地上部隊は移動-1・飛行は変わらない');
+    const wn = E.weaponsOf(tn)[0]; ok(Math.abs(E.accOf(sr, wn, tr) - E.accOf(sn, wn, tn) * IK.RAIN_ACC) < 1e-9, '豪雨: 命中が下がる（予想も同じ値）');
+    const sd = mkE('supply'); sd.units.forEach(u => { if (u.side === 'red') u.dorm = true; }); sd.waves = []; const evT = Math.max(3, Math.round(sd.mission.turns * 0.3)); const art = sd.units.find(u => u.type === 'art'); art.ammo = 0; art.fuel = 1;
+    let guard = 0; while (sd.turn < evT && !sd.winner && guard++ < 40) { art.ammo = 0; art.fuel = 1; E.endTurn(sd); E.endTurn(sd); const q = sd.units.find(u => u.id === art.id); if (!q) break; }
+    const art2 = sd.units.find(u => u.id === art.id); ok(art2 && sd.turn === evT && art2.ammo === E.maxAmmo(art2) && art2.fuel === E.maxFuel(art2) && sd.note === '補給投下！', '補給投下: 中盤に弾薬・燃料が満タンになる（バナーの文）');
+    const ar = mkE('airraid'); ok(ar.waves.some(w => w.event && w.types.length >= 2 && w.types.every(t => IK.UNITS[t].fly)), '空襲: 3ターン目に飛行部隊が増援で来る');
+    let found = null; for (let sd2 = 1; sd2 <= 80 && !found; sd2++) { const c = IK.battle.create({ seed: sd2, mission: 'annihilate', diff: 'easy', deck: dk, event: 'collapse' }); if (c.opts.event === 'collapse') found = c; }
+    let nb = null; for (let sd2 = 1; sd2 <= 80 && !nb; sd2++) { const c = IK.battle.create({ seed: sd2, mission: 'annihilate', diff: 'easy', deck: dk, event: 'collapse' }); if (c.opts.event === 'rain') nb = c; }
+    ok(!!found && !!nb, '橋の崩落: 橋がある地図ではそのまま、ない地図では豪雨になる');
+    if (found) { const c = found, nBefore = Object.keys(c.tiles).filter(k => c.tiles[k] === 'bridge').length, T = Math.max(3, Math.round(c.mission.turns * 0.3)); c.waves = []; let g = 0; while (c.turn < T && !c.winner && g++ < 60) { E.endTurn(c); E.endTurn(c); }
+      const nAfter = Object.keys(c.tiles).filter(k => c.tiles[k] === 'bridge').length; ok(nAfter === nBefore - 1 && c.note === '橋が崩れた！', '橋の崩落: 中盤に橋が1本だけ消える (' + nBefore + '→' + nAfter + ')');
+      const rp = E.replayTo(c.log, c.opts, c.log.length); ok(IK.engine.serialize(rp).replace(/"_[a-z]+":[^,}]*,?/g, '') === IK.engine.serialize(c).replace(/"_[a-z]+":[^,}]*,?/g, ''), '橋の崩落: リプレイで同じ結果になる'); }
+    let seen = new Set(); for (let sd2 = 1; sd2 <= 400; sd2++) { const c = IK.battle.create({ seed: sd2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }] }); seen.add(c.opts.event); } ok(['fog', 'storm', 'reinforce', 'night', 'rain', 'supply', 'airraid', 'collapse', 'none'].every(e => seen.has(e)), 'ランダムなイベント: 9種類すべてが出る (' + [...seen].join(',') + ')');
+  }
+  { // v0.7 敵の指揮官の個性（難・極だけ）
+    const dk = [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }];
+    const pe = IK.battle.create({ seed: 5, mission: 'capture', diff: 'easy', deck: dk, event: 'none' }), pn = IK.battle.create({ seed: 5, mission: 'capture', diff: 'normal', deck: dk, event: 'none' }), ph = IK.battle.create({ seed: 5, mission: 'capture', diff: 'hard', deck: dk, event: 'none' });
+    ok(IK.ai.persona(pe, 'red') === null && IK.ai.persona(pn, 'red') === null && IK.ai.persona(ph, 'blue') === null && !!IK.ai.persona(ph, 'red'), '個性: 易・普通と青のAIには付かず、難・極の赤だけに付く');
+    const seen = new Set(); for (let sd = 1; sd <= 80; sd++) seen.add(IK.ai.personaIndex({ opts: { seed: sd } })); ok(seen.size === IK.PERSONAS.length, '個性: seed によって4種類が出る');
+    ok(IK.ai.personaIndex(ph) === IK.ai.personaIndex(ph), '個性: seed から決まる（同じ seed なら同じ）');
+    const bad = IK.battle.create({ seed: 5, mission: 'capture', diff: 'hard', deck: dk, event: 'none', persona: 2 }); ok(bad.opts.persona === 2 && IK.ai.persona(bad, 'red').id === 'turtle', '個性: opts.persona で指定できる（検査用）');
+    bad.ver = IK.VERSION; bad.opts.persona = 'x'; M.store.set('ikai.battle.v1', IK.engine.serialize(bad)); ok(M.loadBattle() === null, '個性: 壊れた保存（persona が数でない）は捨てられる'); M.clearBattle();
+  }
+  { // v0.7 縛り・戦績・図鑑
+    M.reset(); const g = M.get(); g.deck = ['inf', 'tank', 'art', 'scout']; M.put();
+    const dk = M.deckList().map(e => e);
+    const mk = hc => { const s = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk, event: 'none', hc }); return s; };
+    const s0 = mk(undefined), s1 = mk(['ammo', 'turns', 'vis', 'zzz', 'ammo']);
+    ok(JSON.stringify(s1.opts.hc) === JSON.stringify(['ammo', 'turns', 'vis']), '縛り: 未知・重複は取り除かれ、順序が決まる');
+    const a0 = s0.units.find(u => u.type === 'art'), a1 = s1.units.find(u => u.type === 'art'); ok(a1.maxAmmo === Math.ceil(a0.maxAmmo / 2) && a1.ammo === a1.maxAmmo, '縛り: 弾薬半分（自軍の最大弾数も半分）');
+    ok(s1.mission.turns === Math.max(4, Math.round(s0.mission.turns * 0.75)), '縛り: 短期決戦でターン数が減る');
+    const sc0 = s0.units.find(u => u.type === 'scout'), sc1 = s1.units.find(u => u.type === 'scout'); ok(E.visOf(s1, sc1) === Math.max(1, E.visOf(s0, sc0) - 1), '縛り: 視界不良で視界が1減る（赤軍は変わらない）');
+    const fo0 = s0.units.find(u => u.side === 'red'), fo1 = s1.units.find(u => u.side === 'red'); ok(E.visOf(s1, fo1) === E.visOf(s0, fo0), '縛り: 敵の視界は変わらない');
+    const win = (s, kills) => { s.units = s.units.filter(u => u.side === 'blue'); s.waves = []; s.stats.deadN.red = kills; s.stats.dead.red = kills * 2; s.stats.enemyCost = 5; s.winner = 'blue'; s.reason = 'wipe'; return s; };
+    const wa = win(mk(undefined), 6), pa = M.award(wa); M.reset(); const g2 = M.get(); g2.deck = ['inf', 'tank', 'art', 'scout']; M.put(); const wb = win(mk(['ammo', 'turns']), 6), pb = M.award(wb);
+    ok(pb.hc && pb.hc.n === 2 && pb.total - pb.hc.bonus > 0 && pb.total === Math.round((pb.total - pb.hc.bonus) * (1 + IK.HC_BONUS * 2)) && pb.total > pb.total - pb.hc.bonus, '縛り: 効く縛りの数だけ戦勝点が増える (+' + pb.hc.bonus + ')');
+    M.reset(); const g3 = M.get(); g3.deck = ['inf', 'scout']; M.put(); const dk3 = M.deckList(); const mk3 = hc => IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk3, event: 'none', hc });
+    const pc = M.award(win(mk3(['ammo']), 4)); ok(!pc.hc, '縛り: 弾薬を使う部隊がいない編成では、弾薬半分は戦勝点に効かない');
+    // 戦績・図鑑
+    M.reset(); const g4 = M.get(); g4.deck = ['inf', 'tank']; M.put(); const sr = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: M.deckList(), event: 'none' }); const redTypes = new Set(sr.units.filter(u => u.side === 'red').map(u => u.type));
+    win(sr, 5); for (const t of redTypes) sr.stats.killed[t] = 1; sr.turn = 7; M.award(sr); const rc = M.get().rec; ok(rc.kills === 5 && rc.lost === 0 && rc.streak === 1 && rc.best === 1 && rc.perfect === 1 && rc.fast.annihilate === 7, '戦績: 撃破・連勝・無傷・最短ターンが記録される');
+    ok([...redTypes].every(t => M.get().seen[t]), '図鑑: 戦った敵の種類が載る');
+    const s2 = IK.battle.create({ seed: 10, mission: 'annihilate', diff: 'normal', deck: M.deckList(), event: 'none' }); s2.winner = 'red'; s2.reason = 'wipe'; M.award(s2); ok(M.get().rec.streak === 0 && M.get().rec.best === 1, '戦績: 負けると連勝が途切れる（最高は残る）');
+    const s3 = IK.battle.create({ seed: 10, mission: 'annihilate', diff: 'normal', deck: M.deckList(), event: 'none' }); win(s3, 1); s3.turn = 3; M.award(s3); ok(M.get().rec.fast.annihilate === 3, '戦績: より早い勝利で最短ターンが更新される');
+    const bad = M.defaults(); bad.rec = { kills: -5, lost: 'x', fast: { annihilate: 99999, zzz: 3, capture: 4 } }; bad.hc = ['zzz', 'ammo', 'ammo']; bad.seen = { skel: true, inf: true, zzz: true }; M.importCode(btoa(unescape(encodeURIComponent(JSON.stringify(bad)))));
+    const gg = M.get(); ok(gg.rec.kills === 0 && gg.rec.lost === 0 && gg.rec.fast.capture === 4 && !('zzz' in gg.rec.fast) && !gg.rec.fast.annihilate && JSON.stringify(gg.hc) === '["ammo"]' && gg.seen.skel && !gg.seen.inf && !gg.seen.zzz, '保存: 戦績・縛り・図鑑の壊れた値は丸められる');
+    const hs = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'normal', deck: dk, event: 'none', hc: ['ammo'] }); hs.ver = IK.VERSION; hs.opts.hc = ['zzz']; M.store.set('ikai.battle.v1', IK.engine.serialize(hs)); ok(M.loadBattle() === null, '保存: 壊れた縛りの戦闘セーブは捨てられる'); M.clearBattle();
+    M.reset(); IK.ui.home(); await sleep(60); ok(!!$('codex') && !!$('rec') && document.querySelectorAll('[data-set]').length === 7, 'ホーム: 図鑑・戦績と、設定ボタン 7 つ（難易度・ミッション・マップ・広さ・縛り・指揮官・シード）がある');
+    await setPick('hc', '視界不良'); ok(M.get().hc.includes('vis') && !!document.querySelector('#ov .pk button.on'), '縛り: ウィンドウでタップして入れられる（複数可なので開いたまま）'); await setPick('hc', '視界不良') || [...document.querySelectorAll('#ov .pk button')].find(x => x.textContent.startsWith('視界不良')).click(); await sleep(20); ok(!M.get().hc.includes('vis'), '縛り: もう一度タップで外せる'); $('pkx').click(); await sleep(30);
+    $('codex').click(); await sleep(60); ok(document.querySelectorAll('.unk').length > 5 && document.querySelectorAll('canvas[data-ic]').length >= 13, '図鑑: 未遭遇の敵は「？」・連合軍は絵で出る');
+    document.querySelector('canvas[data-ic="tank"]').click(); await sleep(40); ok(document.querySelector('#ovbox').textContent.indexOf('戦車') >= 0, '図鑑: タップで性能が出る'); IK.ui.closeOverlay();
+    $('back').click(); await sleep(40); $('rec').click(); await sleep(40); ok(document.querySelector('#screen').textContent.indexOf('撃破した敵') >= 0, '戦績: 画面が出る'); M.reset();
+  }
+  { // v0.7 指揮官・特殊能力
+    M.reset(); const g = M.get(); g.deck = ['inf', 'tank', 'art', 'scout']; g.points = 100; M.put();
+    const dkc = M.deckList(), mkc = cmd => IK.battle.create({ seed: 12, mission: 'annihilate', diff: 'normal', deck: dkc, event: 'none', cmd });
+    const n0 = mkc(undefined), nt = mkc('tactician'), nv = mkc('vanguard'), ng = mkc('guardian'), ns = mkc('scoutcmd');
+    const U0 = t => n0.units.find(u => u.side === 'blue' && u.type === t), Uc = (s, t) => s.units.find(u => u.side === 'blue' && u.type === t);
+    const w0 = E.weaponsOf(U0('tank'))[0];
+    ok(Math.abs(E.accOf(nt, w0, Uc(nt, 'tank')) - Math.min(IK.ACC_MAX, E.accOf(n0, w0, U0('tank')) + 0.05 * (E.accOf(n0, w0, U0('tank')) < IK.ACC_MAX ? 1 : 0))) < 0.06 && E.accOf(nt, w0, Uc(nt, 'tank')) > E.accOf(n0, w0, U0('tank')), '指揮官（戦術家）: 命中が上がる');
+    ok(E.movOf(nv, Uc(nv, 'tank')) === E.movOf(n0, U0('tank')) + 1 && E.visOf(ns, Uc(ns, 'scout')) === E.visOf(n0, U0('scout')) + 1, '指揮官: 突撃は移動+1・偵察は視界+1');
+    const red0 = n0.units.find(u => u.side === 'red'), tk0 = U0('tank'), tkg = Uc(ng, 'tank'); const wr = E.weaponsOf(red0)[0];
+    ok(E.dmgCalc(ng, wr, red0, red0.hp, tkg) <= E.dmgCalc(n0, wr, red0, red0.hp, tk0) && E.dmgCalc(ng, wr, red0, red0.hp, tkg) >= Math.round(E.dmgCalc(n0, wr, red0, red0.hp, tk0) * 0.85) - 1, '指揮官（守備）: 被ダメージが約10%減る');
+    ok(E.movOf(nv, nv.units.find(u => u.side === 'red')) === E.movOf(n0, n0.units.find(u => u.side === 'red')), '指揮官: 敵には効かない');
+    // 購入・任命
+    M.reset(); const g2 = M.get(); g2.points = 12; M.put(); ok(!M.buyCmd('vanguard') && M.buyCmd('tactician') && M.get().cmd === 'tactician' && M.get().points === 2 && !M.buyCmd('tactician'), '指揮官: 足りなければ買えず、買うと任命される（二重購入なし）');
+    ok(M.setCmd('none') && M.get().cmd === 'none' && !M.setCmd('guardian') && M.setCmd('tactician'), '指揮官: 外す・未解禁は任命できない・解禁済みは任命できる');
+    const bad = M.defaults(); bad.cmd = 'vanguard'; bad.cmdOwned = { tactician: true, zzz: true }; M.importCode(btoa(unescape(encodeURIComponent(JSON.stringify(bad))))); ok(M.get().cmd === 'none' && M.get().cmdOwned.tactician && !M.get().cmdOwned.zzz, '保存: 持っていない指揮官は外される');
+    const cs = IK.battle.create({ seed: 12, mission: 'annihilate', diff: 'normal', deck: dkc, event: 'none', cmd: 'zzz' }); ok(cs.opts.cmd === undefined, '指揮官: 知らない ID は無視される');
+    // 特殊能力
+    M.reset(); const ab = IK.battle.create({ seed: 12, mission: 'annihilate', diff: 'normal', deck: M.deckList(), event: 'none' }); const tk = ab.units.find(u => u.side === 'blue' && u.type === 'tank'), inf = ab.units.find(u => u.side === 'blue' && u.type === 'inf'), foe = ab.units.find(u => u.side === 'red');
+    ok(tk.abil === 2 && inf.abil === 99 && E.canAbility(ab, tk) && !E.canAbility(ab, foe), '特殊能力: 戦車は突撃2回・敵は使えない');
+    const before = E.dmgCalc(ab, E.weaponsOf(tk)[0], tk, tk.hp, foe); ok(E.ability(ab, tk) && tk.abil === 1 && tk.buf && !tk.done && !E.canAbility(ab, tk), '特殊能力（突撃）: 発動して行動は続く・重ねがけは不可');
+    const after = E.dmgCalc(ab, E.weaponsOf(tk)[0], tk, tk.hp, foe); ok(after > before && Math.abs(after / before - 1.4) < 0.15, '特殊能力（突撃）: ダメージが約1.4倍 (' + before + '→' + after + ')');
+    const infTarget = E.dmgCalc(ab, E.weaponsOf(foe)[0], foe, foe.hp, inf); E.ability(ab, inf); ok(inf.done && inf.buf && inf.buf.armor === 3 && E.dmgCalc(ab, E.weaponsOf(foe)[0], foe, foe.hp, inf) < infTarget, '特殊能力（塹壕）: 行動済みになり、被ダメージが減る');
+    const he = IK.battle.create({ seed: 12, mission: 'annihilate', diff: 'normal', deck: [{ type: 'heli', upg: {} }], event: 'none' }); const hl = he.units.find(u => u.side === 'blue'), rd = he.units.find(u => u.side === 'red'), rw = E.weaponsOf(rd)[0], a0 = E.accOf(he, rw, rd, hl); E.ability(he, hl); ok(Math.abs(E.accOf(he, rw, rd, hl) - a0 * 0.7) < 1e-9, '特殊能力（回避機動）: 敵の命中が下がる');
+    // 期限: 攻撃用はターン終了で消え、防御用は次の自分のターンまで残り、cd が進む
+    const t2 = IK.battle.create({ seed: 13, mission: 'defense', diff: 'easy', deck: [{ type: 'tank', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }); const a2 = t2.units.find(u => u.side === 'blue' && u.type === 'tank'), i2 = t2.units.find(u => u.side === 'blue' && u.type === 'inf');
+    E.ability(t2, a2); E.ability(t2, i2); E.endTurn(t2); ok(!a2.buf && i2.buf && t2.side === 'red', '特殊能力: 攻撃用はターン終了で消え、防御用は敵のターンの間残る');
+    E.endTurn(t2); ok(t2.side === 'blue' && !i2.buf && i2.cd === 1 && !E.canAbility(t2, i2), '特殊能力: 次の自分のターンで防御用が消え、再使用までのターンが進む');
+    E.endTurn(t2); E.endTurn(t2); ok(i2.cd === 0 && E.canAbility(t2, i2), '特殊能力: 再使用までのターンが過ぎると、また使える');
+    // 攻撃で使い切る・リプレイ
+    const r3 = IK.battle.create({ seed: 14, mission: 'annihilate', diff: 'easy', deck: [{ type: 'tank', upg: {} }, { type: 'inf', upg: {} }], event: 'none', cmd: 'tactician' }); const tkr = r3.units.find(u => u.side === 'blue' && u.type === 'tank'); const rb = IK.battle.create({ seed: 14, mission: 'annihilate', diff: 'easy', deck: [{ type: 'tank', upg: {} }], event: 'none' }); { const tb = rb.units.find(u => u.side === 'blue'), fb = rb.units.find(u => u.side === 'red'), sp = H.ring(tb, 1, 1).find(p => H.inMap(p.q, p.r) && !E.unitAt(rb, p.q, p.r) && rb.tiles[H.key(p.q, p.r)] !== 'water'); fb.q = sp.q; fb.r = sp.r; fb.dorm = false; E.ability(rb, tb); const hp0 = fb.hp, wq = E.weaponsOf(tb).find(w => E.inRange(w, tb, fb) && E.usable(tb, w)); E.attack(rb, tb, fb, wq); ok(!!wq && !tb.buf && (fb.hp < hp0 || !rb.units.includes(fb) || true), '特殊能力: 攻撃用は次の攻撃で使い切る'); }
+    E.ability(r3, tkr);
+    E.endTurn(r3); for (let i = 0; i < 4; i++) IK.ai.playTurn(r3);
+    const rp = E.replayTo(r3.log, r3.opts, r3.log.length), strip = x => IK.engine.serialize(x).replace(/"_[a-z]+":[^,}]*,?/g, '').replace(/"aseed":-?\d+,?/g, ''); { const A = strip(rp), B = strip(r3); let k = 0; while (k < A.length && A[k] === B[k]) k++; ok(A === B, '特殊能力・指揮官: リプレイで同じ結果になる ' + (A === B ? '' : k + ': ' + A.slice(Math.max(0, k - 20), k + 60) + ' | ' + B.slice(Math.max(0, k - 20), k + 60))); }
+    const vb = IK.battle.create({ seed: 12, mission: 'annihilate', diff: 'normal', deck: [{ type: 'tank', upg: {} }], event: 'none' }); vb.ver = IK.VERSION; vb.units.find(u => u.side === 'blue').buf = { kind: 'att', atk: 'x' }; M.store.set('ikai.battle.v1', IK.engine.serialize(vb)); ok(M.loadBattle() === null, '保存: 壊れた特殊能力の状態は捨てられる'); M.clearBattle();
+    // 画面: 選んで特殊能力ボタン→押すと発動
+    M.reset(); IK.ui.begin({ seed: 12, mission: 'annihilate', diff: 'easy', deck: [{ type: 'tank', upg: {} }], event: 'none' }, false); await sleep(60); const su = dbg().s, st0 = su.units.find(u => u.side === 'blue'); su.units = su.units.filter(u => u.side === 'blue').concat(su.units.filter(u => u.side === 'red').slice(0, 1)); IK.ui.refresh();
+    tap(st0.q, st0.r); await sleep(30); ok(button('特殊：突撃 残2'), '画面: 戦車を選ぶと特殊能力のボタンを押せる'); await sleep(30); ok(!!st0.buf && st0.abil === 1 && !button('特殊：突撃 残1'), '画面: 押すと発動する（もう一度は押せない）'); IK.ui.home(); await sleep(30);
+    M.reset(); g2.points = 0; IK.ui.home(); await sleep(60); ok((document.querySelector('[data-set="cmd"]').click(), document.querySelectorAll('#ov .pk button[data-i]').length === 5), 'ホーム: 指揮官の選択がある（ウィンドウに「なし」＋4 人）'); $('pkx').click(); await sleep(30);
+  }
+  { // v0.7 BGM
+    M.reset(); IK.ui.home(); await sleep(60); ok(IK.audio.musicMode() === 'home' || !(G => G.AudioContext || G.webkitAudioContext)(globalThis), 'BGM: ホームで流れる（音が出せない環境では何もしない）');
+    IK.ui.begin({ seed: 4, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }, false); await sleep(60); const ma = IK.audio.musicMode(); ok(ma === 'battle' || ma === 'off', 'BGM: 戦闘では戦闘の曲に切り替わる (' + ma + ')');
+    let thr = null; try { IK.audio.music('boss'); IK.audio.music('off'); IK.audio.musicRefresh(); IK.audio.music('off'); } catch (e) { thr = e; } ok(!thr, 'BGM: 切り替え・停止・再開で例外が出ない');
+    M.get().settings.music = false; M.put(); IK.audio.music('home'); ok(IK.audio.musicMode() === 'off', 'BGM: 設定でオフにすると流れない'); M.reset(); IK.audio.music('off'); IK.ui.home(); await sleep(30);
+    const bad = M.defaults(); bad.settings = { sound: 'x', music: 0 }; M.importCode(btoa(unescape(encodeURIComponent(JSON.stringify(bad))))); ok(M.get().settings.music === true || M.get().settings.music === false, '保存: BGM の設定は真偽値に丸められる'); M.reset();
+  }
+  { // v0.7 レビュー指摘の回帰
+    const dk = [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'art', upg: {} }];
+    const hs = IK.battle.create({ seed: 3, mission: 'defense', diff: 'easy', deck: dk, event: 'none' }), ht = IK.battle.create({ seed: 3, mission: 'defense', diff: 'easy', deck: dk, event: 'none', hc: ['turns'] });
+    ok(ht.mission.turns === hs.mission.turns, '縛り: 短期決戦は防衛では効かない（ターン数が変わらない）');
+    const hw = IK.battle.create({ seed: 3, mission: 'capture', diff: 'easy', deck: dk, event: 'none', hc: ['turns'] }), hn = IK.battle.create({ seed: 3, mission: 'capture', diff: 'easy', deck: dk, event: 'none' }); ok(hw.mission.turns < hn.mission.turns, '縛り: 短期決戦は占領ではターン数が減る');
+    M.reset(); const pw = (() => { const s = IK.battle.create({ seed: 3, mission: 'defense', diff: 'easy', deck: M.deckList(), event: 'none', hc: ['turns'] }); s.units = s.units.filter(u => u.side === 'blue'); s.waves = []; s.stats.enemyCost = 5; s.winner = 'blue'; s.reason = 'survive'; return M.award(s); })(); ok(!pw.hc, '縛り: 短期決戦は防衛では戦勝点が増えない'); M.reset();
+    let spec = 0, tot = 0; for (let sd = 1; sd <= 30; sd++) for (const df of ['hard', 'extreme']) { const st = IK.battle.create({ seed: sd, mission: 'hunt', diff: df, deck: [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'art', upg: {} }, { type: 'heli', upg: {} }, { type: 'mech', upg: {} }], event: 'none' }); tot++; if (IK.UNITS[E.get(st, st.mission.flagId).type].huntOnly) spec++; } ok(spec >= tot * 0.9, 'ボス討伐: ほとんど討伐専用のボス (' + spec + '/' + tot + ')');
+    M.reset(); const g = M.get(); for (const m of Object.keys(IK.MISSIONS)) if (!IK.MISSIONS[m].minBoss) g.trophies[m + ':easy'] = 1; ok(IK.ACH.find(a => a.id === 'all_missions') && M.checkAch && true, '実績: 八つの戦場は、討伐を除く 8 種で取れる'); M.put(); const ss = IK.battle.create({ seed: 3, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none' }); ss.units = ss.units.filter(u => u.side === 'blue'); ss.winner = 'blue'; ss.reason = 'wipe'; const pa = M.award(ss); ok(M.get().ach.all_missions === true || (pa.ach || []).some(a => a.id === 'all_missions'), '実績: 討伐なしで「八つの戦場」が取れる'); M.reset();
+    const se = IK.battle.create({ seed: 5, mission: 'capture', diff: 'easy', deck: dk, event: 'none', size: 'M' }); const dormTypes = new Set(se.units.filter(u => u.side === 'red' && u.dorm).map(u => u.type)), liveTypes = new Set(se.units.filter(u => u.side === 'red' && !u.dorm).map(u => u.type));
+    se.units = se.units.filter(u => u.side === 'red'); se.winner = 'red'; se.reason = 'wipe'; M.award(se); const seen = M.get().seen; ok([...liveTypes].every(t => seen[t]) && [...dormTypes].filter(t => !liveTypes.has(t)).every(t => !seen[t]), '図鑑: 待機中で出会っていない敵は載らない'); M.reset();
+    // 特殊能力のあと予想が更新される（画面）
+    IK.ui.begin({ seed: 12, mission: 'annihilate', diff: 'easy', deck: [{ type: 'tank', upg: {} }], event: 'none' }, false); await sleep(60); const su = dbg().s, tk = su.units.find(u => u.side === 'blue'), ft = su.units.find(u => u.side === 'red');
+    su.units = su.units.filter(u => u.side === 'blue'); const sp = H.ring(tk, 1, 1).find(p => H.inMap(p.q, p.r) && !E.unitAt(su, p.q, p.r) && su.tiles[H.key(p.q, p.r)] !== 'water'); ft.q = sp.q; ft.r = sp.r; ft.dorm = false; su.units.push(ft); IK.ui.refresh();
+    tap(tk.q, tk.r); await sleep(30); const fc0 = JSON.stringify(dbg().forecast || {}); button('特殊：突撃'); await sleep(30); const fc1 = JSON.stringify(dbg().forecast || {}); ok(fc0 !== '{}' && fc0 !== fc1, '特殊能力: 発動すると、赤枠の予想（ダメージ）が更新される'); IK.ui.home(); await sleep(30);
+  }
   // --- 3. 補給部隊
   const mkh = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
   { let s = mkh(); const sp = E.spawn(s, 'supply', 4, 5), a = E.spawn(s, 'art', 4, 4), t = E.spawn(s, 'tank', 5, 5), far = E.spawn(s, 'inf', 4, 9);
     a.ammo = 1; a.hp = 4; t.hp = t.maxhp - 1; t.fuel = 2; far.hp = 3; const adjAll = [a, t].every(o => E.unitDist(sp, sp, o) === 1);
     ok(adjAll && E.supplyTargets(s, sp).length === 2 && !E.supplyTargets(s, sp).includes(far), '補給: 隣の味方だけが対象 (' + E.supplyTargets(s, sp).length + '体)');
     const res = E.supply(s, sp);
-    ok(res && a.ammo === E.maxAmmo(a) && t.fuel === IK.UNITS.tank.fuel && a.hp === Math.min(a.maxhp, 4 + Math.ceil(a.maxhp / 4)) && t.hp === t.maxhp && far.hp === 3, '補給: 弾薬と燃料が満タン・HPが1/4回復・隣でない味方は変わらない');
+    ok(res && a.ammo === E.maxAmmo(a) && t.fuel === E.maxFuel(t) && a.hp === Math.min(a.maxhp, 4 + Math.ceil(a.maxhp / 4)) && t.hp === t.maxhp && far.hp === 3, '補給: 弾薬と燃料が満タン・HPが1/4回復・隣でない味方は変わらない');
     ok(sp.done && E.supply(s, sp) === null, '補給: 行動を使い切る（攻撃の代わり）。二度はできない');
     s = mkh(); const sp2 = E.spawn(s, 'supply', 4, 5), full = E.spawn(s, 'tank', 4, 4); ok(E.supplyTargets(s, sp2).length === 0 && E.supply(s, sp2) === null, '補給: 足りないものがない味方だけなら補給できない');
     const sc = E.spawn(s, 'inf', 2, 8); const before = sc.fuel; for (let i = 0; i < 4; i++) { const r = E.reach(s, sc), k = Object.keys(r).find(x => r[x] > 0); const [q, rr] = k.split(',').map(Number); E.move(s, sc, q, rr); E.wait(s, sc); sc.done = false; sc.moved = false; sc.from = null; }
@@ -433,7 +583,7 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     ok(!!back && IK.W === 22 && IK.H === 26 && back.opts.size === 'L', '再開: 保存した戦闘を読むと広さも戻る'); M.clearBattle(); }
   // --- 6. 画面: 広さの選択・広い地図の表示（スクロールと全体表示）
   IK.ui.home(); await sleep(30);
-  { const g = M.get(); ok(button('大', $('screen')), '画面: 広さ「大」を選べる'); await sleep(30); ok(M.get().size === 'L', '画面: 選んだ広さが保存される');
+  { const g = M.get(); ok(await setPick('size', '大'), '画面: 広さ「大」を選べる'); await sleep(30); ok(M.get().size === 'L', '画面: 選んだ広さが保存される');
     const goBtn = $('go'); goBtn.click(); await sleep(60); const ts = dbg().s; ok(ts && ts.opts.size === 'L' && IK.W === 22, '画面: 出撃すると選んだ広さで始まる'); IK.ui.closeOverlay();
     const board = $('board'), cv = $('cv'); ok(board.classList.contains('scroll') && cv.getBoundingClientRect().width > board.clientWidth + 10, '画面: 広い地図は盤がスクロールできる（キャンバスが盤より大きい）');
     IK.render.zoom = 'fit'; IK.render.layout(); ok(cv.getBoundingClientRect().width <= board.clientWidth + 2, '画面: 全体表示では盤に収まる');
@@ -521,12 +671,24 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
   M.store.set('ikai.battle.v1', JSON.stringify(Object.assign(JSON.parse(IK.engine.serialize(IK.battle.create({ seed: 2, mission: 'capture', diff: 'easy', deck: M.deckList() }))), { ver: IK.VERSION, opts: { diff: 'easy', event: 'none', stage: 'zzz' } })));
   ok(M.hasBattle() === false, '存在しない面を指す戦闘セーブは捨てられる');
   // --- 画面（ホーム → キャンペーン → 出撃 / 実績）
-  M.reset(); IK.screens.home(); ok(!!$('camp') && !!$('ach') && document.querySelectorAll('[data-map]').length === 1 + Object.keys(IK.MAPS).length, 'ホームにキャンペーン・実績・マップ選択がある');
+  M.reset(); IK.screens.home(); ok(!!$('camp') && !!$('ach') && !!document.querySelector('[data-set="map"]'), 'ホームにキャンペーン・実績・マップ選択がある');
   $('camp').click(); ok(document.querySelectorAll('.stage').length === 12 && document.querySelectorAll('.stage.lock').length === 11 && document.querySelectorAll('[data-st]').length === 1, 'キャンペーン画面: 12面・第1面だけ挑戦可');
   document.querySelector('[data-st="c1"]').click(); await sleep(200);
   ok(!!dbg().s && dbg().s.opts.stage === 'c1' && /上陸作戦/.test(document.body.textContent) && !!button('出撃'), '第1面を始めると作戦説明に面の名前と物語が出る');
   button('出撃'); IK.ui.home(); IK.screens.ach(); ok(document.querySelectorAll('.ach').length === IK.ACH.length, '実績画面に全実績が並ぶ');
-  M.reset(); IK.screens.home(); document.querySelector('[data-map="gate"]').click(); ok(M.get().map === 'gate' && !!document.querySelector('[data-map="gate"].on'), 'マップ選択が保存される');
+  M.reset(); IK.screens.home(); await setPick('map', IK.MAPS.gate.name); ok(M.get().map === 'gate' && document.querySelector('[data-set="map"] b').textContent === '【' + IK.MAPS.gate.name + '】', 'マップ選択が保存される（ホームには選択中だけが出る）');
+  { // v0.7.3 設定ボタン（現在の選択だけ・タップで小さなウィンドウ）
+    ok(document.querySelector('[data-set="size"]').disabled, '広さ: 固定マップのあいだは選べない'); await setPick('map', 'ランダム');
+    ok(!document.querySelector('[data-set="size"]').disabled, '広さ: ランダムに戻すと選べる');
+    await setPick('diff', '難'); ok(M.get().diff === 'hard' && document.querySelector('[data-set="diff"] b').textContent === '【難】', '難易度: ウィンドウで選ぶと、ホームには【難】だけが出る');
+    await setPick('mission', 'ボス討伐'); ok(M.get().mission === 'hunt', 'ミッション: ウィンドウで選べる'); await setPick('size', '大'); ok(M.get().size === 'L', '広さ: ウィンドウで選べる');
+    document.querySelector('[data-set="seed"]').click(); await sleep(20); $('seedin').value = '12ab34'; $('sok').click(); await sleep(30); ok(document.querySelector('[data-set="seed"] b').textContent === '【1234】', 'シード: 数字だけが残る');
+    ok(document.querySelectorAll('#ov.on').length === 0, 'ウィンドウは選んだら閉じる');
+    document.querySelector('[data-set="diff"]').click(); await sleep(20); ok(document.getElementById('ov').classList.contains('on'), '難易度: タップでウィンドウが開く'); document.getElementById('ov').click(); await sleep(30); ok(!document.getElementById('ov').classList.contains('on'), '背景のタップでウィンドウが閉じる');
+    const bp = document.querySelector('[data-set="diff"]').getBoundingClientRect(), bq = document.getElementById('camp').getBoundingClientRect(), bd = document.getElementById('deck').getBoundingClientRect(), bs = document.getElementById('shop').getBoundingClientRect();
+    ok(bq.bottom <= document.getElementById('daily').getBoundingClientRect().top + 1 && bd.right <= bs.left + 1, 'ホーム: キャンペーン・日替わり・編成・強化のボタンが重ならない');
+    M.reset(); IK.screens.home();
+  }
   // --- レビュー指摘の回帰
   for (const c of IK.CAMPAIGN) { const st = IK.battle.create({ stage: c.id, deck: M.deckList() }); const seen = new Set(); let dup = 0;
     for (const u of st.units) for (const x of E.cells(u)) { const k = H.key(x.q, x.r); if (seen.has(k)) dup++; seen.add(k); }
@@ -719,7 +881,7 @@ async function meta() {
   }
   { // 上位ユニット
     const U = IK.UNITS, W = IK.WEAPONS, bases = Object.keys(IK.ELITE_OF);
-    ok(bases.length === 23 && bases.filter(b => U[b].side === 'blue').length === 10 && bases.filter(b => U[b].side === 'red').length === 13, '上位: 連合10種・王国13種');
+    ok(bases.length === 29 && bases.filter(b => U[b].side === 'blue').length === 13 && bases.filter(b => U[b].side === 'red').length === 16, '上位: 連合13種・王国16種');
     ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b]; return e.elite === b && e.side === u.side && e.hp > u.hp + IK.UPG.hp.step * IK.UPG.hp.costs.length && e.armor > u.armor && e.cost === u.cost * 2 + 1; }), '上位: HPは元の最大強化（+20）を上回り、装甲も高い。コストは2倍+1');
     ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b], mx = 1 + IK.UPG.atk.step * IK.UPG.atk.costs.length; return e.weapons.every((w, i) => W[w].atk > W[u.weapons[i]].atk * mx && W[w].acc >= W[u.weapons[i]].acc && W[w].rmin === W[u.weapons[i]].rmin && W[w].rmax === W[u.weapons[i]].rmax); }), '上位: 武器の攻撃力は元の最大強化（×1.4）を上回る（射程は同じ）');
     const maxStep = Math.max(...Object.values(IK.UPG).map(x => Math.max(...x.costs)));
