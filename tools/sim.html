@@ -41,7 +41,8 @@
     for (let i = 0; i < n; i++) {
       const seed = base + i * 7919;
       try {
-        const s0 = {aseed: seed}; const deck = IK.battle.autoDeck(s0, owned, cap, slots).map(x => ({type: x.type, upg: UP(x.type)}));
+        const s0 = {aseed: seed}; let deck = IK.battle.autoDeck(s0, owned, cap, slots).map(x => ({type: x.type, upg: UP(x.type)}));
+        if (q.get('only')) { deck = []; const ots = q.get('only').split(','); let k = 0, stuck = 0; while (deck.length < slots && stuck < ots.length) { const ot = ots[k++ % ots.length], c1 = IK.battle.unitCost(ot); if (deck.reduce((a, x) => a + IK.battle.unitCost(x.type), 0) + c1 <= cap) { deck.push({type: ot, upg: UP(ot)}); stuck = 0; } else stuck++; } }   // 検査用: 1 種類だけで編成
         const s = IK.battle.create(Object.assign({seed, mission: m, diff: d, deck, size: SZ}, q.get('map') ? {map: q.get('map')} : {}, q.get('persona') ? {persona: +q.get('persona') - 1} : {})); let g = 0; const t0 = performance.now();
         while (!s.winner && g++ < 400) IK.ai.playTurn(s);
         if (!s.winner) { st.stall++; continue; }

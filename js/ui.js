@@ -33,7 +33,7 @@
       box.querySelector('#yes').onclick = () => { UI.closeOverlay(); M.runQuit(); UI.begin(opts, brief, true); };
       box.querySelector('#no').onclick = UI.closeOverlay; return;
     }
-    reset(); R.zoom = 'near';
+    reset(); R.zi = 2;
     try { s = IK.battle.create(opts); } catch (e) { s = null; UI.home(); UI.overlay('<h2>戦闘を始められません</h2><p>' + String(e.message || e).replace(/[<>&]/g, '') + '</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = UI.closeOverlay; return; }
     player = 'blue';
     const g = M.get(); g.lastOpts = { mission: s.opts.mission, diff: s.opts.diff, seed: s.opts.seed }; M.put();
@@ -43,7 +43,7 @@
     if (brief === false) { UI.closeOverlay(); return; }
     const m = IK.MISSIONS[s.opts.mission], df = IK.DIFF[s.opts.diff], it = s.intel, st = s.opts.stage ? M.stage(s.opts.stage) : null, ev = s.opts.event !== 'none' ? IK.EVENTS[s.opts.event] : null, turns = s.mission.turns;
     const box = UI.overlay('<h2>' + (st ? '第' + (IK.CAMPAIGN.indexOf(st) + 1) + '面 ' + st.name : m.name + '（' + df.name + '）') + '</h2>' + (st ? '<p class="story">' + st.story + '</p>' : '') + (ev ? '<p class="evtline"><b>戦場イベント：' + ev.name + '</b>　' + ev.text + '</p>' : '') + '<p>' + (st ? m.name + '（' + df.name + '）　' : '') + m.text + (s.opts.mission === 'defense' ? '（' + turns + 'ターン）' : '（' + turns + 'ターン以内）') + '<br>敗北条件：本陣を敵の地上部隊に占領される／全滅<br>' +
-      '地形：' + it.theme + (s.opts.size && s.opts.size !== 'S' ? '（' + IK.SIZES[s.opts.size].name + '・' + IK.W + '×' + IK.H + '）' : '') + '　敵の傾向：' + it.tendency + (IK.ai.persona(s, 'red') ? '<br>敵の指揮官：<b>' + IK.ai.persona(s, 'red').name + '</b>（' + IK.ai.persona(s, 'red').text + '）' : '') + (it.groups ? '<br>敵は' + it.groups + 'つの塊に分かれて待ち構えている（近づく・攻撃すると動き出す）' : '') + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + it.seen.map(t => IK.UNITS[t].name).join('・') + ' など' + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
+      '地形：' + it.theme + (s.opts.size && s.opts.size !== 'S' ? '（' + IK.SIZES[s.opts.size].name + '・' + IK.W + '×' + IK.H + '）' : '') + '　敵の傾向：' + it.tendency + (IK.ai.persona(s, 'red') ? '<br>敵の指揮官：<b>' + IK.ai.persona(s, 'red').name + '</b>（' + IK.ai.persona(s, 'red').text + '）' : '') + (s.counter ? '<br>敵は自軍の偏り（' + ({ armor: '装甲', air: '航空', foot: '歩兵', arty: '砲兵・軽車両' })[s.counter] + '）への対策を混ぜている' : '') + (it.groups ? '<br>敵は' + it.groups + 'つの塊に分かれて待ち構えている（近づく・攻撃すると動き出す）' : '') + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + it.seen.map(t => IK.UNITS[t].name).join('・') + ' など' + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
     box.querySelector('#go').onclick = () => { go(); if (!M.get().tutorial) tutorial(); };
   };
   UI.resume = function () {
@@ -116,6 +116,13 @@
   function btn(label, cls, fn, dis) {
     const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.disabled = !!dis; b.onclick = fn; $('btns').appendChild(b);
   }
+  // 特殊能力。行動済みになる能力は取り消せないので確認を出す。それ以外は「取り消し」で、移動と一緒に使用回数ごと戻せる
+  function useAbility(ab) {
+    const go = () => { UI.closeOverlay(); E.ability(s, sel); snd('start'); if (sel.done) deselect(); else setTargets(sel, mode === 'moved' ? sel : { q: sel.q, r: sel.r }, true); refresh(); autosave(); };   // 予想（命中・ダメージ）を発動後の値に更新する
+    if (!ab.ends) { go(); return; }
+    const box = UI.overlay('<h2>' + ab.name + '</h2><p>' + ab.text + '<br>使うとこの部隊は行動済みになり、取り消せません。</p><button class="pri" id="yes">使う</button><button id="no">やめる</button>');
+    box.querySelector('#yes').onclick = go; box.querySelector('#no').onclick = UI.closeOverlay;
+  }
   function buttons() {
     $('btns').innerHTML = '';
     if (rp) {
@@ -136,19 +143,21 @@
     }
     if ((mode === 'moved' || mode === 'sel') && D(sel).ability && E.canAbility(s, sel)) {   // 特殊能力
       const ab = IK.ABILITIES[D(sel).ability];
-      btn('特殊：' + ab.name + (ab.uses < 99 ? ' 残' + sel.abil : ''), '', () => { E.ability(s, sel); snd('start'); if (sel.done) deselect(); else setTargets(sel, mode === 'moved' ? sel : { q: sel.q, r: sel.r }, true); refresh(); autosave(); });   // 予想（命中・ダメージ）を発動後の値に更新する
+      btn('特殊：' + ab.name + (ab.uses < 99 ? ' 残' + sel.abil : ''), '', () => useAbility(ab));
     }
-    if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); if (sel.from) btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); }); zoomBtn(); return; }
-    if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
+    if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); if (sel.from || sel.abUndo) btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
+    if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); if (sel.abUndo) btn('特殊を取り消す', '', () => { E.undo(s, sel); setTargets(sel, sel); refresh(); autosave(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
     btn('ターン終了', 'pri', endPlayerTurn);
     zoomBtn();
     btn('投了', 'tiny', askResign);   // 押し間違えないよう、小さく端に置く
   }
-  // 広い地図: 全体表示と拡大表示（スクロール）を切り替える
+  // 倍率: 「－ 標準 ＋」。広い地図は全体まで縮小でき、小さい地図は標準から拡大できる。いま画面の真ん中にある所を保つ
   const bigMap = () => IK.W > 9 || IK.H > 11;
   function zoomBtn() {
-    if (!bigMap()) return;
-    btn(R.zoom === 'fit' ? '拡大表示' : '全体表示', '', () => { R.zoom = R.zoom === 'fit' ? 'near' : 'fit'; R.layout(); refresh(); if (R.zoom === 'near') { const c = sel ? R.unitCenter(sel) : R.center(s.hq.q, s.hq.r); R.focus(c.x, c.y, true); } });
+    const lo = R.zoomMin();
+    btn('－', 'zm', () => { R.setZoom(R.zi - 1); refresh(); }, R.zi <= lo);
+    btn(R.zoomName(), 'zl', () => { R.setZoom(2); refresh(); }, R.zi === 2);   // 押すと標準に戻る
+    btn('＋', 'zm', () => { R.setZoom(R.zi + 1); refresh(); }, R.zi >= 4);
   }
   function deselect() { mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
   const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
@@ -171,7 +180,7 @@
     const w = ws.find(x => x.id === wsel); targets = tw[wsel] || []; forecast = {};
     for (const t of targets) {
       const pv = E.preview(s, u, pos, t, w);
-      let txt = (pv.weak ? '弱点! ' : '') + Math.round(pv.acc * 100) + '% -' + Math.min(pv.dmg, t.hp);
+      let txt = (pv.weak ? '弱点! ' : '') + Math.round(pv.acc * 100) + '%' + (E.spotted(s, w, u, t) ? '(観測)' : '') + ' -' + Math.min(pv.dmg, t.hp);
       if (pv.counter) txt += ' 反撃-' + pv.counter.dmg;
       if (pv.recoil) txt += ' 反動-' + pv.recoil;
       forecast[t.id] = txt;
@@ -313,7 +322,6 @@
     if (a[0] === 'm' && u) tween(u, from);
     refresh();
     if (a[0] === 's' && res && u) showSupply(u, res);
-    if (u && a[0] !== 'e') { const c = R.unitCenter(u); R.focus(c.x, c.y, false); }   // 広い地図: リプレイでも動いた部隊を追う
     if (a[0] === 'a' && res && u && t) showAttack(u, t, res);   // 弾道・命中・ダメージの演出もリプレイで出す
     timer = setTimeout(rpTick, 450 / rp.speed);
   }

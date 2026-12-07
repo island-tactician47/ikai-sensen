@@ -27,16 +27,26 @@
     }
   }
 
-  const NEAR = 22;
-  R.zoom = 'near';
+  // 倍率: 0=全体（広い地図は盤に収まる大きさ）、1〜4=大きさ 14／22（標準＝今までの大きさ）／32／44。小さい地図は標準が最小
+  const ZP = [0, 14, 22, 32, 44], ZSMALL = [1, 1, 1, 1.45, 2];
+  R.zi = 2;
+  R.zoomMin = () => (IK.W > 9 || IK.H > 11) ? 0 : 2;
+  R.zoomName = () => ['全体', '小', '標準', '大', '特大'][R.zi];
+  R.setZoom = function (zi) {
+    zi = Math.max(R.zoomMin(), Math.min(4, zi)); if (zi === R.zi) return false;
+    const b = cv.parentElement, fx = b ? (b.scrollLeft + b.clientWidth / 2) / W : 0.5, fy = b ? (b.scrollTop + b.clientHeight / 2) / Hh : 0.5;   // いま画面の真ん中にある所を保つ
+    R.zi = zi; R.layout();
+    if (b) { b.scrollLeft = Math.max(0, fx * W - b.clientWidth / 2); b.scrollTop = Math.max(0, fy * Hh - b.clientHeight / 2); }
+    return true;
+  };
   R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); R.layout(); };
   R.layout = function () {
     const w = Math.min(cv.parentElement.clientWidth || 390, 560), ah = cv.parentElement.clientHeight;   // 盤の高さは画面から決まる（ボタンが画面の外に出ない）
     size = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
     if (ah > 120) size = Math.min(size, Math.floor((ah - pad * 2) / (1.5 * (IK.H - 1) + 2) * 10) / 10);
     const big = IK.W > 9 || IK.H > 11;   // 広い地図: 「拡大」は小さい地図と同じ大きさで描いて盤をスクロール、「全体」は全部が入る大きさ（最小 8）
-    if (big && R.zoom !== 'fit') size = NEAR; else if (big) size = Math.max(6, size);
-    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', big);
+    if (big) size = R.zi === 0 ? Math.max(6, size) : ZP[R.zi]; else size = Math.floor(size * ZSMALL[Math.max(2, R.zi)] * 10) / 10;
+    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', big || R.zi > 2);
     W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
     Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
     dpr = Math.min(window.devicePixelRatio || 1, 2);

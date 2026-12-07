@@ -36,17 +36,17 @@ IK.VERSION = '0.6';
     rifle:    { name: '小銃',     rmin: 2, rmax: 3, atk: 4, acc: 0.70, pierce: 0 },
     cannon:   { name: '戦車砲',   rmin: 2, rmax: 3, atk: 8, acc: 0.75, pierce: 3, cost: 'ammo' },
     mg:       { name: '機銃',     rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
-    howitzer: { name: '榴弾砲',   rmin: 2, rmax: 4, atk: 9, acc: 0.65, pierce: 4, cost: 'ammo', moveFire: false },
-    sniperrifle:{ name: '狙撃銃', rmin: 3, rmax: 5, atk: 9, acc: 0.80, pierce: 2, cost: 'ammo', moveFire: false },
+    howitzer: { name: '榴弾砲', spot: true,   rmin: 2, rmax: 4, atk: 9, acc: 0.65, pierce: 4, cost: 'ammo', moveFire: false },
+    sniperrifle:{ name: '狙撃銃', spot: true, rmin: 3, rmax: 5, atk: 9, acc: 0.80, pierce: 2, cost: 'ammo', moveFire: false },
     atmissile:{ name: '対戦車ミサイル', rmin: 2, rmax: 3, atk: 9, acc: 0.75, pierce: 5, cost: 'ammo', vsFly: 0.3 },
-    mortar:   { name: '迫撃砲',   rmin: 2, rmax: 3, atk: 6, acc: 0.65, pierce: 1, cost: 'ammo', moveFire: false },
+    mortar:   { name: '迫撃砲', spot: true,   rmin: 2, rmax: 3, atk: 6, acc: 0.65, pierce: 1, cost: 'ammo', moveFire: false },
     smg:      { name: '短機関銃', rmin: 1, rmax: 2, atk: 4, acc: 0.80, pierce: 1 },
     knife:    { name: '格闘ナイフ', rmin: 1, rmax: 1, atk: 4, acc: 0.85, pierce: 0, recoil: 0.2, melee: true },
     bigcannon:{ name: '重戦車砲', rmin: 1, rmax: 2, atk: 11, acc: 0.75, pierce: 5, cost: 'ammo' },
     pistol:   { name: '拳銃',     rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
-    rocket:   { name: 'ロケット', rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
+    rocket:   { name: 'ロケット', spot: true, rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
     gun:      { name: '機関砲',   rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
-    barrage:  { name: '多連装弾', rmin: 2, rmax: 4, atk: 7, acc: 0.60, pierce: 2, cost: 'ammo', moveFire: false },
+    barrage:  { name: '多連装弾', spot: true, rmin: 2, rmax: 4, atk: 7, acc: 0.60, pierce: 2, cost: 'ammo', moveFire: false },
     aagun:    { name: '対空砲',   rmin: 1, rmax: 3, atk: 4, acc: 0.80, pierce: 1, vsFly: 1.8, vsGround: 0.5 },
     dronegun: { name: '小型銃',   rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     // 王国軍
@@ -100,16 +100,16 @@ IK.VERSION = '0.6';
     inf:   { side: 'blue', name: '歩兵',     kind: 'foot', vis: 3, hp: 20, mov: 3, armor: 0, ability: 'dig', weapons: ['bayonet', 'rifle'], ammo: 99, fuel: 99, cost: 1, front: 2 },
     mech:  { side: 'blue', name: '機械化歩兵', kind: 'veh',  vis: 3, hp: 24, mov: 5, armor: 2, ability: 'charge', weapons: ['gun', 'rifle'], ammo: 99, fuel: 14, cost: 2, front: 2, noTank: true },
     tank:  { side: 'blue', name: '戦車',     kind: 'veh',  vis: 3, hp: 28, mov: 4, armor: 4, ability: 'charge', weapons: ['cannon', 'mg'], ammo: 6,  fuel: 16, cost: 3, front: 3, noTank: true },
-    art:   { side: 'blue', name: '自走砲',   kind: 'veh',  vis: 2, hp: 16,  mov: 2, armor: 1, ability: 'barrage', weapons: ['howitzer', 'pistol'], ammo: 4,  fuel: 12, cost: 3, front: 0, noTank: true },
+    art:   { side: 'blue', name: '自走砲',   kind: 'veh',  vis: 2, hp: 16,  mov: 2, armor: 1, ability: 'barrage', weapons: ['howitzer', 'pistol'], ammo: 5,  fuel: 12, cost: 3, front: 0, noTank: true },
     mlrs:  { side: 'blue', name: 'ロケット砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 0, ability: 'barrage', weapons: ['barrage', 'pistol'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true },
     aa:    { side: 'blue', name: '対空車',   kind: 'veh',  vis: 3, hp: 18,  mov: 4, armor: 2, weapons: ['aagun', 'mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true },
-    heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 5,  fuel: 14, fly: true, cost: 3, front: 1 },
-    scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
-    drone: { side: 'blue', name: 'ドローン', kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
-    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 5, fuel: 99, cost: 3, front: 0 },
+    heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 6,  fuel: 14, fly: true, cost: 3, front: 1 },
+    scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, spotter: true, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
+    drone: { side: 'blue', name: 'ドローン', kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
+    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 3, front: 0 },
     atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, ability: 'dig', weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
     mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
-    commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
+    commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
     heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 3, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
     supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, cost: 3, front: 1 },
@@ -422,11 +422,15 @@ IK.VERSION = '0.6';
     raid:      { name: '強襲',     base: 12, turns: 12, enemyMul: 1.05, text: '敵の司令部（赤いマス）を占領する。地上部隊がそのマスでターンを終えれば勝ち' },
   };
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
+  // 観測射撃: 味方の観測役（spotter）の視界に標的がいると、spot の武器（砲・狙撃銃・ロケット）の命中が上がる。命中の計算は E.accOf だけ
+  IK.SPOT_ACC = 0.15;
+  IK.COUNTER_MAX = 0.4;   // 対策を選ぶ割合の上限（選ぶ部隊のうち）
+  IK.COUNTER = 1;   // 難・極の敵が、自軍の偏りに対策を混ぜる（0 で無効。検査で効果を測るため）
   IK.DIFF = {
     easy:    { name: '易',   enemy: 0.7, boss: 0, mult: 0.5, ai: 0, elite: 0, text: 'こちら有利' },
     normal:  { name: '普通', enemy: 1.0, boss: 0, mult: 1.0, ai: 1, elite: 0, text: '公平' },
-    hard:    { name: '難',   enemy: 1.1, boss: 1, mult: 1.5, ai: 2, elite: 0.3, defMul: 1.2, text: '不利・ボスが出る' },
-    extreme: { name: '極',   enemy: 1.35, boss: 2, mult: 2.0, ai: 2, elite: 1, defMul: 1.25, text: '大幅に不利・強化ボス' },
+    hard:    { name: '難',   enemy: 1.1, boss: 1, mult: 1.5, ai: 2, elite: 0.3, counter: 1, defMul: 1.2, text: '不利・ボスが出る' },
+    extreme: { name: '極',   enemy: 1.35, boss: 2, mult: 2.0, ai: 2, elite: 1, counter: 1, defMul: 1.25, text: '大幅に不利・強化ボス' },
   };
   // 日替わりチャレンジ: 日付でシード・ミッション・イベント・編成が決まる（全員同じ。強化なし）。報酬は 1 日 1 回
   IK.DAILY = { base: 6, streakStep: 2, streakMax: 5, cap: 16, maxUnits: 6 };

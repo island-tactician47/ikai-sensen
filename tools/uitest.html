@@ -512,6 +512,62 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     su.units = su.units.filter(u => u.side === 'blue'); const sp = H.ring(tk, 1, 1).find(p => H.inMap(p.q, p.r) && !E.unitAt(su, p.q, p.r) && su.tiles[H.key(p.q, p.r)] !== 'water'); ft.q = sp.q; ft.r = sp.r; ft.dorm = false; su.units.push(ft); IK.ui.refresh();
     tap(tk.q, tk.r); await sleep(30); const fc0 = JSON.stringify(dbg().forecast || {}); button('特殊：突撃'); await sleep(30); const fc1 = JSON.stringify(dbg().forecast || {}); ok(fc0 !== '{}' && fc0 !== fc1, '特殊能力: 発動すると、赤枠の予想（ダメージ）が更新される'); IK.ui.home(); await sleep(30);
   }
+  { // v0.7.4 特殊能力の取り消し・倍率・リプレイのカメラ
+    const dk = [{ type: 'tank', upg: {} }, { type: 'inf', upg: {} }];
+    const mk = () => { const s = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none' }); s.units = s.units.filter(u => u.side === 'blue'); return s; };
+    { const s = mk(), t = s.units.find(u => u.type === 'tank'), a0 = t.abil, cd0 = t.cd || 0, q0 = t.q, r0 = t.r;
+      ok(E.ability(s, t) && t.abil === a0 - 1 && !!t.buf, '特殊能力: 使うと回数が減って効果が付く');
+      ok(E.undo(s, t) && t.abil === a0 && (t.cd || 0) === cd0 && !t.buf && t.q === q0 && t.r === r0, '特殊能力: 移動前でも「取り消し」で使用回数ごと戻る');
+      ok(!E.undo(s, t), '特殊能力: 戻したあとの取り消しは何も起きない'); ok(E.ability(s, t), '特殊能力: 戻したあと、もう一度使える'); }
+    { const s = mk(), t = s.units.find(u => u.type === 'tank'), a0 = t.abil, ok0 = Object.keys(E.reach(s, t)).find(k => k !== E.key?.(t.q, t.r)); const to = E.reachList ? null : null;
+      E.ability(s, t); const cells = Object.keys(E.reach(s, t)); const k = cells.find(c => { const [q, r] = c.split(',').map(Number); return (q !== t.q || r !== t.r) && !E.unitAt(s, q, r); }); const [mq, mr] = k.split(',').map(Number); E.move(s, t, mq, mr);
+      ok(E.undo(s, t) && t.abil === a0 && !t.buf, '特殊能力: 使ってから移動しても、取り消しで両方戻る'); }
+    { const s = mk(), t = s.units.find(u => u.type === 'tank'); E.ability(s, t); E.wait(s, t); ok(!E.undo(s, t), '特殊能力: 行動済みになったあとは取り消せない'); ok(!t.abUndo, '特殊能力: 待機したら取り消しの記録は消える（次のターンへ持ち越さない）'); }
+    { const s = mk(), t = s.units.find(u => u.type === 'tank'), fb = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none' }).units.find(u => u.side === 'red'); E.ability(s, t); E.undo(s, t); E.ability(s, t);
+      const rp = E.replayTo(s.log, s.opts, s.log.length); ok(rp.units.find(u => u.id === t.id).abil === t.abil && !!rp.units.find(u => u.id === t.id).buf === !!t.buf, '特殊能力: 使う→取り消し→使う のリプレイが元と一致する'); }
+    // 画面: 取り消しボタン（移動前の特殊能力）と確認（行動済みになる能力）
+    IK.ui.begin({ seed: 12, mission: 'annihilate', diff: 'easy', deck: [{ type: 'tank', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }, false); await sleep(60); const su = dbg().s, tk = su.units.find(u => u.side === 'blue' && u.type === 'tank'); su.units = su.units.filter(u => u.side === 'blue'); IK.ui.refresh();
+    tap(tk.q, tk.r); await sleep(30); const ab0 = tk.abil; ok(button('特殊：突撃'), '画面: 特殊能力のボタンがある'); await sleep(30);
+    ok(tk.abil === ab0 - 1 && !!document.querySelector('#btns button') && [...document.querySelectorAll('#btns button')].some(b => b.textContent === '特殊を取り消す'), '画面: 移動前に特殊能力を使うと「特殊を取り消す」が出る');
+    button('特殊を取り消す'); await sleep(30); ok(tk.abil === ab0 && !tk.buf, '画面: 「特殊を取り消す」で使用回数と効果が戻る');
+    const inf = su.units.find(u => u.type === 'inf'); tap(inf.q, inf.r); await sleep(30); ok(button('特殊：塹壕') && document.getElementById('ov').classList.contains('on'), '画面: 行動済みになる能力は使う前に確認が出る'); const ia = inf.abil; document.getElementById('no').click(); await sleep(20); ok(inf.abil === ia && !inf.done, '画面: 確認で「やめる」と何も起きない'); IK.ui.home(); await sleep(30);
+    // 倍率: 標準が真ん中。広い地図は全体まで縮小、小さい地図は標準から拡大。いま見ている所を保つ
+    IK.ui.begin({ seed: 5, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none', size: 'L' }, false); await sleep(60); const R = IK.render, bd = $('board'), cvs = $('cv');
+    ok(R.zi === 2 && R.zoomName() === '標準' && R.zoomMin() === 0, '倍率: 始まりは標準（広い地図は全体まで縮小できる）');
+    bd.scrollLeft = 120; bd.scrollTop = 160; const mx = (bd.scrollLeft + bd.clientWidth / 2) / cvs.offsetWidth, my = (bd.scrollTop + bd.clientHeight / 2) / cvs.offsetHeight;
+    R.setZoom(3); const mx2 = (bd.scrollLeft + bd.clientWidth / 2) / cvs.offsetWidth, my2 = (bd.scrollTop + bd.clientHeight / 2) / cvs.offsetHeight; ok(Math.abs(mx - mx2) < 0.03 && Math.abs(my - my2) < 0.03, '倍率: 拡大しても、画面の真ん中の所が変わらない');
+    ok(R.setZoom(4) && !R.setZoom(5) && R.zi === 4, '倍率: 特大が最大'); R.setZoom(0); ok(cvs.getBoundingClientRect().width <= bd.clientWidth + 2, '倍率: 全体では盤に収まる'); R.setZoom(2);
+    ok([...document.querySelectorAll('#btns button')].map(b => b.textContent).join('|').includes('－|標準|＋'), '倍率: 「－ 標準 ＋」のボタンが出る'); IK.ui.home(); await sleep(30);
+    IK.ui.begin({ seed: 5, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none' }, false); await sleep(60); ok(R.zi === 2 && R.zoomMin() === 2 && !R.setZoom(1), '倍率: 小さい地図は標準が最小'); ok(R.setZoom(3) && $('board').classList.contains('scroll'), '倍率: 小さい地図も拡大でき、盤がスクロールになる'); R.setZoom(2); IK.ui.home(); await sleep(30);
+  }
+  { // v0.7.5 観測射撃と、難・極の対策編成
+    const dk = [{ type: 'art', upg: {} }, { type: 'scout', upg: {} }, { type: 'inf', upg: {} }];
+    const mk = () => { const s = IK.battle.create({ seed: 9, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none' }); const bl = s.units.filter(u => u.side === 'blue'), rd = s.units.filter(u => u.side === 'red'); return { s, art: bl.find(u => u.type === 'art'), sc: bl.find(u => u.type === 'scout'), foe: rd[0], bl }; };
+    { const { s, art, sc, foe } = mk(); const how = E.weaponsOf(art).find(w => w.spot), mg = E.weaponsOf(sc)[0];
+      for (const u of s.units) if (u !== art && u !== sc && u !== foe) u.q = -50;   // 邪魔な部隊を遠ざける
+      art.q = 0; art.r = 0; foe.q = 6; foe.r = 0; sc.q = 30; sc.r = 30; s._vis = null;
+      const far = E.accOf(s, how, art, foe); ok(!E.spotted(s, how, art, foe), '観測: 観測役が遠いと効かない');
+      sc.q = 5; sc.r = 0; s._vis = null; const near = E.accOf(s, how, art, foe); ok(E.spotted(s, how, art, foe) && Math.abs(near - far - IK.SPOT_ACC) < 1e-9, '観測: 観測役の視界に標的がいると、砲の命中が +15% になる');
+      ok(!E.spotted(s, mg, sc, foe) && !E.spotted(s, how, art, undefined), '観測: 観測射撃でない武器・標的なしでは効かない');
+      const who = E.weaponsOf(foe)[0]; ok(!E.spotted(s, who, foe, art), '観測: 敵側は観測役を持たないので効かない');
+      ok(near <= IK.ACC_MAX, '観測: 命中の上限を超えない'); }
+    { // 易・普通の編成は対策の有無で変わらない。難・極は偏りに対策が混ざる
+      const comp = (diff, deck, cnt, sd) => { const old = IK.COUNTER; IK.COUNTER = cnt; const s = IK.battle.create({ seed: sd, mission: 'annihilate', diff, deck, event: 'none' }); IK.COUNTER = old; return s.units.filter(u => u.side === 'red').map(u => u.type).sort().join(',') + '|' + (s.counter || ''); };
+      const tk = [{ type: 'tank', upg: {} }, { type: 'tank', upg: {} }, { type: 'tank', upg: {} }, { type: 'tank', upg: {} }];
+      let same = true; for (let sd = 1; sd <= 12; sd++) for (const df of ['easy', 'normal']) if (comp(df, tk, 0, sd) !== comp(df, tk, 1, sd)) same = false; ok(same, '対策: 易・普通の敵の編成は、対策の有無で変わらない');
+      const cnt = (cnt, sd) => { const old = IK.COUNTER; IK.COUNTER = cnt; const s = IK.battle.create({ seed: sd, mission: 'annihilate', diff: 'hard', deck: tk, event: 'none' }); IK.COUNTER = old; return s; };
+      let on = 0, off = 0, cost1 = 0, cost0 = 0; const CT = ['mage', 'spider', 'catapult', 'ballista'];
+      for (let sd = 1; sd <= 30; sd++) { const a = cnt(1, sd), b = cnt(0, sd); for (const u of a.units) if (u.side === 'red' && CT.includes(IK.UNITS[u.type].elite || u.type)) on++; for (const u of b.units) if (u.side === 'red' && CT.includes(IK.UNITS[u.type].elite || u.type)) off++; cost1 += a.units.filter(u => u.side === 'red').reduce((x, u) => x + IK.UNITS[u.type].cost, 0); cost0 += b.units.filter(u => u.side === 'red').reduce((x, u) => x + IK.UNITS[u.type].cost, 0); }
+      ok(on > off * 1.2, '対策: 戦車ばかりの編成に、難では対装甲の敵が増える (' + off + '→' + on + ')'); ok(Math.abs(cost1 - cost0) / cost0 < 0.12, '対策: 敵の総コストはほとんど変わらない (' + cost0 + '→' + cost1 + ')');
+      ok(cnt(1, 3).counter === 'armor' && !cnt(1, 3).units.some(u => false), '対策: 作戦説明に出すための対策の種類が記録される');
+      const mix = [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'art', upg: {} }, { type: 'heli', upg: {} }]; ok(!IK.battle.counterOf(mix), '対策: 偏りのない編成には対策が入らない'); ok(!!IK.battle.counterOf(tk) && IK.battle.counterOf(tk).p <= IK.COUNTER_MAX + 1e-9, '対策: 対策を選ぶ割合は上限以下');
+      let ass = 0, spi = 0, gi = 0; for (let sd = 1; sd <= 80; sd++) { const s = IK.battle.create({ seed: sd, mission: 'annihilate', diff: 'normal', deck: [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }, { type: 'art', upg: {} }], event: 'none' }); if (s.tend && (s.tend.name === '奇襲' || s.tend.name === '巨獣')) for (const u of s.units) if (u.side === 'red') { if (u.type === 'assassin') ass++; if (u.type === 'spider') spi++; if (u.type === 'giant') gi++; } }
+      ok(ass + spi + gi > 0, '敵の傾向: 奇襲・巨獣のときに、暗殺者・大蜘蛛・巨人が出る (' + ass + '/' + spi + '/' + gi + ')'); }
+    // 画面: 予想に「観測」と出る
+    IK.ui.begin({ seed: 12, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none' }, false); await sleep(60); const su = dbg().s, ar = su.units.find(u => u.side === 'blue' && u.type === 'art'), scu = su.units.find(u => u.side === 'blue' && u.type === 'scout'), fo = su.units.find(u => u.side === 'red');
+    su.units = su.units.filter(u => u.side === 'blue').concat([fo]); ar.q = 3; ar.r = 4; fo.q = 6; fo.r = 4; fo.dorm = false; scu.q = 5; scu.r = 4; su._vis = null; IK.ui.refresh();
+    tap(ar.q, ar.r); await sleep(30); const fc = JSON.stringify(dbg().forecast || {}); ok(fc.includes('観測'), '画面: 観測役の視界の標的には、予想に「観測」と出る ' + fc.slice(0, 60)); IK.ui.home(); await sleep(30);
+  }
   // --- 3. 補給部隊
   const mkh = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s.stats.enemyCost = 1; return s; };
   { let s = mkh(); const sp = E.spawn(s, 'supply', 4, 5), a = E.spawn(s, 'art', 4, 4), t = E.spawn(s, 'tank', 5, 5), far = E.spawn(s, 'inf', 4, 9);
@@ -586,8 +642,8 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
   { const g = M.get(); ok(await setPick('size', '大'), '画面: 広さ「大」を選べる'); await sleep(30); ok(M.get().size === 'L', '画面: 選んだ広さが保存される');
     const goBtn = $('go'); goBtn.click(); await sleep(60); const ts = dbg().s; ok(ts && ts.opts.size === 'L' && IK.W === 22, '画面: 出撃すると選んだ広さで始まる'); IK.ui.closeOverlay();
     const board = $('board'), cv = $('cv'); ok(board.classList.contains('scroll') && cv.getBoundingClientRect().width > board.clientWidth + 10, '画面: 広い地図は盤がスクロールできる（キャンバスが盤より大きい）');
-    IK.render.zoom = 'fit'; IK.render.layout(); ok(cv.getBoundingClientRect().width <= board.clientWidth + 2, '画面: 全体表示では盤に収まる');
-    IK.render.zoom = 'near'; IK.render.layout(); IK.render.focus(cv.getBoundingClientRect().width, cv.getBoundingClientRect().height, true); ok(board.scrollLeft >= 0 && board.scrollTop > 0, '画面: 指定位置までスクロールできる');
+    IK.render.zi = 0; IK.render.layout(); ok(cv.getBoundingClientRect().width <= board.clientWidth + 2, '画面: 全体表示では盤に収まる');
+    IK.render.zi = 2; IK.render.layout(); IK.render.focus(cv.getBoundingClientRect().width, cv.getBoundingClientRect().height, true); ok(board.scrollLeft >= 0 && board.scrollTop > 0, '画面: 指定位置までスクロールできる');
     let threw = null; try { IK.render.draw(ts, { vis: E.visSet(ts, 'blue'), viewSide: 'blue' }); } catch (e) { threw = e; } ok(!threw, '画面: 広い地図を描いても例外が出ない');
     const mid = P(10, 20), c = IK.render.center(mid.q, mid.r), b = cv.getBoundingClientRect(), pk = IK.render.pick(b.left + c.x * b.width / parseFloat(cv.style.width), b.top + c.y * b.height / parseFloat(cv.style.height));
     ok(pk && pk.q === mid.q && pk.r === mid.r, '画面: 広い地図でも、タップした位置のマスを正しく選べる');

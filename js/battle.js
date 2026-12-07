@@ -141,19 +141,37 @@
   }
 
   // ---- 敵編成
+  // 難・極の編成の個性: 自軍が同じ種類（装甲・空・歩兵・砲兵）に偏っているほど、敵が対策の部隊を混ぜる。敵の総コストは変えず、選ぶ種類の重みだけを動かす
+  // （追加の乱数は難・極のときだけ使う。易・普通の編成は変わらない）
+  const COUNTERS = { armor: ['mage', 'spider', 'catapult', 'ballista'], air: ['wyvern', 'griffon', 'ranger', 'mage'], foot: ['wolf', 'knight', 'assassin'], arty: ['wolf', 'wyvern', 'assassin', 'spider'] };
+  const EXTRA_W = { assassin: 1.2, giant: 0.8, spider: 1.2 };   // 基本の編成には入れず、傾向（奇襲・巨獣）か対策のときだけ出る敵
+  B.counterOf = function (deck) {
+    const sh = { armor: 0, air: 0, foot: 0, arty: 0 }; let tot = 0;
+    for (const e of deck || []) {
+      const d = IK.UNITS[e && e.type]; if (!d || d.side !== 'blue' || d.noDeck) continue;
+      const b = IK.UNITS[d.elite || e.type], cls = b.kind === 'air' ? 'air' : b.kind === 'foot' ? 'foot' : (b.armor >= 2 ? 'armor' : 'arty');
+      sh[cls] += b.cost; tot += b.cost;
+    }
+    if (!tot) return null;
+    const cls = Object.keys(sh).sort((x, y) => sh[y] - sh[x])[0], share = sh[cls] / tot;
+    if (share <= 0.4) return null;   // 混成（偏りが 4 割以下）には対策を入れない
+    return { cls, types: COUNTERS[cls], share, p: Math.min(IK.COUNTER_MAX, 0.8 * (share - 0.4) + 0.04) };   // 偏りが大きいほど、最大で選ぶ部隊の COUNTER_MAX まで対策を選ぶ
+  };
   const BASE_W = { skel: 3, guard: 1.5, wolf: 1.5, catapult: 1, knight: 2, ranger: 1, mage: 2, healer: 1, ballista: 1.5, golem: 1, wyvern: 1.5, griffon: 1.2, dragon: 1 };
   // eliteRate: 上位が混ざる率（1=すべて上位）。0 のときは乱数を余分に使わない（既存の seed の編成が変わらない）
-  function compose(s, budget, tendency, eliteRate) {
+  function compose(s, budget, tendency, eliteRate, counter) {
     const out = [], has = {}; let rem = budget; eliteRate = eliteRate || 0;
     const zz = B.zoneOf(s), maxN = zz.groups ? zz.maxEnemy : 60;   // 敵の数の上限（広い地図は塊の数に応じて）
     if (eliteRate >= 1) rem = Math.max(rem, 3);   // 最も安い上位のコスト。予算が足りなくても敵が 0 体にならない
     const cost = t => (eliteRate >= 1 && IK.ELITE_OF[t]) ? D(IK.ELITE_OF[t]).cost : D(t).cost;
     for (let g = 0; g < maxN; g++) {
-      const opts = Object.keys(BASE_W).filter(t => cost(t) <= rem && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
+      const opts = Object.keys(BASE_W).concat(Object.keys(EXTRA_W).filter(t => tendency.w[t] !== undefined || (counter && counter.types.includes(t)))).filter(t => cost(t) <= rem && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
       if (!opts.length) break;
-      const w = t => BASE_W[t] * (tendency.w[t] !== undefined ? tendency.w[t] : 1);
-      let x = E.rand(s) * opts.reduce((a, t) => a + w(t), 0), type = opts[0];
-      for (const t of opts) { x -= w(t); if (x <= 0) { type = t; break; } }
+      const w = t => (BASE_W[t] !== undefined ? BASE_W[t] : EXTRA_W[t]) * (tendency.w[t] !== undefined ? tendency.w[t] : 1);
+      let pool = opts;
+      if (counter && E.rand(s) < counter.p) { const co = opts.filter(t => counter.types.includes(t)); if (co.length) pool = co; }   // 対策を選ぶ番
+      let x = E.rand(s) * pool.reduce((a, t) => a + w(t), 0), type = pool[0];
+      for (const t of pool) { x -= w(t); if (x <= 0) { type = t; break; } }
       let real = type;
       if (eliteRate > 0 && IK.ELITE_OF[type] && D(IK.ELITE_OF[type]).cost <= rem && (eliteRate >= 1 || E.rand(s) < eliteRate)) real = IK.ELITE_OF[type];
       out.push(real); has[type] = (has[type] || 0) + 1; rem -= D(real).cost;
@@ -268,7 +286,8 @@
     }
     let rb = 0; // 増援イベント: 予算の 25% を 3 ターン目の増援に回す（総量は変えない）
     if (s.opts.event === 'reinforce' || s.opts.event === 'airraid') { rb = budget * 0.25; budget -= rb; }
-    const list = compose(s, Math.max(2, budget), tend, diff.elite);
+    const counter = diff.counter && IK.COUNTER ? B.counterOf(s.opts.deck) : null; s.counter = counter ? counter.cls : null;   // 難・極: 自軍の偏りへの対策（作戦説明に出す）
+    const list = compose(s, Math.max(2, budget), tend, diff.elite, counter);
     const anchors = [flag, s.bossId ? E.get(s, s.bossId) : null].filter(Boolean);   // 旗艦・ボスは最初の塊の中心に置く
     if (M.hold) {
       const first = Math.ceil(list.length * 0.4);
@@ -278,7 +297,7 @@
       rest.forEach((t, i) => { const w = s.waves.find(x => x.turn === turns[i % turns.length] && !x.boss); if (w) w.types.push(t); else s.waves.push({ turn: turns[i % turns.length], types: [t] }); });
     } else if (z.groups) placeGroups(s, list, z, anchors, null);
     else list.forEach(t => { if (!placeEnemy(s, t, 3)) s.stats.dropped++; });
-    if (s.opts.event === 'reinforce') s.waves.push({ turn: Math.round(3 * z.turns), types: compose(s, Math.max(2, rb), tend, diff.elite), event: true });
+    if (s.opts.event === 'reinforce') s.waves.push({ turn: Math.round(3 * z.turns), types: compose(s, Math.max(2, rb), tend, diff.elite, counter), event: true });
     if (s.opts.event === 'airraid') s.waves.push({ turn: Math.round(3 * z.turns), types: Array.from({ length: Math.max(2, Math.min(8, Math.round(rb / D('wyvern').cost))) }, (_, i) => (diff.elite > 0.5 && i % 3 === 2 ? 'griffon' : 'wyvern')), event: true });
     s.tend = tend; s.flagUnit = flag;
     setupMission(s);

@@ -25,7 +25,7 @@
     const ammo = d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : null;
     const bonus = (v, b, unit) => b ? ' <span class="up">(' + v + '+' + b + (unit || '') + ')</span>' : '';
     const feat = [];
-    if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない');
+    if (d.spotter) feat.push('観測役（視界内の標的への砲・狙撃銃・ロケットの命中 +' + Math.round(IK.SPOT_ACC * 100) + '%）'); if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない');
     if (d.ability) feat.push('特殊能力「' + IK.ABILITIES[d.ability].name + '」：' + IK.ABILITIES[d.ability].text + (IK.ABILITIES[d.ability].cd ? '（再使用まで' + IK.ABILITIES[d.ability].cd + 'ターン）' : ''));
     if (d.supplier) feat.push('補給：行動で、隣り合う味方を1体選び、弾薬・燃料を満タンにしてHPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
@@ -35,7 +35,7 @@
       const w = IK.WEAPONS[id], acc = Math.min(IK.ACC_MAX, w.acc + accAdd), atk = Math.round(w.atk * am * 10) / 10, tags = [];
       if (w.melee) tags.push('白兵'); if (w.recoil) tags.push('反動' + Math.round(w.recoil * 100) + '%（当てたダメージの分だけ自分も受ける）');
       if (w.cost === 'ammo') tags.push('弾薬を消費'); if (w.cost === 'mp') tags.push('魔力を消費'); if (w.moveFire === false) tags.push('移動後は撃てない');
-      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.vsGround) tags.push('地上に×' + w.vsGround);
+      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.spot) tags.push('観測射撃'); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.vsGround) tags.push('地上に×' + w.vsGround);
       return '<div class="wp"><div class="wn"><b>' + esc(w.name) + '</b><span>射程 ' + rng(w) + '　命中 ' + Math.round(acc * 100) + '%' + (accAdd ? ' <span class="up">(+' + Math.round(accAdd * 100) + ')</span>' : '') + '　攻撃 ' + atk + '</span></div>' +
         (tags.length ? '<div class="mut">' + tags.join('・') + '</div>' : '') + '</div>';
     }).join('');
@@ -280,6 +280,7 @@
       '<h3>ミッション</h3><p>占領：砦をすべて確保。殲滅：敵を全滅。旗艦撃破：敵の旗艦を倒す（難以上はボス）。防衛：指定ターン耐える。<br>敗北：本陣のマスで敵の地上部隊にターンを終えられる／全滅／ターン切れ。<b>飛行部隊は占領できません。</b></p>' +
       '<h3>投了</h3><p>勝ち目がなければ投了できます。得られる戦勝点は、勝利の基本点の1/4×進行率です。</p>' +
       '<h3>ボス</h3><p>複数マスにまたがる巨大な敵。黄色い点の弱点に射程が届く位置から撃つと大ダメージです。ヒュドラは首が切れるほど弱まりますが、2ターンごとに1本再生します。浮遊城は動きませんが、ワイバーンを呼びます。</p>' +
+      '<h3>観測射撃</h3><p>偵察車・ドローン・特殊部隊は「観測役」。その視界の中の標的には、砲・狙撃銃・ロケットの命中が上がります（予想に「観測」と出ます）。観測役が前に出て、砲兵が後ろから撃つ使い方が活きます。</p>' +
       '<h3>戦場イベント</h3><p>濃霧：全部隊の視界が1減る。嵐：飛行部隊は命中が下がり、移動も1減る。増援：3ターン目に敵の増援が来る。</p>' +
       '<h3>日替わり・連戦</h3><p>日替わり：日付で条件（ミッション・イベント・編成）が決まる、全員同じ挑戦です。強化なしの固定編成で戦い、1日1回、初めて勝つと戦勝点がもらえます（連続日数でボーナス）。連戦：現在の編成で戦いを勝ち進みます。部隊は消耗したまま次へ進み、勝つたびに報酬を3つから選びます。負けるかあきらめると終了で、勝った数に応じた戦勝点が入ります。</p>' +
       '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。橋は川を渡れます。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +

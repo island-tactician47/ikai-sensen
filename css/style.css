@@ -120,3 +120,7 @@ details.tro .card{background:none;border:0;padding:0;margin:0}
 #ov .seedin{width:100%;box-sizing:border-box;background:#161a22;color:#e8ecf5;border:1px solid #34405a;border-radius:8px;padding:10px;font-size:18px;text-align:center}
 .home .sect+.big,.home .big+.grid2,.home .grid2+.sect{margin-top:8px}
 .home .camp{margin-bottom:8px}
+
+/* 倍率ボタン（－ 標準 ＋） */
+#btns button.zm{flex:0 0 auto;min-width:44px;padding:0 10px;font-size:18px;font-weight:700}
+#btns button.zl{flex:0 0 auto;min-width:56px;padding:0 8px;font-size:13px;font-weight:400;color:#b9c1d4}

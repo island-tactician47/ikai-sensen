@@ -42,7 +42,13 @@
   const evOf = s => (s.opts && s.opts.event) || 'none';
   E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0) - (evOf(s) === 'rain' && !D(u).fly ? 1 : 0) + (!D(u).fly ? ((cmdOf(s, u) || {}).mov || 0) : 0));
   const cmdOf = (s, u) => (u.side === 'blue' && s.opts && s.opts.cmd && IK.COMMANDERS[s.opts.cmd]) || null;   // 指揮官（自軍だけ）
-  E.accOf = (s, w, a, t) => Math.min(IK.ACC_MAX, (w.acc + (a.accAdd || 0) + ((cmdOf(s, a) || {}).acc || 0) + ((a.buf && a.buf.acc) || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1) * (evOf(s) === 'rain' ? IK.RAIN_ACC : 1) * (t && t.buf && t.buf.evade ? 1 - t.buf.evade : 1));
+  // 観測射撃: 同じ側の観測役（spotter）の視界に標的がいるか。標的が分かるときだけ（表示用の標的なしの呼び出しでは数えない）
+  E.spotted = (s, w, a, t) => {
+    if (!w.spot || !t) return false;
+    for (const o of s.units) if (o !== a && o.side === a.side && o.hp > 0 && D(o).spotter && E.unitDist(o, o.from || o, t) <= E.visOf(s, o)) return true;   // 視界と同じく、確定前の移動は元の位置で数える（動いて覗いて取り消す、をさせない）
+    return false;
+  };
+  E.accOf = (s, w, a, t) => Math.min(IK.ACC_MAX, (w.acc + (E.spotted(s, w, a, t) ? IK.SPOT_ACC : 0) + (a.accAdd || 0) + ((cmdOf(s, a) || {}).acc || 0) + ((a.buf && a.buf.acc) || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1) * (evOf(s) === 'rain' ? IK.RAIN_ACC : 1) * (t && t.buf && t.buf.evade ? 1 - t.buf.evade : 1));
   E.headsMul = u => { const d = D(u); return d.heads ? Math.max(1 / d.heads, u.heads / d.heads) : 1; };
 
   function passable(type, terr) {
@@ -240,21 +246,24 @@
   // 移動の確定: 取り消せなくなり、視界が新しい位置から更新される
   E.confirm = function (s, u) { if (!u.from) return false; log(s, ['c', u.id]); u.from = null; return true; };
   E.undo = function (s, u) {
-    if (!u.from) return false;
+    if (u.done || (!u.from && !u.abUndo)) return false;
     log(s, ['u', u.id]);
-    u.q = u.from.q; u.r = u.from.r; u.fuel = u.from.fuel; u.moved = false; u.from = null; return true;
+    if (u.abUndo) { const ab = u.abUndo; u.abil = Number.isFinite(ab.abil) ? ab.abil : (u.abil || 0) + 1; u.cd = Number.isFinite(ab.cd) ? ab.cd : 0; u.buf = null; u.abUndo = null; }   // 特殊能力も、使う前に戻す
+    if (u.from) { u.q = u.from.q; u.r = u.from.r; u.fuel = u.from.fuel; u.moved = false; u.from = null; }
+    return true;
   };
   // 特殊能力（自軍の手番・未行動の部隊。残り回数と再使用までのターンがあるとき）。ログ ['x', id]
   E.canAbility = function (s, u) { const d = D(u); return !!(d.ability && u.side === s.side && !s.winner && !u.done && (u.abil || 0) > 0 && !(u.cd > 0) && !u.buf); };
   E.ability = function (s, u) {
     if (!E.canAbility(s, u)) return false;
     const ab = IK.ABILITIES[D(u).ability];
+    if (!ab.ends) u.abUndo = { abil: u.abil, cd: u.cd || 0 };   // 取り消しで、移動と一緒に使用回数・再使用までのターンも戻す（行動済みになる能力は取り消せない）
     u.abil--; u.cd = ab.cd || 0; u.buf = Object.assign({ kind: ab.kind }, ab.buf);
     log(s, ['x', u.id]);
     if (ab.ends) { u.done = true; u.from = null; }
     return true;
   };
-  E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; };
+  E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; u.abUndo = null; };
   // 補給部隊の行動（攻撃の代わり）: 隣り合う味方を 1 体選んで、弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
   const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
   E.supplyTargets = function (s, u, pos) {
@@ -302,7 +311,7 @@
         }
       }
     }
-    if (a.buf && a.buf.kind === 'att') a.buf = null;   // 攻撃用の特殊能力は次の攻撃で使い切る
+    if (a.buf && a.buf.kind === 'att') a.buf = null; a.abUndo = null;   // 攻撃用の特殊能力は次の攻撃で使い切る
     if (!res.selfKilled && !res.counterKilled) { a.done = true; a.from = null; }
     for (const x of [a, t]) if (x.hp > 0 && s.units.includes(x)) { const n = E.cutHeads(x); if (x === t) res.cut = Math.max(res.cut, n); }
     E.checkWin(s);
@@ -427,7 +436,7 @@
     for (const u of s.units) {
       if (u.side !== side) continue;
       const d = D(u);
-      u.done = false; u.moved = false; u.from = null;
+      u.done = false; u.moved = false; u.from = null; u.abUndo = null;
       if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
       const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
