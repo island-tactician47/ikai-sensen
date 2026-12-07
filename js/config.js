@@ -192,7 +192,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     });
     IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + 1,
       ammo: base.ammo < 99 ? base.ammo + 2 : base.ammo });
-    if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { charge: Math.max(1, base.beam.charge - 1), len: base.beam.len + 1 });   // チャージ武器の上位は、溜めが 1 ターン短く・射程が 1 マス長い（HP と装甲は一般の上位と同じ）
+    if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { len: base.beam.len + 1 });   // チャージ武器の上位は、射程が 1 マス長い（溜めの長さは元と同じ。HP と装甲は一般の上位と同じ）
     if (base.mp) IK.UNITS[id].mp = base.mp + 2;
     if (base.heal) IK.UNITS[id].heal = Math.round(base.heal * 1.5);
     IK.ELITE_OF[b] = id;
