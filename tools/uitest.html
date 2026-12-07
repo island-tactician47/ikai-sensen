@@ -652,6 +652,36 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     ok(g.owned.includes('supply') && !g.owned.includes('medic') && !g.owned.includes('engineer') && g.owned.filter(t => t === 'supply').length === 1, '移行: 工兵・衛生兵は補給部隊1種になる');
     ok(g.upg.supply && g.upg.supply.hp === 3 && g.upg.supply.acc === 1 && !g.upg.medic && !g.upg.engineer, '移行: 強化は大きいほうを引き継ぐ');
     ok(g.deck.filter(t => t === 'supply').length === 2 && !g.deck.includes('medic') && !g.deck.includes('engineer'), '移行: 編成の工兵・衛生兵も補給部隊に変わる'); M.reset(); }
+  // --- 4d. v0.10: ボスの砲塔（中・大マップ）と新ボス
+  { // ランダム戦（難・極、全部の広さ）にキャンペーン専用のボスは出ない／生成面のボスに砲塔がつく（広い面だけ）
+    let leak = 0; for (const sz of ['S', 'M', 'L']) for (const df of ['hard', 'extreme']) for (const ms of ['flagship', 'holdout', 'annihilate', 'defense']) for (let sd = 1; sd <= 6; sd++) {
+      const st = IK.battle.create({ seed: sd * 13, mission: ms, diff: df, size: sz, deck: IK.battle.autoDeck({ aseed: sd }, IK.START_OWNED.slice(), 20, 6) });
+      if (st.units.some(u => IK.UNITS[u.type].campOnly)) leak++; }
+    ok(leak === 0, 'ランダム戦の難・極にキャンペーン専用ボスは出ない（' + leak + ' 件）');
+    const big = IK.CAMPAIGN.find(c => c.gen && c.size !== 'S' && c.boss && IK.UNITS[c.boss].turrets);
+    if (big) { const st = IK.battle.create({ stage: big.id, deck: IK.battle.autoDeck({ aseed: 3 }, IK.START_OWNED.slice(), big.cap, big.slots) }); const bs = st.units.find(u => u.type === big.boss);
+      ok(!bs || (bs.tur && bs.tur.length === IK.UNITS[big.boss].turrets.length), '広い生成面（' + big.id + '）の砲塔つきボスは砲塔の状態を持つ'); }
+    const sm = IK.CAMPAIGN.find(c => c.gen && c.size === 'S' && c.boss && IK.UNITS[c.boss].turrets);
+    if (sm) { const st = IK.battle.create({ stage: sm.id, deck: IK.battle.autoDeck({ aseed: 3 }, IK.START_OWNED.slice(), sm.cap, sm.slots) }); const bs = st.units.find(u => u.type === sm.boss); ok(!bs || !bs.tur, '小さい生成面（' + sm.id + '）では砲塔は動かない'); }
+  }
+  { const U = IK.UNITS, mk = sz => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none', size: sz }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s._vis = null; E.spawn(s, 'skel', 1, 1); return s; };
+    ok(['siegetower', 'phoenix', 'behemoth', 'archmage'].every(t => U[t].boss && U[t].campOnly && U[t].flagship && IK.icons.has(t)) && U.floater.turrets.length === 2 && U.ironfiend.turrets.length === 2 && U.siegetower.turrets.length === 2, 'v0.10: 新ボス 4 種（キャンペーン専用・アイコンつき）と、砲塔つきボス 3 種');
+    { const sS = mk('S'), fS = E.spawn(sS, 'floater', 4, 5); ok(!fS.tur, 'v0.10: 小マップでは砲塔は動かない'); }
+    { const s = mk('L'), c0 = H.fromOffset(8, 8), f = E.spawn(s, 'floater', c0.q, c0.r); ok(f.tur && f.tur.length === 2 && !E.turReady(f, 0), 'v0.10: 大マップでは砲塔がある（最初は溜まっていない）');
+      const inf = E.spawn(s, 'inf', c0.q + 3, c0.r); s.side = 'blue'; s._vis = null;
+      for (let i = 0; i < 3; i++) { E.endTurn(s); if (i < 2) E.endTurn(s); }   // 赤のターンが 3 回始まる（攻撃を受けないので 3 溜まる）
+      ok(s.side === 'red' && E.turReady(f, 0) && E.turReady(f, 1), 'v0.10: 攻撃を受けなければ、3 ターンで砲塔が溜まる');
+      const a1 = IK.ai.step(s); ok(a1 && a1.kind === 'aim' && f.tur[a1.turret].aim === a1.dir && !E.canTurFire(s, f, a1.turret), 'v0.10: 溜まったら狙いを定める（その手番では撃たない）');
+      let g = 0; while (IK.ai.step(s) && g++ < 6) { if (s.side !== 'red') break; }
+      E.endTurn(s); E.endTurn(s); ok(s.side === 'red' && E.canTurFire(s, f, a1.turret), 'v0.10: 次の赤のターンに撃てる');
+      const hp0 = inf.hp, a2 = IK.ai.step(s); ok(a2 && a2.kind === 'turfire' && a2.res.hits.length >= 1 && f.tur[a1.turret].chg === 0 && f.tur[a1.turret].aim === null, 'v0.10: 狙った直線を撃ち、溜めが 0 に戻る'); }
+    { const s = mk('L'), c0 = H.fromOffset(8, 8), f = E.spawn(s, 'floater', c0.q, c0.r); f.tur[0].chg = 3; f.tur[1].chg = 3; f.tur[0].aim = 0; f.tur[0].aimT = 0;
+      const tk = E.spawn(s, 'tank', c0.q + 3, c0.r); E.turHitBy(IK.WEAPONS.cannon, tk, f);   // 戦車砲(射程 2〜3)は、右の砲塔（距離 2）だけに届く
+      ok(f.tur[0].chg === 0 && f.tur[0].aim === null && f.tur[1].chg === 3, 'v0.10: 砲塔のマスが射程に入る攻撃だけが、その砲塔を止める（狙いも消える）');
+      const rl = E.spawn(s, 'rail', c0.q - 5, c0.r); rl.chg = 3; s.side = 'blue'; E.fire(s, rl, 0);
+      ok(f.tur[1].chg === 0 && f.hp < f.maxhp, 'v0.10: 砲塔のマスを通る直線が当たると、その砲塔も止まる'); }
+    IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], size: 'S' });   // 以降のために地図の大きさを戻す
+  }
   // --- 4c. v0.9: チャージ武器（直線）とジャミング
   { const U = IK.UNITS, W = IK.WEAPONS, flat = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s._vis = null; E.spawn(s, 'skel', 8, 0); return s; };   // 隅に敵を 1 体置く（全滅で戦闘が終わらないように）
     const cyc = (s, n) => { for (let i = 0; i < n; i++) { E.endTurn(s); E.endTurn(s); } };   // 青→赤→青で 1 周
@@ -791,14 +821,19 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
   ok(JSON.stringify(a1.tiles) === JSON.stringify(a2.tiles) && sig(a1) === sig(a2), '同じシード・マップなら同じ盤面（シード共有）');
   // --- キャンペーン
   M.reset(); const g = M.get();
-  ok(IK.CAMPAIGN.length === 12 && M.stageOpen('c1') && !M.stageOpen('c2'), 'キャンペーンは8面・最初は第1面だけ開く');
+  ok(IK.CAMPAIGN.length === 120 && IK.CAMPAIGN.every((c, i) => c.id === 'c' + (i + 1)) && M.stageOpen('c1') && !M.stageOpen('c2'), 'キャンペーンは120面（c1〜c120が順に並ぶ）・最初は第1面だけ開く');
+  { const h = IK.CAMPAIGN.slice(0, 12); ok(h[0].name === '上陸作戦' && h[11].reward.points === 50 && h.every(c => !c.gen && !c.size) && IK.CAMPAIGN.slice(12).every(c => c.gen && c.size && c.eb > 0 && c.seed && c.slots >= 5 && c.cap >= 14), 'c1〜c12は手書きのまま・c13以降は生成（全項目が書き込まれている）');
+    const rw = IK.CAMPAIGN.slice(12).reduce((a, c) => a + c.reward.points, 0); ok(rw > 0 && rw < 1200, '追加面の初回報酬の合計は 1200 点未満（' + rw + '）');
+    ok(IK.CAMPAIGN.slice(12).every(c => IK.missionsFor(c.diff).includes(c.mission) && (!IK.DIFF[c.diff].boss || (c.boss && IK.UNITS[c.boss] && IK.UNITS[c.boss].boss))), '追加面: ミッションは難易度で出せるもの・難以上はボスが決まっている');
+    const diffs = ['easy', 'normal', 'hard', 'extreme'], ord = IK.CAMPAIGN.slice(12).map(c => diffs.indexOf(c.diff)); ok(ord.every((d, i) => i === 0 || d >= ord[i - 1]), '追加面の難易度は下がらない（普通→難→極）'); }
   const ownedAt = i => { const o = IK.START_OWNED.slice(); for (let k = 0; k < i; k++) if (IK.CAMPAIGN[k].reward.unlock) o.push(IK.CAMPAIGN[k].reward.unlock); return o; };
   IK.CAMPAIGN.forEach((c, i) => {
+    if (i >= 12 && i % 4 !== 0) return;   // 追加面は 4 面に 1 面を作って確かめる（全面は tools/dev.py campaign で）
     const st = IK.battle.create({ stage: c.id, deck: IK.battle.autoDeck({ aseed: i }, ownedAt(i), c.cap, c.slots) });
-    ok(st.opts.stage === c.id && st.opts.map === c.map && st.opts.event === c.event && !(st.stats.dropped || st.stats.deployDropped) && !!IK.DIFF[st.opts.diff] && !!IK.MISSIONS[st.mission.type], '第' + (i + 1) + '面 ' + c.name + ' が作れる（配置漏れなし）');
+    ok(st.opts.stage === c.id && (st.opts.map || undefined) === c.map && st.opts.event === c.event && !(st.stats.dropped || st.stats.deployDropped) && !!IK.DIFF[st.opts.diff] && !!IK.MISSIONS[st.mission.type], '第' + (i + 1) + '面 ' + c.name + ' が作れる（配置漏れなし）');
   });
   const c8 = IK.battle.create({ stage: 'c8', deck: M.deckList() }); M.saveBattle(c8); ok(!!M.loadBattle() && M.loadBattle().opts.stage === 'c8', 'キャンペーンの戦闘が保存・再開できる');
-  for (const id of ['c2', 'c8']) { // AI 同士で決着 → リプレイ一致
+  for (const id of ['c2', 'c8', 'c14', 'c40', 'c97']) { // AI 同士で決着 → リプレイ一致（c14 以降は生成した面。中・大の広さ・砲塔つきボスもある）
     const w = IK.battle.create({ stage: id, deck: IK.battle.autoDeck({ aseed: 4 }, owned(), 24, 8) }); let n = 0; while (!w.winner && n++ < 300) IK.ai.playTurn(w);
     ok(w.winner && sig(IK.engine.replayTo(w.log, w.opts)) === sig(w), id + ': リプレイ一致 (' + w.log.length + '手, ' + w.reason + ')');
   }
@@ -828,7 +863,8 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
   ok(M.hasBattle() === false, '存在しない面を指す戦闘セーブは捨てられる');
   // --- 画面（ホーム → キャンペーン → 出撃 / 実績）
   M.reset(); IK.screens.home(); ok(!!$('camp') && !!$('ach') && !!document.querySelector('[data-set="map"]'), 'ホームにキャンペーン・実績・マップ選択がある');
-  $('camp').click(); ok(document.querySelectorAll('.stage').length === 12 && document.querySelectorAll('.stage.lock').length === 11 && document.querySelectorAll('[data-st]').length === 1, 'キャンペーン画面: 12面・第1面だけ挑戦可');
+  $('camp').click(); ok(document.querySelectorAll('.stage').length === 10 && document.querySelectorAll('.stage.lock').length === 9 && document.querySelectorAll('[data-st]').length === 1 && document.querySelectorAll('[data-ch]').length === 12, 'キャンペーン画面: 第1章の10面・第1面だけ挑戦可・章のボタン12個');
+  document.querySelector('[data-ch="3"]').click(); ok(document.querySelectorAll('.stage').length === 10 && /31\. /.test(document.querySelector('.stage').textContent) && document.querySelectorAll('[data-st]').length === 0, 'キャンペーン画面: 章を切り替えると 31〜40 面が出る（未開放）'); document.querySelector('[data-ch="0"]').click();
   document.querySelector('[data-st="c1"]').click(); await sleep(200);
   ok(!!dbg().s && dbg().s.opts.stage === 'c1' && /上陸作戦/.test(document.body.textContent) && !!button('出撃'), '第1面を始めると作戦説明に面の名前と物語が出る');
   button('出撃'); IK.ui.home(); IK.screens.ach(); ok(document.querySelectorAll('.ach').length === IK.ACH.length, '実績画面に全実績が並ぶ');
@@ -846,7 +882,7 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     M.reset(); IK.screens.home();
   }
   // --- レビュー指摘の回帰
-  for (const c of IK.CAMPAIGN) { const st = IK.battle.create({ stage: c.id, deck: M.deckList() }); const seen = new Set(); let dup = 0;
+  for (const c of IK.CAMPAIGN.filter((c, i) => i < 12 || i % 6 === 0)) { const st = IK.battle.create({ stage: c.id, deck: M.deckList() }); const seen = new Set(); let dup = 0;
     for (const u of st.units) for (const x of E.cells(u)) { const k = H.key(x.q, x.r); if (seen.has(k)) dup++; seen.add(k); }
     ok(dup === 0 && st.units.every(u => E.cells(u).every(x => H.inMap(x.q, x.r))), c.id + ': 部隊の占有マスが重ならない'); }
   { const st = IK.battle.create({ stage: 'c8', deck: M.deckList() }); const ref = IK.battle.fixedMap('gate', 'flagship'); ok(Object.keys(ref.tiles).every(k => st.tiles[k] === ref.tiles[k]), '第8面: ボスを置くために地形を書き換えない'); }

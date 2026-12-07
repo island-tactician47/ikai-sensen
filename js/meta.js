@@ -169,7 +169,7 @@
     elite_all: g => IK.blueTypes().filter(t => IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     maxed: g => g.owned.some(t => maxedType(g, t)),
     full_deck: g => g.slots >= IK.META.slotsMax && g.capLevel >= IK.META.capCosts.length,
-    camp_clear: g => IK.CAMPAIGN.every(c => g.camp[c.id]),
+    camp_clear: g => IK.CAMPAIGN.slice(0, 12).every(c => g.camp[c.id]),
     resign: (g, s) => s && s.reason === 'resign',
   };
   // 新しく達成した実績を付与して返す（報酬の戦勝点も加える）。s は戦闘の結果（購入時は省略）

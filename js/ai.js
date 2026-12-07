@@ -260,6 +260,15 @@
       const r = supplyPlan(s, sup);
       if (r) return r;
     }
+    for (const c of s.units) if (c.side === side && c.tur && !c.dorm) for (let i = 0; i < c.tur.length; i++) {   // ボスの砲塔: 狙い済みなら撃つ。溜まったら、味方を巻き込まず敵が最も多い方向を狙う（撃つのは次のターン）
+      const from = { q: c.q, r: c.r };
+      if (E.canTurFire(s, c, i)) { const r = E.turFire(s, c, i); if (r) return { kind: 'turfire', unit: c, from, res: r }; }
+      else if (E.turReady(c, i) && c.tur[i].aim === null) {
+        let best = null;
+        for (let dir = 0; dir < 6; dir++) { let v = 0, ally = false; for (const t of E.turHits(s, c, i, dir)) { if (t.side === side) { ally = true; break; } if (E.canSee(s, side, t)) v += bval(t); } if (!ally && v > 0 && (!best || v > best.v)) best = { dir, v }; }
+        if (best && E.turAim(s, c, i, best.dir)) return { kind: 'aim', unit: c, from, turret: i, dir: best.dir };
+      }
+    }
     for (const c of todo) if (D(c).beam && !c.dorm && E.canFire(s, c)) { const r = beamFire(s, c, { q: c.q, r: c.r }); if (r) return r; }   // 撃てる部隊は、まず撃てる列を探す
     if (lv >= 2 && F('best')) {   // 難しいAI: 全部隊の攻撃案を比べ、最も得な攻撃から順に実行する
       let bu = null, ba = null;

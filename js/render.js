@@ -121,6 +121,10 @@
       const pick = view.beam.dir === dir;
       for (const c of E.beamCells(s, view.beam.from, dir)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = pick ? 'rgba(120,230,255,.45)' : 'rgba(120,230,255,.16)'; ctx.fill(); ctx.strokeStyle = pick ? '#7fe9ff' : 'rgba(120,230,255,.45)'; ctx.lineWidth = pick ? 2 : 1; ctx.stroke(); }
     }
+    for (const u of s.units) if (u.tur && !(view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u))) u.tur.forEach((T, i) => {   // ボスの砲塔の狙い（赤い直線）
+      if (T.aim === null) return;
+      for (const c of E.turCells(s, u, i, T.aim)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,60,50,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,90,80,.9)'; ctx.lineWidth = 2; ctx.stroke(); }
+    });
     for (const u of s.units) {
       if (view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u)) continue; // 視界の外の敵は描かない
       if (view.hidden && view.hidden[u.id]) continue;
@@ -133,6 +137,12 @@
       ctx.lineWidth = (view.sel === u) ? 3 : (active ? 2 : 1); ctx.strokeStyle = view.sel === u ? '#fff' : (active ? '#ffe9a0' : 'rgba(0,0,0,.6)'); ctx.stroke();
       if (d.fly) { ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.1, 0, 7); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
       if (d.boss) { ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.2, 0, 7); ctx.strokeStyle = '#ffcf4a'; ctx.lineWidth = 2; ctx.stroke(); }
+      if (u.tur) u.tur.forEach((T, i) => {   // 砲塔のマス: 橙の枠と溜めの札
+        const p = R.center(E.turPos(u, i).q, E.turPos(u, i).r), rdy = T.chg >= d.turrets[i].charge;
+        hexPath(p.x, p.y, size * 0.8); ctx.strokeStyle = T.aim !== null ? '#ff3b30' : '#ffb347'; ctx.lineWidth = rdy ? 3.5 : 2; ctx.stroke();
+        ctx.font = 'bold ' + (size * 0.4) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(T.aim !== null ? '狙' : T.chg + '/' + d.turrets[i].charge, p.x, p.y + size * 0.62);
+        ctx.fillStyle = T.aim !== null ? '#ff8a80' : '#ffd9a0'; ctx.fillText(T.aim !== null ? '狙' : T.chg + '/' + d.turrets[i].charge, p.x, p.y + size * 0.6);
+      });
       if (d.beam) {   // チャージ: 溜め中は細い点線、発射できるときは太い水色の枠と札
         const rdy = (u.chg || 0) >= d.beam.charge; ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.14, 0, 7); ctx.strokeStyle = '#7fe9ff'; ctx.lineWidth = rdy ? 4 : 1.5; ctx.setLineDash(rdy ? [] : [5, 3]); ctx.stroke(); ctx.setLineDash([]);
         ctx.font = 'bold ' + (size * 0.46) + 'px sans-serif'; ctx.textAlign = 'center'; const tx = rdy ? '発射可' : '溜' + (u.chg || 0) + '/' + d.beam.charge, tw2 = ctx.measureText(tx).width + 6;

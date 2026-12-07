@@ -80,6 +80,7 @@
     const u = { id: s.nextId++, type, side: d.side, q, r, hp: maxhp, maxhp, mov: d.mov + (up.mov || 0), vis: d.vis, atkMul: 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd: (up.acc || 0) * IK.UPG.acc.step,
       ammo: d.ammo < 99 ? hcAmmo(s, d, d.ammo + (up.ammo || 0) * IK.UPG.ammo.step) : d.ammo, maxAmmo: d.ammo < 99 ? hcAmmo(s, d, d.ammo + (up.ammo || 0) * IK.UPG.ammo.step) : d.ammo, fuel: d.fuel < 99 ? Math.round(d.fuel * IK.FUEL_MUL) : d.fuel, maxFuel: d.fuel < 99 ? Math.round(d.fuel * IK.FUEL_MUL) : d.fuel, mp: d.mp || 0, moved: false, done: false, from: null };
     if (d.heads) u.heads = d.heads;
+    if (d.turrets && (IK.W > 9 || IK.H > 11)) u.tur = d.turrets.map(() => ({ chg: 0, hurt: 0, aim: null, aimT: 0 }));   // 砲塔は中・大マップだけ
     if (d.ability) { u.abil = IK.ABILITIES[d.ability].uses; u.cd = 0; }
     if (extra && extra.by) u.by = extra.by;
     s.units.push(u); return u;
@@ -303,7 +304,7 @@
       const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
         rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg;
-        if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); }
+        if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (cells.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
     }
@@ -311,6 +312,43 @@
     E.checkWin(s);
     return { dir, cells, hits };
   };
+  // ---- ボスの砲塔（中・大マップ）。定義の turrets: [{ cell:[dx,dy], len, charge, weapon }]。u.tur[i] = { chg, hurt, aim(方向|null), aimT(狙った手番の turn) }
+  // 溜め: 赤のターン開始ごとに、攻撃を受けていなければ +1（チャージ武器と同じ）。charge で「狙う」（ログ ['t', id, 砲塔, 方向]）→ 次の赤ターンに「撃つ」（ログ ['g', id, 砲塔]）。
+  // 砲塔のマスが射程に入る攻撃・直線が当たると、溜めと狙いが消える（弱点マスと同じ考え方）
+  E.turPos = (u, i) => { const c = D(u).turrets[i].cell; return { q: u.q + c[0], r: u.r + c[1] }; };
+  E.turReady = (u, i) => !!(u.tur && u.tur[i] && u.tur[i].chg >= D(u).turrets[i].charge);
+  E.turCells = function (s, u, i, dir) {   // 砲塔のマスから dir 方向へ len マス（山の手前まで）。ボス自身のマスは数えない
+    const t = D(u).turrets[i], p = E.turPos(u, i), d = H.DIRS[dir], out = []; let q = p.q, r = p.r;
+    for (let k = 0; k < t.len; k++) { q += d[0]; r += d[1]; if (!H.inMap(q, r) || E.terrainAt(s, q, r) === 'mountain') break; if (!E.cells(u).some(c => c.q === q && c.r === r)) out.push({ q, r }); }
+    return out;
+  };
+  E.turHits = function (s, u, i, dir) {
+    const out = [];
+    for (const c of E.turCells(s, u, i, dir)) { const o = E.unitAt(s, c.q, c.r); if (o && o !== u && !out.includes(o)) out.push(o); }
+    return out;
+  };
+  E.turAim = function (s, u, i, dir) {
+    if (s.winner || u.side !== s.side || !E.turReady(u, i) || u.tur[i].aim !== null || !(dir >= 0 && dir < 6)) return false;
+    log(s, ['t', u.id, i, dir]); u.tur[i].aim = dir; u.tur[i].aimT = s.turn; return true;
+  };
+  E.canTurFire = (s, u, i) => !!(!s.winner && u.side === s.side && u.tur && u.tur[i] && u.tur[i].aim !== null && u.tur[i].aimT !== s.turn && E.turReady(u, i));
+  E.turFire = function (s, u, i) {
+    if (!E.canTurFire(s, u, i)) return null;
+    log(s, ['g', u.id, i]);
+    const T = u.tur[i], dir = T.aim, w = Object.assign({ id: D(u).turrets[i].weapon }, IK.WEAPONS[D(u).turrets[i].weapon]), cells = E.turCells(s, u, i, dir), hits = [];
+    T.chg = 0; T.aim = null; T.hurt = 0; u.lit = true;
+    for (const t of E.turHits(s, u, i, dir)) {
+      if (t.dorm && t.grp) E.wake(s, t.grp);
+      const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
+      if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
+      hits.push(rec);
+    }
+    E.checkWin(s);
+    return { turret: i, dir, from: E.turPos(u, i), cells, hits };
+  };
+  E.turHurt = function (u, i) { if (u.tur && u.tur[i] && u.hp > 0) { u.tur[i].chg = 0; u.tur[i].aim = null; u.tur[i].hurt = 1; } };
+  // 攻撃 a(武器 w) がボス t に当たったとき、射程に入る砲塔を止める
+  E.turHitBy = function (w, a, t) { if (!t.tur) return; for (let i = 0; i < t.tur.length; i++) { const d = E.ptDist(a, E.turPos(t, i)); if (d >= w.rmin && d <= w.rmax) E.turHurt(t, i); } };
   E.wait = function (s, u) { log(s, ['w', u.id]); u.done = true; u.from = null; u.abUndo = null; };
   // 補給部隊の行動（攻撃の代わり）: 隣り合う味方を 1 体選んで、弾薬・燃料を満タンにし、HP を最大の 1/4 回復する。補給部隊自身の弾薬・燃料は無限
   const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
@@ -343,6 +381,7 @@
     if (res.hit) {
       res.weak = E.weakHit(w, a, t);
       res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg;
+      if (t.hp > 0) E.turHitBy(w, a, t);
       res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil;
       if (t.hp <= 0) { res.killed = true; if (res.weak) s.stats.weakKills++; E.remove(s, t); } else res.cut = E.cutHeads(t);
       if (a.hp <= 0) { res.selfKilled = true; E.remove(s, a); }
@@ -488,6 +527,7 @@
       if (u.side !== side) continue;
       const d = D(u);
       u.done = false; u.moved = false; u.from = null; u.abUndo = null;
+      if (u.tur) for (const T of u.tur) { if (T.hurt) T.hurt = 0; else T.chg = Math.min(T.chg + 1, d.turrets[0].charge); }   // 砲塔の溜め
       if (d.beam) { if (u.hurt) u.hurt = 0; else u.chg = Math.min((u.chg || 0) + 1, d.beam.charge); }   // 攻撃を受けなかったターンは、溜めが 1 増える
       if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
@@ -542,6 +582,8 @@
     else if (a[0] === 'w') E.wait(s, u);
     else if (a[0] === 'x') E.ability(s, u);
     else if (a[0] === 'f') return E.fire(s, u, a[2]);
+    else if (a[0] === 't') E.turAim(s, u, a[2], a[3]);
+    else if (a[0] === 'g') return E.turFire(s, u, a[2]);
     else if (a[0] === 's') { const t = a[2] === undefined ? undefined : s.units.find(x => x.id === a[2]); return a[2] !== undefined && !t ? null : E.supply(s, u, t); }
     else if (a[0] === 'a') { const t = E.get(s, a[2]); if (t) return E.attack(s, u, t, E.weaponsOf(u).find(w => w.id === a[3])); }
     else if (a[0] === 'e') E.endTurn(s);

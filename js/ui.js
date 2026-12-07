@@ -72,11 +72,13 @@
     if (d.ammo < 99) t.push('弾薬 ' + u.ammo + '/' + (u.maxAmmo === undefined ? d.ammo : u.maxAmmo));
     if (d.fuel < 99) t.push('燃料 ' + u.fuel + '/' + E.maxFuel(u));
     if (d.mp) t.push('魔力 ' + u.mp + '/' + d.mp);
+    if (u.tur) t.push('砲塔 ' + u.tur.map(T => T.aim !== null ? '<b style="color:#ff6a5a">狙い済み</b>' : T.chg + '/' + d.turrets[0].charge).join(' '));
     if (d.beam) t.push(E.chargeStateOf(u) === 'ready' ? '<b style="color:#7fe9ff">発射できる</b>' : 'チャージ ' + (u.chg || 0) + '/' + d.beam.charge);
     if (d.ability && u.side === 'blue') t.push('特殊「' + IK.ABILITIES[d.ability].name + '」残' + (u.abil || 0) + (u.cd > 0 ? '（あと' + u.cd + 'ターン）' : '') + (u.buf ? '　<b style="color:#ffcf4a">発動中</b>' : ''));
     const feat = [];
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。直線' + d.beam.len + 'マスの全部隊（味方も）に戦車砲4発分・命中99%。山で止まる');
+    if (d.turrets) feat.push('砲塔（中・大マップ）：攻撃を受けずに' + d.turrets[0].charge + 'ターンで狙いを定め、次のターンに直線' + d.turrets[0].len + 'マスへ戦車砲3発分。砲塔のマスを射程に入れた攻撃で止まる');
     if (d.jam) feat.push('ジャミング：周囲' + IK.JAM.R + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる');
     if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
     if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
@@ -241,9 +243,10 @@
     ring(u, '#7fd69a'); snd('select');
     res.targets.forEach((t, i) => { setTimeout(() => { ring(t.unit, '#7fd69a'); pop(t.unit, (t.hp ? '+' + t.hp : '補給') + (t.ammo ? ' 弾' : '') + (t.fuel ? ' 燃' : ''), '#7fd69a'); }, 120 * (i + 1)); });
   }
+  function showAim(u) { ring(u, '#ff3b30'); pop(u, '狙いを定めた！', '#ff6a5a'); snd('boom'); }
   function showBeam(u, res) {
     if (!res) return;
-    const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), a = R.unitCenter(u), last = res.cells[res.cells.length - 1];
+    const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), a = res.from ? R.center(res.from.q, res.from.r) : R.unitCenter(u), last = res.cells[res.cells.length - 1];
     if (last) { const b = R.center(last.q, last.r); fx.push({ kind: 'line', x: a.x, y: a.y, x2: b.x, y2: b.y, color: '#7fe9ff', t0: performance.now(), dur: 450 }); animate(); }
     snd('shot');
     later(300, () => { for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#7fe9ff'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } snd('boom'); });
@@ -326,11 +329,12 @@
       }
       if (a.kind === 'attack') { tween(a.unit, a.from); showAttack(a.unit, a.target, a.res); }
       else if (a.kind === 'supply') { tween(a.unit, a.from); showSupply(a.unit, a.res); }
-      else if (a.kind === 'beam') { tween(a.unit, a.from); showBeam(a.unit, a.res); }
+      else if (a.kind === 'beam' || a.kind === 'turfire') { tween(a.unit, a.from); showBeam(a.unit, a.res); }
+      else if (a.kind === 'aim') { tween(a.unit, a.from); showAim(a.unit); }
       else tween(a.unit, a.from);
       refresh();
       if (a.unit && visibleUnit(a.unit)) { const c = R.unitCenter(a.unit); R.focus(c.x, c.y, false); }   // 広い地図: 動いた敵が画面外ならそこへスクロール
-      timer = setTimeout(tick, a.kind === 'attack' || a.kind === 'beam' ? 800 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40));
+      timer = setTimeout(tick, a.kind === 'attack' || a.kind === 'beam' || a.kind === 'turfire' ? 800 : a.kind === 'aim' ? 700 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40));
     };
     timer = setTimeout(tick, 400);
   }
@@ -350,7 +354,8 @@
     if (a[0] === 'm' && u) tween(u, from);
     refresh();
     if (a[0] === 's' && res && u) showSupply(u, res);
-    if (a[0] === 'f' && res && u) showBeam(u, res);
+    if ((a[0] === 'f' || a[0] === 'g') && res && u) showBeam(u, res);
+    if (a[0] === 't' && u) showAim(u);
     if (a[0] === 'a' && res && u && t) showAttack(u, t, res);   // 弾道・命中・ダメージの演出もリプレイで出す
     timer = setTimeout(rpTick, 450 / rp.speed);
   }

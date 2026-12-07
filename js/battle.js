@@ -251,9 +251,9 @@
     if (opts.diff && !own(IK.DIFF, opts.diff)) throw new Error('unknown diff');
     const stage = opts.stage ? IK.CAMPAIGN.find(x => x.id === opts.stage) : null;
     if (opts.stage && !stage) throw new Error('unknown stage ' + opts.stage);
-    if (stage) opts = Object.assign({}, opts, { seed: stage.seed, mission: stage.mission, diff: stage.diff, map: stage.map, event: stage.event });
+    if (stage) opts = Object.assign({}, opts, { seed: stage.seed, mission: stage.mission, diff: stage.diff, map: stage.map, event: stage.event, theme: stage.theme || opts.theme, size: stage.size || opts.size });
     if (opts.size !== undefined && opts.size !== null && !own(IK.SIZES, opts.size)) throw new Error('unknown size');
-    const size = (opts.stage || opts.map) ? 'S' : (opts.size || 'S'), z = B.setSize(size);   // キャンペーンと固定マップは小のまま
+    const size = opts.map ? 'S' : (stage && !stage.size) ? 'S' : (opts.size || 'S'), z = B.setSize(size);   // 固定マップと、手書きの面（c1〜c12）は小のまま。追加の面は size を持つ
     const seed = opts.seed | 0, diff = IK.DIFF[opts.diff || 'normal'], mtype = opts.mission || 'annihilate', M = IK.MISSIONS[mtype];
     const s = { seed, aseed: (seed ^ 0x5bd1e995) | 0, tiles: {}, units: [], side: 'blue', turn: 1, winner: null, reason: null, nextId: 1, log: [], waves: [],
       stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size, run: opts.run === true ? true : undefined, runN: opts.run === true ? (opts.runN | 0) : undefined, runId: opts.run === true ? (opts.runId | 0) : undefined, persona: opts.persona !== undefined && opts.persona !== null ? (opts.persona | 0) : undefined, cmd: typeof opts.cmd === 'string' && own(IK.COMMANDERS, opts.cmd) ? opts.cmd : undefined, hc: Array.isArray(opts.hc) && opts.hc.length ? [...new Set(opts.hc.filter(k => typeof k === 'string' && own(IK.HANDICAPS, k)))].sort() : undefined, daily: typeof opts.daily === 'string' ? opts.daily : undefined } };
@@ -267,21 +267,21 @@
     s.mission = { type: mtype, name: M.name, turns: (stage && stage.turns) || Math.round(M.turns * z.turns), points: map.points, flagId: null };
     if (s.opts.hc && s.opts.hc.includes('turns') && !M.hold) s.mission.turns = Math.max(4, Math.round(s.mission.turns * 0.75));   // 縛り: 短期決戦
     deploy(s, opts.deck);
-    if (stage) { stageEnemies(s, stage, diff); setupMission(s); return finish(s); }
-    const cost = IK.EB_FIXED || B.deckPower(opts.deck);   // EB_FIXED は検査用（敵の量を編成に依らず固定して、部隊の強さだけを比べる。通常は 0）   // 強化した分だけ敵も少し増える（POWER_UPG）
+    if (stage && !stage.gen) { stageEnemies(s, stage, diff); setupMission(s); return finish(s); }
+    const cost = (stage && stage.eb) || IK.EB_FIXED || B.deckPower(opts.deck);   // EB_FIXED は検査用（敵の量を編成に依らず固定して、部隊の強さだけを比べる。通常は 0）   // 強化した分だけ敵も少し増える（POWER_UPG）
     let budget = cost * diff.enemy * M.enemyMul * IK.ENEMY_SCALE * z.enemy * (M.hold && diff.defMul ? diff.defMul : 1);
     const tend = pick(s, IK.TENDENCY), bossHp = diff.boss >= 2 ? IK.BOSS_HP_EXTREME : 1;
-    const hunt = IK.MISSIONS[mtype].minBoss && diff.boss, bosses = Object.keys(IK.UNITS).filter(t => D(t).boss && (hunt || !D(t).huntOnly));   // 討伐専用のボスは討伐戦でだけ
+    const hunt = IK.MISSIONS[mtype].minBoss && diff.boss, bosses = Object.keys(IK.UNITS).filter(t => D(t).boss && !D(t).campOnly && (hunt || !D(t).huntOnly));   // 討伐専用のボスは討伐戦でだけ
     const enemies = [];
     let flag = null;
     if (IK.MISSIONS[mtype].flag) {
-      const pool0 = bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.9)), pool1 = hunt ? pool0.filter(t => D(t).huntOnly) : pool0, type = diff.boss ? pick(s, pool1.length ? pool1 : pool0) : 'general';   // 討伐は専用のボスから（予算に収まらなければ通常のボス）
+      const pool0 = bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.9)), pool1 = hunt ? pool0.filter(t => D(t).huntOnly) : pool0, type = diff.boss ? ((stage && stage.boss) || pick(s, pool1.length ? pool1 : pool0)) : 'general';   // 討伐は専用のボスから（予算に収まらなければ通常のボス）
       flag = placeBoss(s, type, diff.boss ? bossHp : 1); s.mission.flagId = flag.id; budget -= D(type).cost;
     } else if (diff.boss && !M.hold) {
-      const type = pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.8)));
+      const type = (stage && stage.boss) || pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.8)));
       const b = placeBoss(s, type, bossHp); budget -= D(type).cost; s.bossId = b.id; enemies.push(type);
     } else if (diff.boss && M.hold) {
-      const type = pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.5)));
+      const type = (stage && stage.boss) || pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.5)));
       s.waves.push({ turn: Math.max(3, Math.floor(s.mission.turns / 2)), types: [type], boss: true, hpMul: bossHp }); budget -= D(type).cost;
     }
     let rb = 0; // 増援イベント: 予算の 25% を 3 ターン目の増援に回す（総量は変えない）

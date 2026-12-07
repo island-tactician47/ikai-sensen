@@ -178,19 +178,25 @@
   function achNote() { const n = M.takeNewAch(); if (n.length) { const b = IK.ui.overlay('<h2>実績を達成</h2><p>' + n.map(a => '<b style="color:#9be08d">' + esc(a.name) + '</b>' + (a.reward ? ' +' + a.reward + '点' : '')).join('<br>') + '</p><button class="pri" id="ok">閉じる</button>'); b.querySelector('#ok').onclick = IK.ui.closeOverlay; } }
   function revalidate() { const g = M.get(); while (g.deck.length && !M.validateDeck(g.deck).ok) g.deck.pop(); M.put(); }
 
-  // ---- キャンペーン（全12面。前の面をクリアすると次が開く）
+  // ---- キャンペーン（全120面。10面ごとの章で切り替える。前の面をクリアすると次が開く）
+  let campCh = null;
   S.campaign = function () {
-    const g = M.get();
-    const rows = IK.CAMPAIGN.map((c, i) => {
-      const open = M.stageOpen(c.id), done = !!g.camp[c.id], m = IK.MISSIONS[c.mission], d = M.stageDeck(c);
+    const g = M.get(), N = IK.CAMPAIGN.length, per = 10, chs = Math.ceil(N / per);
+    if (campCh === null || campCh >= chs) { const f = IK.CAMPAIGN.findIndex(c => !g.camp[c.id]); campCh = Math.floor((f < 0 ? N - 1 : f) / per); }   // 最初は、まだクリアしていない最初の面がある章
+    const lo = campCh * per, list = IK.CAMPAIGN.slice(lo, lo + per);
+    const tabs = '<div class="deckrow" style="flex-wrap:wrap;gap:4px;margin:6px 0">' + Array.from({ length: chs }, (_, ch) => { const all = IK.CAMPAIGN.slice(ch * per, ch * per + per).every(c => g.camp[c.id]); return '<button class="' + (ch === campCh ? 'pri' : '') + '" style="padding:4px 9px" data-ch="' + ch + '">' + (ch + 1) + (all ? '★' : '') + '</button>'; }).join('') + '</div>';
+    const rows = list.map((c, k) => {
+      const i = lo + k, open = M.stageOpen(c.id), done = !!g.camp[c.id], m = IK.MISSIONS[c.mission], d = M.stageDeck(c);
+      const where = c.map ? IK.MAPS[c.map].name : IK.battle.THEMES[c.theme].name + '（ランダム地形）';
       return '<div class="card stage ' + (open ? '' : 'lock') + '"><div class="row"><b>' + (i + 1) + '. ' + esc(c.name) + '</b><span class="mut">' + (done ? '★クリア済' : open ? '挑戦可' : '未開放') + '</span></div>' +
-        (open ? '<div class="mut">' + esc(c.story) + '</div><div class="mut">' + m.name + '・' + IK.DIFF[c.diff].name + '・' + IK.MAPS[c.map].name + (c.event !== 'none' ? '・' + IK.EVENTS[c.event].name : '') + '　編成 ' + c.slots + '枠/コスト' + c.cap + 'まで</div>' +
+        (open ? '<div class="mut">' + esc(c.story) + '</div><div class="mut">' + m.name + '・' + IK.DIFF[c.diff].name + '・' + where + (c.size ? '・広さ' + IK.SIZES[c.size].name : '') + (c.event !== 'none' ? '・' + IK.EVENTS[c.event].name : '') + (c.boss ? '・ボス：' + IK.UNITS[c.boss].name : '') + '　編成 ' + c.slots + '枠/コスト' + c.cap + 'まで</div>' +
           '<div class="mut">初回報酬：' + c.reward.points + '点' + (c.reward.unlock ? '＋' + IK.UNITS[c.reward.unlock].name + '解禁' : '') + '</div>' +
           (d.trimmed ? '<div class="err">編成が面の上限を超えるため、後ろの部隊は外れます（' + d.deck.length + '部隊で出撃）</div>' : '') +
           '<button class="pri" data-st="' + c.id + '" ' + (d.deck.length ? '' : 'disabled') + '>' + (done ? 'もう一度' : '出撃') + '</button>' : '') + '</div>';
     }).join('');
-    const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>キャンペーン</b></div>' + rows + '</div>');
+    const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>キャンペーン 第' + (campCh + 1) + '章 <small>' + IK.CAMPAIGN.filter(c => g.camp[c.id]).length + '/' + N + '</small></b></div>' + tabs + rows + '</div>');
     $('back').onclick = S.home;
+    el.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { campCh = +b.dataset.ch; S.campaign(); });
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const c = M.stage(b.dataset.st); IK.ui.begin({ stage: c.id, deck: M.stageDeck(c).deck, cmd: M.get().cmd !== 'none' ? M.get().cmd : undefined }, true); });
   };
 
@@ -290,7 +296,7 @@
       '<h3>戦場イベント</h3><p>濃霧：全部隊の視界が1減る。嵐：飛行部隊は命中が下がり、移動も1減る。増援：3ターン目に敵の増援が来る。</p>' +
       '<h3>日替わり・連戦</h3><p>日替わり：日付で条件（ミッション・イベント・編成）が決まる、全員同じ挑戦です。強化なしの固定編成で戦い、1日1回、初めて勝つと戦勝点がもらえます（連続日数でボーナス）。連戦：現在の編成で戦いを勝ち進みます。部隊は消耗したまま次へ進み、勝つたびに報酬を3つから選びます。負けるかあきらめると終了で、勝った数に応じた戦勝点が入ります。</p>' +
       '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。橋は川を渡れます（重戦車は渡れません）。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
-      '<h3>キャンペーン・マップ・実績</h3><p>キャンペーンは全12面（第9面から第2章）で、前の面をクリアすると次が開きます。初回クリアで戦勝点と新部隊がもらえます。ホームでは固定マップを選べ、シードを入れると同じ地形を遊べます（戦闘後にシードが表示されます）。実績を達成すると戦勝点がもらえます。</p>' +
+      '<h3>キャンペーン・マップ・実績</h3><p>キャンペーンは全120面（10面ごとの章。第13面からは広さ・地形・敵編成・ボスが面ごとに変わる）で、前の面をクリアすると次が開きます。初回クリアで戦勝点と新部隊がもらえます。ホームでは固定マップを選べ、シードを入れると同じ地形を遊べます（戦闘後にシードが表示されます）。実績を達成すると戦勝点がもらえます。</p>' +
       '<button id="tut">チュートリアルをもう一度</button></div></div>');
     $('back').onclick = S.home; $('tut').onclick = () => { S.home(); IK.ui.tutorial(); };
   };

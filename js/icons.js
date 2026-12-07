@@ -383,6 +383,25 @@
     c.fillStyle = '#c58bff'; c.beginPath(); c.arc(-0.07, -0.08, 0.05, 0, 7); c.arc(0.07, -0.08, 0.05, 0, 7); c.fill();
     c.strokeStyle = '#c58bff'; c.lineWidth = 0.07; c.beginPath(); c.arc(0.75, 0.2, 0.2, 0.5, 5.2); c.stroke(); c.beginPath(); c.arc(-0.75, 0.2, 0.2, 4.1, 8.8); c.stroke();
   };
+  ICONS.siegetower = (c, k) => {   // 攻城塔: 櫓と二つの砲
+    c.fillRect(-0.5, -0.35, 1.0, 1.0); c.fillRect(-0.62, -0.5, 0.24, 0.2); c.fillRect(-0.12, -0.5, 0.24, 0.2); c.fillRect(0.38, -0.5, 0.24, 0.2);
+    c.fillStyle = k; c.fillRect(-0.2, 0.1, 0.4, 0.55); c.fillRect(-0.15, -0.2, 0.3, 0.1);
+    c.fillStyle = '#fff'; c.save(); c.translate(0.45, -0.1); c.rotate(-0.4); c.fillRect(0, -0.07, 0.62, 0.14); c.restore(); c.save(); c.translate(-0.45, -0.1); c.rotate(0.4 + Math.PI); c.fillRect(0, -0.07, 0.62, 0.14); c.restore();
+  };
+  ICONS.phoenix = (c, k) => {   // 不死鳥: 広げた翼と尾羽
+    c.beginPath(); c.moveTo(0, -0.55); c.lineTo(0.18, -0.2); c.lineTo(0.95, -0.55); c.lineTo(0.55, 0.05); c.lineTo(0.2, 0.15); c.lineTo(0.3, 0.8); c.lineTo(0, 0.45); c.lineTo(-0.3, 0.8); c.lineTo(-0.2, 0.15); c.lineTo(-0.55, 0.05); c.lineTo(-0.95, -0.55); c.lineTo(-0.18, -0.2); c.closePath(); c.fill();
+    c.fillStyle = k; c.beginPath(); c.arc(0, -0.25, 0.1, 0, 7); c.fill();
+  };
+  ICONS.behemoth = (c, k) => {   // 巨獣: 大きな体と角
+    c.beginPath(); c.ellipse(0, 0.2, 0.85, 0.5, 0, 0, 7); c.fill(); c.beginPath(); c.arc(0.55, -0.1, 0.3, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(0.45, -0.35); c.lineTo(0.35, -0.85); c.lineTo(0.62, -0.4); c.closePath(); c.fill(); c.beginPath(); c.moveTo(0.7, -0.3); c.lineTo(0.95, -0.75); c.lineTo(0.85, -0.2); c.closePath(); c.fill();
+    c.fillRect(-0.6, 0.5, 0.18, 0.4); c.fillRect(-0.15, 0.55, 0.18, 0.35); c.fillRect(0.3, 0.5, 0.18, 0.4); c.fillStyle = k; c.beginPath(); c.arc(0.65, -0.12, 0.06, 0, 7); c.fill();
+  };
+  ICONS.archmage = (c, k) => {   // 大賢者: 長いローブと宙に浮く魔導書
+    c.beginPath(); c.moveTo(-0.5, 0.9); c.lineTo(-0.3, -0.25); c.lineTo(0.3, -0.25); c.lineTo(0.5, 0.9); c.closePath(); c.fill(); c.beginPath(); c.arc(0, -0.45, 0.22, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(-0.3, -0.6); c.lineTo(0, -1.0); c.lineTo(0.3, -0.6); c.closePath(); c.fill(); c.fillStyle = k; c.fillRect(-0.28, -0.62, 0.56, 0.08);
+    c.fillStyle = '#c58bff'; c.fillRect(0.55, 0.0, 0.4, 0.3); c.fillStyle = k; c.fillRect(0.74, 0.0, 0.03, 0.3);
+  };
   ICONS.assassin = (c, k) => {   // 暗殺者: フードと二本の刃
     c.beginPath(); c.moveTo(-0.55, 0.85); c.lineTo(-0.4, -0.4); c.lineTo(0, -0.85); c.lineTo(0.4, -0.4); c.lineTo(0.55, 0.85); c.closePath(); c.fill();
     c.fillStyle = k; c.fillRect(-0.2, -0.4, 0.4, 0.14); c.beginPath(); c.moveTo(-0.8, 0.5); c.lineTo(-0.6, -0.2); c.lineTo(-0.5, 0.5); c.closePath(); c.fill(); c.beginPath(); c.moveTo(0.8, 0.5); c.lineTo(0.6, -0.2); c.lineTo(0.5, 0.5); c.closePath(); c.fill();

@@ -10,7 +10,7 @@
     L: { name: '大', w: 22, h: 26, enemy: 1.1, turns: 2.4, pts: 2.4, groups: 4, maxEnemy: 70, text: '約5.8倍（22×26）。機動力の高い部隊が活きる' },
   };
   IK.WAKE_DIST = 6;   // 敵の塊は、自軍がこの距離まで近づく（または攻撃を受ける）と動き出す   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
-IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
+IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
@@ -85,6 +85,7 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
     castlegun:{ name: '城砲',     rmin: 2, rmax: 4, atk: 8, acc: 0.70, pierce: 2 },
     bonebreath:{ name: '屍竜の息', rmin: 2, rmax: 4, atk: 8, acc: 0.75, pierce: 99 },
     shadowbolt:{ name: '影の矢',   rmin: 2, rmax: 3, atk: 8, acc: 0.80, pierce: 99 },
+    bossbeam: { name: '砲塔',       rmin: 1, rmax: 5, atk: 24, acc: 0.99, pierce: 3, beam: true },   // ボスの砲塔: 戦車砲 3 発分
     railbeam: { name: 'レールガン', rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true },   // 戦車砲（攻撃 8・貫通 3）4 発分
     sorcbeam: { name: '魔導砲',     rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true },
     irongun:  { name: '鉄砲',     rmin: 2, rmax: 4, atk: 9, acc: 0.70, pierce: 4 },
@@ -153,7 +154,8 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.UNITS.hydra = { side: 'red', name: 'ヒュドラ', kind: 'mon', vis: 3, hp: 76, mov: 3, armor: 2, weapons: ['hydrabite', 'venom'], ammo: 99, fuel: 99, cost: 11, front: 3, boss: true, flagship: true, noTank: true,
     cells: [[0, 0], [1, 0], [-1, 0], [0, -1]], weak: [0, 0], weakMul: 1.5, heads: 3, regen: 4 };
   IK.UNITS.floater = { side: 'red', name: '浮遊城', kind: 'air', vis: 4, hp: 96, mov: 0, armor: 4, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 0, boss: true, flagship: true,
-    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.5, summon: 'wyvern', summonMax: 3, summonEvery: 2 };
+    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.5, summon: 'wyvern', summonMax: 3, summonEvery: 2,
+    turrets: [{ cell: [1, 0], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [-1, 0], len: 5, charge: 3, weapon: 'bossbeam' }] };
 
   // ボス討伐戦でだけ出るボス（huntOnly。旗艦撃破や敵のボス枠には出ない）
   IK.UNITS.bonedrake = { side: 'red', name: '屍竜', kind: 'air', vis: 4, hp: 72, mov: 5, armor: 3, weapons: ['elderclaw', 'bonebreath'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 2, boss: true, flagship: true, huntOnly: true,
@@ -161,7 +163,19 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.UNITS.shadowqueen = { side: 'red', name: '影の女王', kind: 'foot', vis: 5, hp: 54, mov: 4, armor: 1, weapons: ['shadowbolt', 'touch'], ammo: 99, fuel: 99, cost: 10, front: 0, boss: true, flagship: true, huntOnly: true,
     summon: 'wolf', summonMax: 4, ward: 0.4 };
   IK.UNITS.ironfiend = { side: 'red', name: '鉄魔神', kind: 'mon', vis: 3, hp: 104, mov: 1, armor: 8, weapons: ['stomp', 'irongun'], ammo: 99, fuel: 99, cost: 15, front: 3, boss: true, flagship: true, huntOnly: true, noTank: true,
-    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 2.0, phase2: { mov: 1, atk: 1.3 } };
+    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 2.0, phase2: { mov: 1, atk: 1.3 },
+    turrets: [{ cell: [0, 1], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [0, -1], len: 5, charge: 3, weapon: 'bossbeam' }] };
+
+  // ---- 新ボス（キャンペーン専用 campOnly。ランダム戦のボス候補には入れない）
+  IK.UNITS.siegetower = { side: 'red', name: '攻城塔', kind: 'mon', vis: 3, hp: 90, mov: 1, armor: 5, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, cost: 13, front: 0, boss: true, flagship: true, campOnly: true, noTank: true,
+    cells: [[0, 0], [1, 0], [0, 1], [1, -1]], weak: [0, 0], weakMul: 1.6, summon: 'guard', summonMax: 3, summonEvery: 3,
+    turrets: [{ cell: [1, 0], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [0, 1], len: 5, charge: 3, weapon: 'bossbeam' }] };
+  IK.UNITS.phoenix = { side: 'red', name: '不死鳥', kind: 'air', vis: 4, hp: 64, mov: 6, armor: 2, weapons: ['elderclaw', 'elderbreath'], ammo: 99, fuel: 99, fly: true, cost: 12, front: 2, boss: true, flagship: true, campOnly: true,
+    cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.6, phase2: { mov: 1, atk: 1.4 } };
+  IK.UNITS.behemoth = { side: 'red', name: '巨獣', kind: 'mon', vis: 3, hp: 104, mov: 3, armor: 3, weapons: ['stomp'], ammo: 99, fuel: 99, cost: 14, front: 3, boss: true, flagship: true, campOnly: true, noTank: true,
+    cells: [[0, 0], [1, 0], [0, 1], [-1, 1]], weak: [0, 0], weakMul: 1.7, phase2: { mov: 1, atk: 1.3 } };
+  IK.UNITS.archmage = { side: 'red', name: '大賢者', kind: 'foot', vis: 5, hp: 52, mov: 3, armor: 1, weapons: ['deathbolt', 'touch'], ammo: 99, fuel: 99, cost: 11, front: 0, boss: true, flagship: true, campOnly: true,
+    summon: 'mage', summonMax: 3, summonEvery: 3, ward: 0.3 };
 
   // ---- 上位ユニット（各兵科の最大強化を上回る攻撃と防御）。元の部隊から生成する。
   // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
@@ -344,7 +358,7 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
     { id: 'elite_all',   name: '精鋭の軍団',   text: '連合軍の上位部隊をすべて解禁する', reward: 20 },
     { id: 'maxed',       name: '練磨',         text: '1つの部隊の強化をすべて最大にする', reward: 10 },
     { id: 'full_deck',   name: '大編成',       text: '出撃枠を10、コスト上限を50にする', reward: 10 },
-    { id: 'camp_clear',  name: '異界の英雄',   text: 'キャンペーンの全12面をクリアする', reward: 30 },
+    { id: 'camp_clear',  name: '異界の英雄',   text: 'キャンペーンの最初の12面（手書きの面）をクリアする', reward: 30 },
     { id: 'resign',      name: '引き際',       text: '投了する（称号のみ。序盤の投了で点を稼げないよう報酬なし）', reward: 0 },
   ];
 
@@ -479,4 +493,42 @@ IK.VERSION = '0.7';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.FOG = true; IK.MOUNTAIN_VIS = 1;
   IK.CITY_HEAL = 4; IK.MP_REGEN = 1;
   IK.RED_AMMO_REGEN = 1;  // 敵は補給拠点を持たないので、弾薬を毎ターンこの分だけ回復（魔力は MP_REGEN）
+  // ---- キャンペーンの追加面（c13〜c120。c1〜c12 は手書きで、並びも中身も変えない。読み込み時に固定の乱数で表を作り、全部の項目を書き込む。
+  // 面の並びは配列の順で開くので、あとから足すときは必ず末尾に足す。ボスの種類も面に書き込むので、ボスを増やしても既存の面は変わらない）
+  // 敵の量は、自軍の編成ではなく面ごとの固定の予算 eb（強化前提。強化すれば楽になる）。kappa の節点で、面が進むほど少しずつ強くなる
+  // 面ごとの敵予算の補正（空のまま。面ごとの勝率は AI の編成の引きで大きく揺れるので、帯の kappa だけで調整する）
+  IK.CAMP_ADJ = {};
+  IK.CAMP_GEN = { first: 13, last: 120,
+    knots: [[13, 0.74], [18, 0.74], [30, 0.91], [42, 0.91], [54, 1.02], [66, 1.42], [78, 1.74], [90, 1.89], [102, 1.89], [114, 2.15], [120, 2.15]],   // [面の番号, kappa]。12 面ごとの帯（13〜24 は普通、25〜96 は難、97〜120 は極）の中心。敵予算 eb ＝ min(cap, 枠×2.4) × kappa
+    diffAt: i => i < 25 ? 'normal' : i < 97 ? 'hard' : 'extreme',
+    reward: i => 4 + Math.floor((i - 13) / 107 * 8) };
+  IK.campKappa = i => { const k = IK.CAMP_GEN.knots; let a = k[0], b = k[k.length - 1]; for (let j = 0; j < k.length - 1; j++) if (i >= k[j][0] && i <= k[j + 1][0]) { a = k[j]; b = k[j + 1]; break; } return a[1] + (b[1] - a[1]) * (b[0] === a[0] ? 0 : (i - a[0]) / (b[0] - a[0])); };
+  // 検査（sim.html）が使う、面ごとの「強化の想定」: 面の番号 → 強化の段数（HP・攻撃・命中）と解禁の範囲
+  IK.campAssume = i => { const lv = i <= 12 ? 0 : Math.min(5, Math.floor((i - 12) / 18)); return { lv, hp: lv, atk: lv, acc: lv, ammo: Math.min(lv, 4), mov: lv >= 5 ? 2 : lv >= 3 ? 1 : 0, basic: i >= 30, elite: i >= 70 }; };
+  (function () {
+    const PLACES = ['霧の谷', '黒い森', '灰の高原', '砂の街道', '蒼い湖畔', '朽ちた城下', '嵐の岬', '骨の丘', '月影の沼', '赤い荒野', '凍てつく峠', '星見の塔', '沈んだ港', '鉄の関所', '風切りの崖', '古い墓所', '燃える麦畑', '白い断崖', '眠る火山', '忘れられた街', '幽霧の渡し', '雷鳴の平原', '深緑の渓谷', '焦げた砦'];
+    const NAME = { capture: ['の砦群', 'の拠点確保', 'の足場固め'], annihilate: ['の掃討', 'の殲滅戦', 'の一掃'], flagship: ['の将を討て', 'の決戦', 'の旗艦'], hunt: ['の主', 'の討伐', 'の大物'],
+      defense: ['の防衛', 'の死守', 'の籠城'], escort: ['への護送', 'の補給線', 'の輸送護衛'], escape: ['からの脱出', 'の突破', 'の撤退戦'], holdout: ['の拠点防衛', 'の守り', 'の砦守備'], raid: ['の強襲', 'の司令部急襲', 'の奇襲'] };
+    const STORY = { capture: '指定の砦をすべて確保し、足場を築け。', annihilate: '潜む敵をすべて討ち果たせ。', flagship: '敵の旗艦を討ち取れ。', hunt: '強大な主を討伐せよ。', defense: '増援が来るまで本陣を守り切れ。',
+      escort: '輸送隊を出口まで送り届けろ。', escape: '包囲を破り、半数以上を出口から脱出させろ。', holdout: '複数の砦のうち半数以上を守り抜け。', raid: '敵の司令部へ突入し、制圧せよ。' };
+    const EVENTS = ['none', 'none', 'none', 'none', 'none', 'none', 'fog', 'night', 'storm', 'reinforce', 'rain', 'supply', 'airraid', 'collapse'];
+    const MAPKEYS = ['plains', 'peaks', 'lake', 'road', 'isles', 'ford', 'pass', 'town', 'gate'], THEMES = ['forest', 'mountain', 'river', 'urban', 'mixed'];
+    const BOSS_A = ['lich', 'elder', 'hydra'], BOSS_B = BOSS_A.concat(['colossus', 'floater', 'siegetower', 'archmage']), BOSS_C = BOSS_B.concat(['ironfiend', 'phoenix', 'behemoth', 'bonedrake', 'shadowqueen']);
+    const lcg = seed => { let t = seed | 0; return () => { t = (t + 0x6D2B79F5) | 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
+    const pick = (rnd, a) => a[Math.floor(rnd() * a.length)];
+    const G = IK.CAMP_GEN;
+    for (let i = G.first; i <= G.last; i++) {
+      const rnd = lcg(9000 + i * 131), t = (i - G.first) / (G.last - G.first), diff = G.diffAt(i), ms = IK.missionsFor(diff);
+      // 同じミッションが続きすぎないよう、直前 2 面と同じものは避ける
+      const prev = IK.CAMPAIGN.slice(-2).map(c => c.mission); let mission = pick(rnd, ms), tries = 0; while (prev.includes(mission) && tries++ < 12) mission = pick(rnd, ms);
+      const wS = Math.max(0.15, 0.7 - t * 0.7), wM = 0.3, wL = Math.min(0.45, t * 0.5), x = rnd() * (wS + wM + wL), size = x < wS ? 'S' : x < wS + wM ? 'M' : 'L';
+      const cap = Math.min(50, Math.round(14 + 36 * t)), slots = Math.min(10, 5 + Math.floor(t * 6)), place = pick(rnd, PLACES);
+      const pool = t < 0.25 ? BOSS_A : t < 0.6 ? BOSS_B : BOSS_C, boss = IK.DIFF[diff].boss ? pick(rnd, pool) : null;
+      const st = { id: 'c' + i, name: place + pick(rnd, NAME[mission]), story: '異界の' + place + '。' + STORY[mission], mission, diff, size, seed: 5000 + i * 37, event: pick(rnd, EVENTS), cap, slots,
+        eb: Math.round(Math.min(cap, slots * 2.4) * IK.campKappa(i) * (IK.CAMP_ADJ['c' + i] || 1) * 10) / 10, gen: true, reward: { points: G.reward(i) } };
+      if (size === 'S' && rnd() < 0.4) st.map = pick(rnd, MAPKEYS); else st.theme = pick(rnd, THEMES);
+      if (boss) st.boss = boss;
+      IK.CAMPAIGN.push(st);
+    }
+  })();
 })(globalThis);

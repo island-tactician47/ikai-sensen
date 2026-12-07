@@ -4,7 +4,8 @@
   test [名前...]        疑似タップ（flow deck shop watch boss meta feat big）。名前なしで全部（並列）
   base [n] [seed]       普通・強化なしの勝率を回帰の基準（仕様書 §14）と比べる
   matrix [n] [seed]     ミッション×難易度（易・普通・難・極）の勝率の表。 n=100
-  stage [n]             キャンペーン全面の勝率（AI の青）。 n=40
+  stage [n]             キャンペーンの代表の面（c1〜c12 と、c13 以降の節目）の勝率（AI の青、強化の想定つき）。 n=40
+  campaign              キャンペーン追加面（c13〜c120）の全面を測り、12 面ごとの帯の勝率を出す（tools/calib.py。約 5 分）
   size [n]              広さ M・L を全部隊解禁で全ミッション・全難易度（例外・決着しない対戦の検査）。 n=10
   persona [n]           難の個性 4 種ごとの勝率
   tune KEY:VAL[,..] [diff] [n]   定数を上書きして勝率の表を出す（例: tune ENEMY_SCALE:1.4 normal）
@@ -126,8 +127,9 @@ def cmd_base(n=100, seed=70000):
     return bad
 
 
+STAGE_SAMPLE = ['c%d' % i for i in range(1, 13)] + ['c13', 'c24', 'c25', 'c48', 'c72', 'c96', 'c97', 'c120']   # 全面は時間がかかるので、gate は代表だけ
 def cmd_stage(n=40):
-    rows = sim(n, 300, 'stage:all', 'normal', 'start', None, '') or []
+    rows = sim(n, 300, 'stage:' + ','.join(STAGE_SAMPLE), 'normal', 'start', None, '') or []
     errs = 0
     line = ''
     for r in rows:
@@ -209,6 +211,8 @@ def main(argv):
     if c == 'base': return 1 if cmd_base(num(0, 100), num(1, 70000)) else 0
     if c == 'matrix': return 1 if cmd_matrix(num(0, 100), num(1, 70000)) else 0
     if c == 'stage': return 1 if cmd_stage(num(0, 40)) else 0
+    if c == 'campaign':
+        import subprocess; return subprocess.call([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'calib.py')] + a[:2])
     if c == 'size': return 1 if cmd_size(num(0, 10)) else 0
     if c == 'persona': cmd_persona(num(0, 100)); return 0
     if c == 'tune':
