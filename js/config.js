@@ -8,6 +8,7 @@
     S: { name: '小', w: 9,  h: 11, enemy: 1,   turns: 1,   pts: 1,   groups: 0, text: '従来の広さ（9×11）' },
     M: { name: '中', w: 15, h: 18, enemy: 1.15, turns: 1.5, pts: 1.6, groups: 3, maxEnemy: 42, text: '約2.7倍（15×18）。敵は塊に分かれて待ち構える' },
     L: { name: '大', w: 22, h: 26, enemy: 1.1, turns: 2.4, pts: 2.4, groups: 4, maxEnemy: 70, text: '約5.8倍（22×26）。機動力の高い部隊が活きる' },
+    XL: { name: '極大', w: 30, h: 36, enemy: 1.1, turns: 3.6, pts: 4, groups: 7, maxEnemy: 120, text: '約10.9倍（30×36）。長い戦い。大マップで一定回数勝つと解禁' },
   };
   IK.WAKE_DIST = 6;   // 敵の塊は、自軍がこの距離まで近づく（または攻撃を受ける）と動き出す   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
 IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
@@ -431,6 +432,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
     unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, ewar: 25,
       mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
+    xlNeed: 15, xlSlots: 6, xlCap: 30, xlPts: { easy: 1, normal: 3, hard: 5, extreme: 5 },   // 極大マップの解禁: 大マップの勝利で貯める（普通 3・難以上 5・易 1。15 点で解禁 ＝ 普通 5 勝か 難 3 勝）。極大のときだけ増援枠 +6・コスト +30
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };
 
@@ -532,5 +534,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
       if (boss) st.boss = boss;
       IK.CAMPAIGN.push(st);
     }
+    // 終盤の数面だけ極大マップ（生成のあとで広さだけ差し替える。他の面の乱数は動かない）。固定マップの面は小のままなので飛ばす
+    for (let i = 100, n = 0; i <= 120 && n < 4; i += 4) { let j = i; while (j <= 120 && IK.CAMPAIGN[j - 1].map) j++; const c = IK.CAMPAIGN[j - 1]; if (c && c.gen && !c.map) { c.size = 'XL'; n++; i = j; } }
   })();
 })(globalThis);

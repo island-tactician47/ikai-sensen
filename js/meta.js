@@ -13,7 +13,7 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov'];   // 索敵の強化は廃止（v0.8）
@@ -84,6 +84,9 @@
     if (x.mission !== 'random' && (typeof x.mission !== 'string' || !has(IK.MISSIONS, x.mission))) x.mission = 'random';
     if (x.map !== 'random' && (typeof x.map !== 'string' || !has(IK.MAPS, x.map))) x.map = 'random';
     if (typeof x.size !== 'string' || !has(IK.SIZES, x.size)) x.size = 'S';
+    x.xlProg = Math.min(IK.META.xlNeed * 4, num(x.xlProg));
+    if (x.size === 'XL' && x.xlProg < IK.META.xlNeed) x.size = 'L';   // 極大は解禁してから
+    { const xd = (Array.isArray(x.xdeck) ? x.xdeck : []).filter(t => typeof t === 'string' && x.owned.includes(t)).slice(0, IK.META.xlSlots); let cc = 0; x.xdeck = xd.filter(t => (cc += IK.battle.unitCost(t)) <= IK.META.xlCap); }   // 増援枠: 持っている部隊だけ・枠とコストの上限内
     return x;
   }
   M.get = function () {
@@ -107,6 +110,11 @@
     if (types.some(t => !g.owned.includes(t))) errors.push('未解禁の部隊が含まれています');
     return { ok: !errors.length, cost, cap: M.cap(), errors };
   };
+  // ---- 極大マップ: 解禁（大マップの勝利で貯める）と増援枠（極大のときだけ、通常の編成に足して出撃する）
+  M.xlOpen = () => M.get().xlProg >= IK.META.xlNeed;
+  M.validateXDeck = function (types) { const g = M.get(), cost = M.deckCost(types), errors = []; if (types.length > IK.META.xlSlots) errors.push('増援枠（' + IK.META.xlSlots + '）を超えています'); if (cost > IK.META.xlCap) errors.push('増援のコスト上限（' + IK.META.xlCap + '）を超えています'); if (types.some(t => !g.owned.includes(t))) errors.push('未解禁の部隊が含まれています'); return { ok: !errors.length, cost, cap: IK.META.xlCap, errors }; };
+  M.setXDeck = function (types) { const v = M.validateXDeck(types); if (!v.ok) return v; M.get().xdeck = types.slice(); M.put(); return v; };
+  M.deckFor = size => M.deckList().concat(size === 'XL' ? M.get().xdeck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)) })) : []);
   M.setDeck = function (types) { const v = M.validateDeck(types); if (!v.ok) return v; M.get().deck = types.slice(); M.put(); return v; };
   // 出撃用: [{type, upg}]
   M.deckList = () => M.get().deck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)) }));
@@ -216,6 +224,7 @@
       if (win) { rc.streak++; rc.best = Math.max(rc.best, rc.streak); if (!s.stats.deadN.blue) rc.perfect++; const f = rc.fast[s.mission.type]; if (!f || s.turn < f) rc.fast[s.mission.type] = Math.max(1, s.turn); } else rc.streak = 0;
       for (const u of s.units) if (u.side === 'red' && !u.dorm) g.seen[u.type] = true;   // 待機中で一度も出会っていない敵は載らない
        for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].side === 'red') g.seen[t] = true; }
+    if (p.kind === 'win' && s.opts.size === 'L' && !s.opts.run && !s.opts.daily) { const was = M.xlOpen(), add = IK.META.xlPts[s.opts.diff] || 1; g.xlProg = Math.min(IK.META.xlNeed * 4, g.xlProg + add); p.xl = { add, total: g.xlProg, need: IK.META.xlNeed, opened: !was && M.xlOpen() }; }   // 大マップの勝利を数える（キャンペーンの大の面も含む）
     if (p.kind === 'win') { g.stats.wins++; const k = s.mission.type + ':' + s.opts.diff; g.trophies[k] = (g.trophies[k] || 0) + 1; }
     if (p.kind === 'resign') g.stats.resigns++;
     for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].boss) g.bossKilled[t] = true;

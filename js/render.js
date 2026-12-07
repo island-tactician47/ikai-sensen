@@ -50,6 +50,7 @@
     W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
     Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (W * Hh * dpr * dpr > 14e6) dpr = Math.max(1, Math.sqrt(14e6 / (W * Hh)));   // 極大マップを特大で見るときなど、キャンバスが大きすぎる（iOS は約 1670 万画素まで）ときは解像度を下げる
     cv.width = W * dpr; cv.height = Hh * dpr; cv.style.width = W + 'px'; cv.style.height = Hh + 'px';
   };
   R.center = function (q, r) {

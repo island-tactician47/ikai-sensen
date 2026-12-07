@@ -141,8 +141,8 @@ def cmd_stage(n=40):
 
 
 def cmd_size(n=10):
-    jobs = [(z, d) for z in ('M', 'L') for d in DIFFS]
-    out = pmap(lambda j: (j, sim(n, 21, 'all', j[1], 'all', None, 'size=%s' % j[0])), jobs)
+    jobs = [(z, d) for z in ('M', 'L', 'XL') for d in DIFFS]
+    out = pmap(lambda j: (j, sim(n, 21, 'all', j[1], 'all', None, 'size=%s%s' % (j[0], '&cap=80&slots=16' if j[0] == 'XL' else ''))), jobs)
     bad = 0
     for (z, d), rows in out:
         rs = [r for r in (rows or []) if r['key'] != 'TOTAL']

@@ -167,7 +167,7 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
   const dk = IK.battle.autoDeck({ aseed: 3 }, owned(), 14, 5).map(x => ({ type: x.type, upg: {} }));
   const P = (c, r) => H.fromOffset(c, r);
   // --- 1. 広さごとに作れる・配置漏れなし・全部隊が地図の中
-  for (const sz of ['S', 'M', 'L']) {
+  for (const sz of ['S', 'M', 'L', 'XL']) {
     const z = IK.SIZES[sz]; let bad = 0, dropped = 0, nmap = 0, groups = 0, dorm = 0;
     for (const m of Object.keys(IK.MISSIONS)) for (const seed of [1, 2, 3]) {
       const st = IK.battle.create({ seed, mission: m, diff: 'hard', deck: dk, size: sz });
@@ -187,7 +187,7 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
   { // 固定マップ・キャンペーンは小のまま
     const f = IK.battle.create({ seed: 1, mission: 'capture', diff: 'easy', deck: dk, map: 'plains', size: 'L' });
     ok(f.opts.size === 'S' && IK.W === 9 && IK.H === 11, '固定マップは広さを指定しても小のまま');
-    let threw = false; try { IK.battle.create({ seed: 1, deck: dk, size: 'XL' }); } catch (e) { threw = true; } ok(threw, '未知の広さは作れない'); }
+    let threw = false; try { IK.battle.create({ seed: 1, deck: dk, size: 'XXL' }); } catch (e) { threw = true; } ok(threw, '未知の広さは作れない'); }
   // --- 2. 敵の塊: 待機・近づく/攻撃/傷つく/時間で起きる
   { const st = IK.battle.create({ seed: 5, mission: 'annihilate', diff: 'normal', deck: dk, size: 'L', event: 'none' });
     const dormIds = st.units.filter(u => u.dorm).map(u => u.id), pos0 = JSON.stringify(st.units.filter(u => u.dorm).map(u => [u.id, u.q, u.r]));
@@ -843,6 +843,18 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
   }
   { const w = IK.battle.create({ seed: 77, mission: 'defense', diff: 'hard', map: 'isles', event: 'storm', deck: IK.battle.autoDeck({ aseed: 8 }, owned(), 20, 8) }); let n = 0; while (!w.winner && n++ < 300) IK.ai.playTurn(w);
     ok(w.winner && sig(IK.engine.replayTo(w.log, w.opts)) === sig(w), '固定マップ＋嵐: リプレイ一致'); }
+  { // 極大マップ: 大マップの勝利で解禁・増援枠は極大のときだけ・解禁前は選べない
+    const g2 = M.get(); g2.xlProg = 0; g2.size = 'XL'; g2.xdeck = [];
+    ok(!M.xlOpen(), '極大は最初は解禁されていない');
+    const lw = (diff, size) => { const b = IK.battle.create({ seed: 5, mission: 'annihilate', diff, size: size || 'L', deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 6; return b; };
+    let r = M.award(lw('normal')); ok(r.xl && r.xl.add === 3 && g2.xlProg === 3 && !r.xl.opened, '大マップの普通の勝利で +3');
+    M.award(lw('hard')); M.award(lw('hard')); r = M.award(lw('hard')); ok(M.xlOpen() && g2.xlProg >= IK.META.xlNeed, '大マップの勝利を貯めると解禁（普通 1 回＋難 3 回で 18 点 ≥ 15）');
+    const pb = g2.xlProg; M.award(lw('hard', 'M')); ok(g2.xlProg === pb, '中マップの勝利は数えない');
+    ok(M.deckFor('S').length === M.deckList().length && M.deckFor('L').length === M.deckList().length, '増援は極大のときだけ付く（小・大では付かない）');
+    g2.owned.includes('tank') || g2.owned.push('tank');
+    ok(M.setXDeck(['tank', 'tank']).ok && M.deckFor('XL').length === M.deckList().length + 2, '極大では増援枠が通常の編成に足される');
+    ok(!M.validateXDeck(Array(IK.META.xlSlots + 1).fill('inf')).ok && (g2.owned.includes('heavy') || g2.owned.push('heavy'), !M.validateXDeck(Array(6).fill('heavy')).ok), '増援枠は 6 枠・コスト 30 まで');
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;

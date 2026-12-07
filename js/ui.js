@@ -163,6 +163,11 @@
     }
     if (mode === 'moved') { btn('待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); if (sel.from || sel.abUndo) btn('取り消し', '', () => { E.undo(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
     if (mode === 'sel') { btn('選択解除', '', () => { deselect(); refresh(); }); if (sel.abUndo) btn('特殊を取り消す', '', () => { E.undo(s, sel); setTargets(sel, sel); refresh(); autosave(); }); btn('その場で待機', '', () => { E.wait(s, sel); deselect(); refresh(); autosave(); }); zoomBtn(); return; }
+    { const pend = s.units.filter(x => x.side === 'blue' && x.hp > 0 && !x.done && !x.dorm);   // 部隊が多い戦闘（広い地図・8 部隊以上）: 次の未行動へ飛ぶ／残りを全員待機
+      if (pend.length && (bigMap() || s.units.filter(x => x.side === 'blue').length >= 8)) {
+        btn('次の未行動 ' + pend.length, '', () => { const i = sel ? pend.indexOf(sel) : -1; select(pend[(i + 1) % pend.length]); });
+        btn('全員待機', '', () => { const b = UI.overlay('<h2>残り ' + pend.length + ' 部隊を待機させますか？</h2><p>動かさずに、その場で行動を終えます。</p><button class="warn" id="yes">全員待機</button><button id="no">戻る</button>'); b.querySelector('#yes').onclick = () => { UI.closeOverlay(); for (const x of pend) if (!x.done) E.wait(s, x); deselect(); refresh(); autosave(); }; b.querySelector('#no').onclick = UI.closeOverlay; });
+      } }
     btn('ターン終了', 'pri', endPlayerTurn);
     zoomBtn();
     btn('投了', 'tiny', askResign);   // 押し間違えないよう、小さく端に置く
@@ -273,7 +278,7 @@
   function showResult() {
     if (player === 'none') { refresh(); return; }
     const p = M.award(s), win = s.winner === 'blue', st = s.opts.stage ? M.stage(s.opts.stage) : null, nextSt = st && win ? IK.CAMPAIGN[IK.CAMPAIGN.indexOf(st) + 1] : null;
-    const extra = (p.daily ? '<br><b style="color:#ffcf4a">日替わり達成！ +' + p.daily.points + '点（' + p.daily.streak + '日連続）</b>' : (s.opts.daily && win ? '<br><span style="color:#8e97ab">' + (s.opts.daily === M.today() ? '今日の報酬は受け取り済みです' : 'この日付の報酬は対象外です（今日の日替わりから挑戦してください）') + '</span>' : '')) + (p.stage ? '<br><b style="color:#ffcf4a">初回クリア！ +' + p.stage.points + '点' + (p.stage.unlock ? '　新部隊：' + IK.UNITS[p.stage.unlock].name : '') + '</b>' : '') + (p.ach && p.ach.length ? '<br>' + p.ach.map(a => '<b style="color:#9be08d">実績「' + a.name + '」' + (a.reward ? ' +' + a.reward + '点' : '') + '</b>').join('<br>') : '');
+    const extra = (p.daily ? '<br><b style="color:#ffcf4a">日替わり達成！ +' + p.daily.points + '点（' + p.daily.streak + '日連続）</b>' : (s.opts.daily && win ? '<br><span style="color:#8e97ab">' + (s.opts.daily === M.today() ? '今日の報酬は受け取り済みです' : 'この日付の報酬は対象外です（今日の日替わりから挑戦してください）') + '</span>' : '')) + (p.stage ? '<br><b style="color:#ffcf4a">初回クリア！ +' + p.stage.points + '点' + (p.stage.unlock ? '　新部隊：' + IK.UNITS[p.stage.unlock].name : '') + '</b>' : '') + (p.xl ? '<br><b style="color:#7fe9ff">' + (p.xl.opened ? '極大マップが解禁されました！（広さの選択に出ます）' : '極大マップの解禁 ' + Math.min(p.xl.total, p.xl.need) + '/' + p.xl.need + '（+' + p.xl.add + '）') + '</b>' : '') + (p.ach && p.ach.length ? '<br>' + p.ach.map(a => '<b style="color:#9be08d">実績「' + a.name + '」' + (a.reward ? ' +' + a.reward + '点' : '') + '</b>').join('<br>') : '');
     if (IK.audio) IK.audio.music('off');
     if (win) banner('勝利！', 1100);
     snd(win ? 'win' : 'lose');
@@ -283,7 +288,7 @@
       (nextSt ? '<button class="pri" id="next">次の面へ（' + nextSt.name + '）</button>' : '') + '<button ' + (nextSt ? '' : 'class="pri" ') + 'id="again">' + (st ? 'もう一度挑む' : 'もう一度（同じ設定・別マップ）') + '</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
     const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck, cmd: M.get().cmd !== 'none' ? M.get().cmd : undefined }, true); };
     if (nextSt) box.querySelector('#next').onclick = () => stageGo(nextSt.id);
-    box.querySelector('#again').onclick = () => { const o = s.opts; if (o.daily) UI.begin(M.dailyOpts(o.daily), true); else if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, size: o.size, deck: M.deckList(), hc: o.hc, cmd: o.cmd }); else UI.home(); };
+    box.querySelector('#again').onclick = () => { const o = s.opts; if (o.daily) UI.begin(M.dailyOpts(o.daily), true); else if (st) stageGo(st.id); else if (M.validateDeck(M.get().deck).ok) UI.begin({ seed: Math.floor(Math.random() * 1e6), mission: o.mission, diff: o.diff, map: o.map, size: o.size, deck: M.deckFor(o.size), hc: o.hc, cmd: o.cmd }); else UI.home(); };
     box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
     box.querySelector('#home').onclick = () => { UI.home(); };
   }

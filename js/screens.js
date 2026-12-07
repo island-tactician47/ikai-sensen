@@ -86,7 +86,7 @@
       if (k === 'diff') pk('難易度', '', Object.keys(IK.DIFF).map(d => ({ k: d, label: IK.DIFF[d].name, sub: '戦勝点 ×' + IK.DIFF[d].mult, on: g.diff === d, tip: IK.DIFF[d].text })), o => { g.diff = o.k; done(); });
       else if (k === 'mission') pk('ミッション', '', [['random', 'ランダム']].concat(Object.keys(IK.MISSIONS).map(m => [m, IK.MISSIONS[m].name])).map(([m, n]) => ({ k: m, label: n, on: g.mission === m, tip: m === 'random' ? '' : IK.MISSIONS[m].text })), o => { g.mission = o.k; done(); });
       else if (k === 'map') pk('マップ', '固定マップは広さが小のみ', [['random', 'ランダム']].concat(Object.keys(IK.MAPS).map(m => [m, IK.MAPS[m].name])).map(([m, n]) => ({ k: m, label: n, on: g.map === m, tip: m === 'random' ? '' : IK.MAPS[m].text })), o => { g.map = o.k; done(); });
-      else if (k === 'size') pk('広さ', '戦勝点は広いほど増える', Object.keys(IK.SIZES).map(z => ({ k: z, label: IK.SIZES[z].name, sub: '×' + IK.SIZES[z].pts, on: g.size === z, tip: IK.SIZES[z].text })), o => { g.size = o.k; done(); });
+      else if (k === 'size') pk('広さ', '戦勝点は広いほど増える', Object.keys(IK.SIZES).filter(z => z !== 'XL' || M.xlOpen()).map(z => ({ k: z, label: IK.SIZES[z].name, sub: '×' + IK.SIZES[z].pts, on: g.size === z, tip: IK.SIZES[z].text })), o => { g.size = o.k; done(); });
       else if (k === 'hc') {
         const open = () => pk('縛り（複数可）', '効いている縛り 1 つにつき、勝利時の戦勝点が +' + Math.round(IK.HC_BONUS * 100) + '%', Object.keys(IK.HANDICAPS).map(h => ({ k: h, label: IK.HANDICAPS[h].name, sub: IK.HANDICAPS[h].text, on: g.hc.includes(h) })), o => { const i = g.hc.indexOf(o.k); if (i >= 0) g.hc.splice(i, 1); else g.hc.push(o.k); g.hc.sort(); M.put(); open(); }, true);
         open();
@@ -105,7 +105,7 @@
     $('go').onclick = () => {
       const typed = homeSeed, seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), ml = IK.missionsFor(g.diff), m = g.mission === 'random' ? ml[seed % ml.length] : g.mission;
       if (!ml.includes(m)) { IK.ui.overlay('<h2>ボス討伐は難・極のみ</h2><p>難易度を「難」か「極」にしてください。</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = IK.ui.closeOverlay; return; }
-      IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckList(), hc: g.hc.slice(), cmd: g.cmd !== 'none' ? g.cmd : undefined }, true);
+      IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckFor(g.map === 'random' ? g.size : 'S'), hc: g.hc.slice(), cmd: g.cmd !== 'none' ? g.cmd : undefined }, true);
     };
     if (saved) $('resume').onclick = () => { if (!IK.ui.resume()) S.home(); };
     $('camp').onclick = S.campaign; $('ach').onclick = S.ach; $('daily').onclick = S.daily; $('run').onclick = () => (g.run && g.run.phase === 'reward') ? S.runReward() : S.run();
@@ -120,21 +120,24 @@
 
   // ---- 編成
   S.deck = function () {
-    const g = M.get(); let dk = g.deck.slice();
+    const g = M.get(); let dk = g.deck.slice(), xd = g.xdeck.slice();
     const render = () => {
       const cost = M.deckCost(dk), cap = M.cap();
       const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>編成</b></div>' +
         '<div class="card"><div class="row"><span>出撃枠 <b>' + dk.length + '/' + g.slots + '</b></span><span>コスト <b class="' + (cost > cap ? 'bad' : '') + '">' + cost + '/' + cap + '</b></span></div>' +
         '<div class="deckrow">' + (dk.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-rm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">タップで追加</span>') + '</div>' +
         '<div class="row"><button id="auto">おまかせ編成</button><button id="clear">空にする</button></div></div>' +
+        (M.xlOpen() ? '<div class="card"><div class="row"><span>極大マップの増援 <b>' + xd.length + '/' + IK.META.xlSlots + '</b></span><span>コスト <b>' + M.deckCost(xd) + '/' + IK.META.xlCap + '</b></span></div><div class="mut">極大マップのときだけ、上の編成に足して出撃します</div><div class="deckrow">' + (xd.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-xrm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">下の「増援＋」で追加</span>') + '</div></div>' : '') +
         '<div class="list">' + g.owned.map(t => {
-          const d = IK.UNITS[t], c = M.unitCost(t), n = dk.filter(x => x === t).length, can = dk.length < g.slots && cost + c <= cap;
-          return '<div class="item">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> <span class="cost">コスト' + c + '</span> <span class="mut">×' + n + '</span><div class="sub">' + unitLine(t) + '</div></div><button data-add="' + t + '" ' + (can ? '' : 'disabled') + '>＋</button></div>';
+          const d = IK.UNITS[t], c = M.unitCost(t), n = dk.filter(x => x === t).length, can = dk.length < g.slots && cost + c <= cap, xcan = xd.length < IK.META.xlSlots && M.deckCost(xd) + c <= IK.META.xlCap;
+          return '<div class="item">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> <span class="cost">コスト' + c + '</span> <span class="mut">×' + n + '</span><div class="sub">' + unitLine(t) + '</div></div>' + (M.xlOpen() ? '<button data-xadd="' + t + '" ' + (xcan ? '' : 'disabled') + '>増援＋</button>' : '') + '<button data-add="' + t + '" ' + (can ? '' : 'disabled') + '>＋</button></div>';
         }).join('') + '</div></div>');
       const apply = () => { M.setDeck(dk); render(); };
       $('back').onclick = S.home;
       el.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { dk.push(b.dataset.add); apply(); });
       el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { dk.splice(+b.dataset.rm, 1); apply(); });
+      el.querySelectorAll('[data-xadd]').forEach(b => b.onclick = () => { xd.push(b.dataset.xadd); M.setXDeck(xd); render(); });
+      el.querySelectorAll('[data-xrm]').forEach(b => b.onclick = () => { xd.splice(+b.dataset.xrm, 1); M.setXDeck(xd); render(); });
       $('clear').onclick = () => { dk = []; g.deck = []; M.put(); render(); };
       $('auto').onclick = () => { dk = IK.battle.autoDeck({ aseed: Date.now() | 0 }, g.owned, cap, g.slots, g.upg).map(x => x.type); apply(); };
     };
