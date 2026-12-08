@@ -27,7 +27,7 @@
       for (const [dx, dy, k] of [[-0.42, 0.18, 0.85], [0.4, 0.2, 0.85], [0, -0.1, 1]]) { const a = x + dx * z, b = y + dy * z, h = 0.5 * z * k;
         ctx.beginPath(); ctx.moveTo(a, b - h); ctx.lineTo(a - 0.3 * z * k, b + h * 0.55); ctx.lineTo(a + 0.3 * z * k, b + h * 0.55); ctx.closePath(); ctx.fill(); ctx.fillRect(a - 0.04 * z, b + h * 0.5, 0.08 * z, 0.16 * z); }
     } else if (t === 'mountain') {
-      for (const [dx, k] of [[-0.3, 0.8], [0.25, 1]]) { const a = x + dx * z, b = y + 0.32 * z;
+      for (const [dx, k] of [[-0.38, 1.0], [0.32, 1.25]]) { const a = x + dx * z, b = y + 0.4 * z;
         ctx.beginPath(); ctx.moveTo(a - 0.5 * z * k, b); ctx.lineTo(a, b - 0.8 * z * k); ctx.lineTo(a + 0.5 * z * k, b); ctx.closePath(); ctx.fill();
         ctx.fillStyle = SNOW; ctx.beginPath(); ctx.moveTo(a - 0.14 * z * k, b - 0.56 * z * k); ctx.lineTo(a, b - 0.8 * z * k); ctx.lineTo(a + 0.14 * z * k, b - 0.56 * z * k); ctx.closePath(); ctx.fill(); ctx.fillStyle = INK; }
     } else if (t === 'water') {
