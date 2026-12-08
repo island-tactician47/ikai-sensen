@@ -4,6 +4,15 @@
   IK.render = R;
   let cv, ctx, size = 20, pad = 6, dpr = 1, W = 0, Hh = 0;
   // 地形の絵（低コントラスト。部隊の円と選択表示が目立つように、線は薄く細く描く）
+  // 地形テーマごとの地面の色（テーマ名・固定マップの id で引く）。無い地形は IK.TERRAIN の色
+  const PAL_FOREST = { plain: '#8fae6a', forest: '#2b6a3c', mountain: '#7b756b' },
+    PAL_MOUNTAIN = { plain: '#a79d84', forest: '#59744f', mountain: '#6f655d', water: '#5b86a6' },
+    PAL_RIVER = { plain: '#aebc8c', forest: '#4a7a58', water: '#3d8fcb' },
+    PAL_URBAN = { plain: '#a9a69d', forest: '#5d7861', city: '#c7baa0', mountain: '#7f7a74' };
+  const THEME_PAL = { forest: PAL_FOREST, mountain: PAL_MOUNTAIN, river: PAL_RIVER, urban: PAL_URBAN, mixed: null,
+    plains: { plain: '#b4c088' }, peaks: PAL_MOUNTAIN, lake: PAL_RIVER, road: { plain: '#bfb08a', forest: '#5e7a55' }, isles: { plain: '#b0be8c', water: '#3d8fcb' }, ford: PAL_RIVER, pass: PAL_MOUNTAIN, town: PAL_URBAN, gate: { plain: '#9ba68a', mountain: '#756d66' } };
+  R.themePal = id => THEME_PAL[id] || null;
+  R.tileColor = (theme, t) => { const p = THEME_PAL[theme]; return (p && p[t]) || IK.TERRAIN[t].color; };
   const INK = 'rgba(15,22,15,.46)', SNOW = 'rgba(255,255,255,.5)';
   function terrainArt(t, x, y, z) {
     ctx.lineWidth = Math.max(1, z * 0.07); ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -96,7 +105,7 @@
       const p = H.fromOffset(c, row), k = H.key(p.q, p.r), t = s.tiles[k], ce = R.center(p.q, p.r);
       if (!t) continue;   // 別の広さの戦闘に切り替わった直後の再描画で落ちない
       hexPath(ce.x, ce.y, size * 0.98);
-      ctx.fillStyle = IK.TERRAIN[t].color; ctx.fill();
+      ctx.fillStyle = R.tileColor(s.theme, t); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
       terrainArt(t, ce.x, ce.y, size * 0.62);
       if (view.vis && !view.vis.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(8,12,22,.5)'; ctx.fill(); }

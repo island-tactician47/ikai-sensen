@@ -134,9 +134,10 @@
     if (s.mission.target && s.mission.target.q === p.q && s.mission.target.r === p.r) extra += '<br><b>敵の司令部</b>。ここを占領すると勝ち。';
     return '<div class="t">' + T.name + '</div><div class="sub">' + eff[0] + '<br>' + eff[1] + extra + '</div>';
   }
+  const themeName = () => IK.battle.THEMES[s.theme] ? IK.battle.THEMES[s.theme].name : (IK.MAPS[s.theme] ? IK.MAPS[s.theme].name : '');
   function hud() {
     const c = IK.SIDES[s.side], m = IK.MISSIONS[s.mission.type], df = IK.DIFF[s.opts.diff];
-    $('hud').innerHTML = '<span><b>' + Math.min(s.turn, s.mission.turns) + '</b>/' + s.mission.turns + 'T</span><span class="chip" style="background:' + c.color + '">' + (rp ? 'リプレイ' : c.name) + '</span><span>' + m.name + '・' + df.name + '</span>' + (s.opts.event && s.opts.event !== 'none' ? '<span class="evt">' + IK.EVENTS[s.opts.event].name + '</span>' : '') + '<span class="obj">' + objective() + '</span>';
+    $('hud').innerHTML = '<span><b>' + Math.min(s.turn, s.mission.turns) + '</b>/' + s.mission.turns + 'T</span><span class="chip" style="background:' + c.color + '">' + (rp ? 'リプレイ' : c.name) + '</span><span>' + m.name + '・' + df.name + '</span><span class="chip" style="background:' + R.tileColor(s.theme, 'plain') + ';color:#10161f">' + themeName() + '</span>' + (s.opts.event && s.opts.event !== 'none' ? '<span class="evt">' + IK.EVENTS[s.opts.event].name + '</span>' : '') + '<span class="obj">' + objective() + '</span>';
   }
   function btn(label, cls, fn, dis) {
     const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.disabled = !!dis; b.onclick = fn; $('btns').appendChild(b);
@@ -432,7 +433,7 @@
     sizeKey = innerWidth + 'x' + innerHeight;
     if (P.get('demo') !== null) { // 検査・撮影用: ?demo=ステップ数&size=S|M|L&mission=&diff=&seed=&pick=1&near=type
       const deck = IK.battle.autoDeck({ aseed: +(P.get('seed') || 7) }, IK.START_OWNED.concat(['heli', 'mech', 'aa', 'supply']), 18, 6);
-      s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck, size: P.get('size') || undefined }); player = P.get('side') || 'blue';
+      s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck, size: P.get('size') || undefined, theme: P.get('theme') || undefined }); player = P.get('side') || 'blue';
       let n = +P.get('demo'), g = 0;
       while (n-- > 0 && !s.winner && g++ < 2000) { if (!IK.ai.step(s)) E.endTurn(s); }
       if (P.get('near')) {

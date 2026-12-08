@@ -1221,6 +1221,10 @@ async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍�
     const s3 = dbg().s; s3.side = 'blue'; IK.ui.refresh(); const names = { plain: '平地', forest: '森', mountain: '山', water: '水', city: '都市', bridge: '橋', fort: '砦' }; let seen = 0, okn = 0;
     for (const t of Object.keys(names)) { const k = Object.keys(s3.tiles).find(kk => s3.tiles[kk] === t && !s3.units.some(u => E.cells(u).some(c => H.key(c.q, c.r) === kk)) && kk !== H.key(s3.hq.q, s3.hq.r)); if (!k) continue; seen++; const [q, r] = k.split(',').map(Number); tap(q, r); await sleep(10); if (new RegExp('class=\"t\">' + names[t] + '<').test($('info').innerHTML)) okn++; }
     ok(seen >= 3 && okn === seen, 'マスをタップすると地形の名前と効果が出る（' + okn + '/' + seen + ' 種類）');
+    { const R = IK.render, th = dbg().s.theme, nm = IK.battle.THEMES[th] ? IK.battle.THEMES[th].name : IK.MAPS[th].name;
+      ok($('hud').textContent.includes(nm), '画面上部に地形のテーマ名（' + nm + '）が出る');
+      const cols = ['forest', 'mountain', 'river', 'urban'].map(x => R.tileColor(x, 'plain')); ok(new Set(cols).size === 4, '地形テーマごとに平地の色が違う（森林・山岳・河川・市街）');
+      ok(R.tileColor('mixed', 'plain') === IK.TERRAIN.plain.color && R.tileColor('river', 'water') !== R.tileColor('forest', 'water'), '混合は標準の色、河川の水は森林より青い'); }
     const kf = Object.keys(s3.tiles).find(kk => s3.tiles[kk] === 'forest'); if (kf) { const [q, r] = kf.split(',').map(Number); tap(q, r); await sleep(10); ok(/移動コスト 2/.test($('info').textContent) && /見えない/.test($('info').textContent), '森の説明に、移動コストと見えにくさが出る'); }
   }
 }
