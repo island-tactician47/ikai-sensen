@@ -1,10 +1,10 @@
 <!DOCTYPE html><meta charset="utf-8"><body><pre id="out">running</pre>
 <script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/audio.js"></script>
 <script>
-// 戦闘 BGM（行進曲）の譜面（全ステップの音の一覧）を出す。?from=開始の小節&n=小節数。音にするのは tools/render_bgm.py
+// 戦闘 BGM（行進曲）の譜面（全ステップの音の一覧）を出す。?t=曲の番号&from=開始の小節&n=小節数。音にするのは tools/render_bgm.py
 (function () {
-  const q = new URLSearchParams(location.search), from = +(q.get('from') || 0), bars = +(q.get('n') || 16), A = IK.audio, sp = A.marchSpec(), steps = [];
-  for (let k = 0; k < bars * 8; k++) steps.push(A.marchEvents(from * 8 + k, sp.bars));
+  const q = new URLSearchParams(location.search), from = +(q.get('from') || 0), bars = +(q.get('n') || 16), A = IK.audio, sp = A.trackSpec(+(q.get('t') || 0)), steps = [], ti = +(q.get('t') || 0);
+  for (let k = 0; k < bars * 8; k++) steps.push(A.trackEvents(ti, from * 8 + k));
   const o = document.getElementById('out'); o.setAttribute('data-spec', JSON.stringify(sp)); o.setAttribute('data-steps', JSON.stringify(steps).replace(/"/g, "'")); o.textContent = 'ok';
 })();
 </script>

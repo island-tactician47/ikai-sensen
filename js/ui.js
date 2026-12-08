@@ -13,7 +13,7 @@
   const snd = n => { if (IK.audio) IK.audio.play(n); };
 
   // ---- 画面切り替え・オーバーレイ
-  UI.show = function (name) { $('battle').style.display = name === 'battle' ? '' : 'none'; $('screen').style.display = name === 'battle' ? 'none' : ''; if (name === 'battle') { R.layout(); if (IK.audio && s) { const f = s.mission && s.mission.flagId ? E.get(s, s.mission.flagId) : null, bs = s.bossId ? E.get(s, s.bossId) : null; IK.audio.music(((f && IK.UNITS[f.type].boss) || bs) ? 'boss' : 'battle'); } } };
+  UI.show = function (name) { $('battle').style.display = name === 'battle' ? '' : 'none'; $('screen').style.display = name === 'battle' ? 'none' : ''; if (name === 'battle') { R.layout(); if (IK.audio && s) { const f = s.mission && s.mission.flagId ? E.get(s, s.mission.flagId) : null, bs = s.bossId ? E.get(s, s.bossId) : null; IK.audio.music(((f && IK.UNITS[f.type].boss) || bs) ? 'boss' : 'battle', s.seed); } } };
   UI.overlay = function (html) { $('ovbox').innerHTML = html; $('ov').classList.add('on'); return $('ovbox'); };
   UI.closeOverlay = function () { $('ov').classList.remove('on'); };
   function banner(text, ms) { const b = $('banner'); b.textContent = text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('on'), ms || 1300); }

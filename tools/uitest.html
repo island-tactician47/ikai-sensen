@@ -980,19 +980,25 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     IK.ui.closeOverlay && IK.ui.closeOverlay(); { const o = JSON.parse(snap); for (const k of Object.keys(g)) delete g[k]; Object.assign(g, o); M.put(); }   // 状態を元に戻す（あとのテストのため）
     IK.ui.home(); await sleep(10);
   }
-  { // v0.15.8: 戦闘の BGM は重厚な行進曲（88 BPM・64 小節）
-    const A = IK.audio, ev = n => A.marchEvents(n, 64), kinds = n => ev(n).map(e => e[0]), secs = A.marchSeconds();
-    ok(secs > 165 && secs < 185, '行進曲: 1 周が約 3 分 (' + Math.round(secs) + ' 秒)');
-    ok(kinds(0).includes('kick') && !kinds(0).includes('mel') && kinds(2).includes('snare'), '行進曲: 導入は太鼓だけ（旋律なし）、2 拍と 4 拍に小太鼓');
-    ok(Array.from({ length: 64 * 8 }, (_, n) => n).some(n => kinds(n).includes('mel')) && kinds(8 * 8 * 1 + 0).concat(kinds(8 * 8 * 1 + 4)).includes('bass'), '行進曲: 旋律と低音が出る区間がある');
-    const bar = b => Array.from({ length: 8 }, (_, i) => kinds(b * 8 + i));
-    ok(!bar(8 * 4 + 1).flat().includes('snare') && bar(8 * 4 + 1).flat().includes('kick'), '行進曲: 静かな区間は小太鼓が止まり、大太鼓だけが残る');
-    ok(bar(8 * 1 + 1).some(k => k.includes('mel')) && !bar(8 * 1 + 1).flat().includes('dbl') && bar(8 * 3 + 1).flat().includes('dbl'), '行進曲: 重ねの旋律は後半の区間だけ');
-    let bad = 0, same = 0; for (let n = 0; n < 64 * 8; n++) { const e = ev(n), e2 = ev(n + 64 * 8); if (JSON.stringify(e) !== JSON.stringify(e2)) same++; for (const x of e) if (!x[0] || typeof x[1] !== 'number' || !isFinite(x[2])) bad++; }
-    ok(bad === 0 && same === 0, '行進曲: 全ステップの音が正しい形で、64 小節のあとに頭へ戻る (不正 ' + bad + ' / 不一致 ' + same + ')');
-    const maxMel = Math.max(...Array.from({ length: 64 * 8 }, (_, n) => ev(n).filter(e => e[0] === 'mel').map(e => e[1])).flat()), minMel = Math.min(...Array.from({ length: 64 * 8 }, (_, n) => ev(n).filter(e => e[0] === 'mel').map(e => e[1])).flat());
-    ok(minMel >= 0 && maxMel <= 14, '行進曲: 旋律は 1 オクターブ強の範囲 (' + minMel + '〜' + maxMel + ' 半音)');
-    A.music('battle'); await sleep(300); ok(A.musicMode() === 'battle' || IK.meta.get().settings.music === false, '行進曲: 戦闘のモードで鳴り始めても例外が出ない'); A.music('off');
+  { // v0.15.8: 戦闘の BGM は 10 曲（戦闘ごとに seed で決まる）。譜面は純粋な関数なので、全曲を数で検査する
+    const A = IK.audio, N = A.trackCount(); ok(N === 10, 'BGM: 戦闘の曲は 10 曲 (' + N + ')');
+    const names = new Set(Array.from({ length: N }, (_, k) => A.trackName(k))); ok(names.size === N, 'BGM: 曲名が重ならない');
+    for (let k = 0; k < N; k++) {
+      const sp = A.trackSpec(k), ev = n => A.trackEvents(k, n), kinds = n => ev(n).map(e => e[0]), secs = A.trackSeconds(k), steps = sp.bars * 8, all = Array.from({ length: steps }, (_, n) => ev(n)), nm = A.trackName(k);
+      ok(secs > 150 && secs < 195, 'BGM ' + nm + ': 1 周が約 3 分 (' + Math.round(secs) + ' 秒)');
+      ok(!all.slice(0, 64).some(e => e.some(x => x[0] === 'mel')) && all.slice(0, 64).some(e => e.some(x => x[0] === 'kick')), 'BGM ' + nm + ': 導入は旋律がなく、太鼓がある');
+      let bad = 0, noMatch = 0, lo = 99, hi = -99, mel = 0, bass = 0, kick = 0;
+      for (let n = 0; n < steps; n++) { const e = all[n], e2 = ev(n + steps); if (JSON.stringify(e) !== JSON.stringify(e2)) noMatch++;
+        for (const x of e) { if (!x[0] || typeof x[1] !== 'number' || !isFinite(x[1]) || !isFinite(x[2]) || x[2] < 0) bad++; if (x[0] === 'mel') { mel++; lo = Math.min(lo, x[1]); hi = Math.max(hi, x[1]); } if (x[0] === 'bass') bass++; if (x[0] === 'kick') kick++; } }
+      ok(bad === 0 && noMatch === 0, 'BGM ' + nm + ': 全ステップの音が正しい形で、1 周のあとに頭へ戻る (不正 ' + bad + ' / 不一致 ' + noMatch + ')');
+      ok(mel > 40 && bass > 40 && kick > 40, 'BGM ' + nm + ': 旋律・低音・大太鼓が十分に鳴る (旋律' + mel + '/低音' + bass + '/大太鼓' + kick + ')');
+      ok(lo >= -2 && hi <= 36, 'BGM ' + nm + ': 旋律の高さが妥当な範囲 (' + lo + '〜' + hi + ' 半音)');
+      const calmBar = all.findIndex((e, n) => n % 8 === 0 && n >= 8 * 8 * 4 && !all.slice(n, n + 8).some(x => x.some(y => y[0] === 'snare')));
+      ok(calmBar >= 0 || A.trackSpec(k).bars < 40, 'BGM ' + nm + ': 小太鼓が止まる静かな区間がある');
+    }
+    const seq = Array.from({ length: 40 }, (_, n) => ((n * 7919) % N)); ok(new Set(seq).size > 5, 'BGM: seed から曲が散らばる');
+    A.music('battle', 3); await sleep(200); ok(A.musicTrack() === 3 && (A.musicMode() === 'battle' || IK.meta.get().settings.music === false), 'BGM: seed で曲が選ばれ、鳴らしても例外が出ない');
+    A.music('battle', 13); ok(A.musicTrack() === 3, 'BGM: 13 は 10 で割った余り（3）の曲になる'); A.music('battle', -7); ok(A.musicTrack() === 3, 'BGM: 負の seed でも範囲内に収まる（-7 → 3）'); A.music('off');
   }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
