@@ -1137,7 +1137,16 @@ async function meta() {
   M.store.set('ikai.battle.v1', '{"ver":"0.2","units":[{"type":"gone","hp":1,"q":0,"r":0}],"tiles":{},"mission":{"type":"capture"},"hq":{},"opts":{"diff":"easy"},"log":[],"waves":[]}');
   ok(M.hasBattle() === false && M.store.get('ikai.battle.v1') === null, '壊れた戦闘セーブは捨てられる');
   const sw = IK.battle.create({ seed: 10, mission: 'defense', diff: 'extreme', deck: M.deckList().length ? M.deckList() : [{ type: 'inf', upg: {} }] });
-  const bw = sw.waves.find(w => w.boss); ok(!!bw && bw.hpMul === IK.BOSS_HP_EXTREME, '防衛・極のボス増援にもHP補正が付く');
+  const bw = sw.waves.find(w => w.boss); ok(!!bw && Math.abs(bw.hpMul - IK.BOSS_HP_EXTREME * IK.BOSS_HP) < 1e-9, '防衛・極のボス増援にもHP補正が付く（極 × ボス全体倍率）');
+  { // v0.15.12: ボスの弱点の倍率は 1.3 に統一、ボスの HP は全体倍率 BOSS_HP 倍（旗艦の精鋭・通常の敵は対象外）
+    const bosses = Object.keys(IK.UNITS).filter(k => IK.UNITS[k].boss && IK.UNITS[k].weak);
+    ok(bosses.length >= 8 && bosses.every(k => IK.UNITS[k].weakMul === 1.3), 'ボス: 弱点のあるボスは、弱点の倍率がすべて 1.3 (' + bosses.length + ' 体)');
+    const mkh = (mission, type) => IK.battle.create({ seed: 4, mission, diff: 'hard', deck: [{ type: 'inf', upg: {} }, { type: 'inf', upg: {} }], event: 'none' });
+    const sh = mkh('flagship'), fl = sh.units.find(u => u.id === sh.mission.flagId), td = IK.UNITS[fl.type];
+    ok(fl && td.boss && fl.maxhp === Math.round(td.hp * IK.BOSS_HP), 'ボス: 難の旗艦のボスは、HP が基準の BOSS_HP 倍 (' + fl.type + ' ' + fl.maxhp + ' / 基準 ' + td.hp + ')');
+    const sn = IK.battle.create({ seed: 4, mission: 'flagship', diff: 'normal', deck: [{ type: 'inf', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }), gn = sn.units.find(u => u.id === sn.mission.flagId);
+    ok(gn && !IK.UNITS[gn.type].boss && gn.maxhp === IK.UNITS[gn.type].hp, 'ボス: 普通の旗艦（魔王軍将）の HP は変わらない');
+  }
   const m4 = mk('flagship', 'normal'); ok(E.get(m4, m4.mission.flagId).type === 'general', '旗艦撃破・普通は通常サイズの旗艦');
   { // ZOC（支配圏）
     const H = IK.hex, kk = o => Object.keys(o).sort().join('|');

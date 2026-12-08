@@ -153,35 +153,35 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     lich:  { side: 'red', name: '死霊王',   kind: 'foot', vis: 4, hp: 44, mov: 3, armor: 1, weapons: ['deathbolt', 'touch'], ammo: 99, fuel: 99, cost: 9, front: 0, boss: true, flagship: true,
              summon: 'skel', summonMax: 6, ward: 0.25 },
     elder: { side: 'red', name: '古竜',     kind: 'air',  vis: 4, hp: 60, mov: 5, armor: 3, weapons: ['elderclaw', 'elderbreath'], ammo: 99, fuel: 99, fly: true, cost: 12, front: 2, boss: true, flagship: true,
-             cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.6, phase2: { mov: 1, atk: 1.25 } },
+             cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.3, phase2: { mov: 1, atk: 1.25 } },
     colossus:{ side: 'red', name: '巨像', kind: 'mon',  vis: 3, hp: 88, mov: 1, armor: 6, weapons: ['stomp'], ammo: 99, fuel: 99, cost: 14, front: 3, boss: true, flagship: true, noTank: true,
-             cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.7 },
+             cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.3 },
   };
 
   // ヒュドラ・浮遊城（ボス）。heads: 首の数（攻撃力 × 残りの首/首の数。HP が 25% 減るごとに 1 本切れ、2 ターンごとに 1 本再生）
   IK.UNITS.hydra = { side: 'red', name: 'ヒュドラ', kind: 'mon', vis: 3, hp: 76, mov: 3, armor: 2, weapons: ['hydrabite', 'venom'], ammo: 99, fuel: 99, cost: 11, front: 3, boss: true, flagship: true, noTank: true,
-    cells: [[0, 0], [1, 0], [-1, 0], [0, -1]], weak: [0, 0], weakMul: 1.5, heads: 3, regen: 4 };
+    cells: [[0, 0], [1, 0], [-1, 0], [0, -1]], weak: [0, 0], weakMul: 1.3, heads: 3, regen: 4 };
   IK.UNITS.floater = { side: 'red', name: '浮遊城', evade: 0.05, kind: 'air', vis: 4, hp: 96, mov: 0, armor: 4, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 0, boss: true, flagship: true,
-    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.5, summon: 'wyvern', summonMax: 3, summonEvery: 2,
+    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.3, summon: 'wyvern', summonMax: 3, summonEvery: 2,
     turrets: [{ cell: [1, 0], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [-1, 0], len: 5, charge: 3, weapon: 'bossbeam' }] };
 
   // ボス討伐戦でだけ出るボス（huntOnly。旗艦撃破や敵のボス枠には出ない）
   IK.UNITS.bonedrake = { side: 'red', name: '屍竜', kind: 'air', vis: 4, hp: 72, mov: 5, armor: 3, weapons: ['elderclaw', 'bonebreath'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 2, boss: true, flagship: true, huntOnly: true,
-    cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.6, summon: 'skel', summonMax: 4, summonEvery: 3, phase2: { mov: 1, atk: 1.25 } };
+    cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.3, summon: 'skel', summonMax: 4, summonEvery: 3, phase2: { mov: 1, atk: 1.25 } };
   IK.UNITS.shadowqueen = { side: 'red', name: '影の女王', kind: 'foot', vis: 5, hp: 54, mov: 4, armor: 1, weapons: ['shadowbolt', 'touch'], ammo: 99, fuel: 99, cost: 10, front: 0, boss: true, flagship: true, huntOnly: true,
     summon: 'wolf', summonMax: 4, ward: 0.4 };
   IK.UNITS.ironfiend = { side: 'red', name: '鉄魔神', kind: 'mon', vis: 3, hp: 104, mov: 1, armor: 8, weapons: ['stomp', 'irongun'], ammo: 99, fuel: 99, cost: 15, front: 3, boss: true, flagship: true, huntOnly: true, noTank: true,
-    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 2.0, phase2: { mov: 1, atk: 1.3 },
+    cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.3, phase2: { mov: 1, atk: 1.3 },
     turrets: [{ cell: [0, 1], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [0, -1], len: 5, charge: 3, weapon: 'bossbeam' }] };
 
   // ---- 新ボス（キャンペーン専用 campOnly。ランダム戦のボス候補には入れない）
   IK.UNITS.siegetower = { side: 'red', name: '攻城塔', kind: 'mon', vis: 3, hp: 90, mov: 1, armor: 5, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, cost: 13, front: 0, boss: true, flagship: true, campOnly: true, noTank: true,
-    cells: [[0, 0], [1, 0], [0, 1], [1, -1]], weak: [0, 0], weakMul: 1.6, summon: 'guard', summonMax: 3, summonEvery: 3,
+    cells: [[0, 0], [1, 0], [0, 1], [1, -1]], weak: [0, 0], weakMul: 1.3, summon: 'guard', summonMax: 3, summonEvery: 3,
     turrets: [{ cell: [1, 0], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [0, 1], len: 5, charge: 3, weapon: 'bossbeam' }] };
   IK.UNITS.phoenix = { side: 'red', name: '不死鳥', kind: 'air', vis: 4, hp: 64, mov: 6, armor: 2, weapons: ['elderclaw', 'elderbreath'], ammo: 99, fuel: 99, fly: true, cost: 12, front: 2, boss: true, flagship: true, campOnly: true,
-    cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.6, phase2: { mov: 1, atk: 1.4 } };
+    cells: [[0, 0], [1, 0], [0, 1]], weak: [0, 0], weakMul: 1.3, phase2: { mov: 1, atk: 1.4 } };
   IK.UNITS.behemoth = { side: 'red', name: '巨獣', kind: 'mon', vis: 3, hp: 104, mov: 3, armor: 3, weapons: ['stomp'], ammo: 99, fuel: 99, cost: 14, front: 3, boss: true, flagship: true, campOnly: true, noTank: true,
-    cells: [[0, 0], [1, 0], [0, 1], [-1, 1]], weak: [0, 0], weakMul: 1.7, phase2: { mov: 1, atk: 1.3 } };
+    cells: [[0, 0], [1, 0], [0, 1], [-1, 1]], weak: [0, 0], weakMul: 1.3, phase2: { mov: 1, atk: 1.3 } };
   IK.UNITS.archmage = { side: 'red', name: '大賢者', kind: 'foot', vis: 5, hp: 52, mov: 3, armor: 1, weapons: ['deathbolt', 'touch'], ammo: 99, fuel: 99, cost: 11, front: 0, boss: true, flagship: true, campOnly: true,
     summon: 'mage', summonMax: 3, summonEvery: 3, ward: 0.3 };
 
@@ -336,9 +336,9 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     { id: 'c6', name: '魔王軍将の陣', story: '異界の門の前に陣取る魔王軍将。護衛ごと討ち取れ。', mission: 'flagship', diff: 'hard', map: 'gate', seed: 106, event: 'none', cap: 18, slots: 7, flag: 'general',
       enemies: ['guard', 'guard', 'guard', 'knight', 'knight', 'knight', 'mage', 'healer', 'ballista'], waves: [], reward: { points: 25 } },
     { id: 'c7', name: '沼の主', story: '首が何本も生える沼の主。首を落としても数ターンで生え変わる。', mission: 'flagship', diff: 'hard', map: 'road', seed: 107, event: 'fog', cap: 20, slots: 8, flag: 'hydra',
-      enemies: ['skel', 'skel', 'skel', 'skel', 'healer', 'ranger', 'knight', 'knight', 'knight'], waves: [], reward: { points: 20, unlock: 'mlrs' } },
+      enemies: ['skel', 'skel', 'skel', 'healer', 'ranger', 'knight', 'knight', 'knight'], waves: [], reward: { points: 20, unlock: 'mlrs' } },
     { id: 'c8', name: '竜と巨像', story: '異界の門の最奥。古竜と巨像を倒し、この世界の戦いを終わらせろ。', mission: 'flagship', diff: 'extreme', map: 'gate', seed: 108, event: 'reinforce', cap: 24, slots: 8, flag: 'elder', boss: 'colossus',
-      enemies: ['knight', 'knight', 'mage', 'mage', 'mage', 'healer', 'guard', 'guard', 'dragon'], waves: [], reward: { points: 40 } },
+      enemies: ['knight', 'mage', 'healer', 'guard', 'dragon'], waves: [], reward: { points: 40 } },
     // ---- 第2章（新たな脅威）。第8面でいったん決着したあとの戦い
     { id: 'c9', name: '補給線を守れ', story: '門を閉じたはずの異界から、まだ残党が湧き出してくる。前線へ物資を送る輸送隊を、敵陣の出口まで護衛せよ。', mission: 'escort', diff: 'normal', map: 'road', seed: 109, event: 'night', cap: 18, slots: 7,
       enemies: ['skel', 'skel', 'skel', 'wolf', 'wolf', 'wolf', 'knight', 'knight', 'ranger', 'mage', 'mage'], waves: [], reward: { points: 20, unlock: 'atinf' } },
@@ -488,7 +488,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.POWER_UPG = 0.15;     // 強化の「戦力値」への換算率。出撃コストは強化で変わらず、敵の量だけが（強化コスト×この値）の分だけ増える
   IK.ENEMY_SCALE = 1.5;   // 敵予算の全体倍率（シミュで調整）
   IK.BOSS_HP_EXTREME = 1.25;
-  IK.BOSS_HP = 1;   // ボスの HP の全体倍率（検査用。通常は 1。極はこのうえに BOSS_HP_EXTREME がかかる。`dev.py tune BOSS_HP:1.3 hard` で測れる）
+  IK.BOSS_HP = 1.15;   // ボスの HP の全体倍率（v0.15.12 で 1 → 1.15。極はこのうえに BOSS_HP_EXTREME がかかる。`dev.py tune BOSS_HP:1.3 hard` で測れる）
   // 敵編成の傾向（種類ごとの重み）
   // 敵の指揮官の個性（難・極の赤AIだけ。seed から決まる）。thr: 脅威を避ける強さ / retreat: 撤退する体力の割合 / dist: 目標へ寄る強さ / def: 地形防御を好む強さ / flank: 回り込み / ranged: 射程いっぱいから撃つ / prio: 砲兵・癒し手を優先
   IK.PERSONAS = [
