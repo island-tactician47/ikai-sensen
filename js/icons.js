@@ -95,6 +95,11 @@
       c.restore();
       c.fillStyle = k; for (const x of [-0.5, 0, 0.5]) { c.beginPath(); c.arc(x, 0.5, 0.14, 0, 7); c.fill(); }
     },
+    sam(c, k) { // 対空ミサイル車: 車体と、斜め上を向いた 2 連のミサイル発射筒
+      c.beginPath(); c.roundRect(-0.9, 0.24, 1.8, 0.34, 0.1); c.fill(); poly(c, [[-0.9, 0.24], [-0.9, 0.02], [-0.58, -0.06], [-0.34, 0.24]]);
+      c.save(); c.translate(0.05, 0.16); c.rotate(-0.8); c.fillRect(0, -0.32, 1.0, 0.2); c.fillRect(0, 0.02, 1.0, 0.2); c.fillStyle = k; c.fillRect(0.94, -0.32, 0.08, 0.2); c.fillRect(0.94, 0.02, 0.08, 0.2); c.fillStyle = '#fff'; poly(c, [[1.0, -0.32], [1.22, -0.22], [1.0, -0.12]]); poly(c, [[1.0, 0.02], [1.22, 0.12], [1.0, 0.22]]); c.restore();
+      c.fillStyle = k; for (const x of [-0.6, -0.2, 0.2, 0.6]) { c.beginPath(); c.arc(x, 0.52, 0.1, 0, 7); c.fill(); } c.fillStyle = '#fff';
+    },
     aa(c, k) { // 対空車: 車体と上向きの双連砲
       c.beginPath(); c.roundRect(-0.75, 0.15, 1.5, 0.45, 0.2); c.fill();
       c.beginPath(); c.roundRect(-0.35, -0.15, 0.7, 0.35, 0.1); c.fill();

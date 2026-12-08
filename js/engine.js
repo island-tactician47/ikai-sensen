@@ -174,7 +174,7 @@
   // pos から武器 w で撃てる敵
   E.targetsFor = function (s, u, pos, w, moved, known) {
     if (!E.usable(u, w, moved)) return [];
-    return s.units.filter(o => o.side !== u.side && (known ? known.has(o) : E.canSee(s, u.side, o)) && E.inRange(w, u, o, pos));
+    return s.units.filter(o => o.side !== u.side && (known ? known.has(o) : E.canSee(s, u.side, o)) && (!w.airOnly || D(o).fly) && E.inRange(w, u, o, pos));
   };
   E.maxFuel = u => u.maxFuel !== undefined ? u.maxFuel : D(u).fuel;   // 広い地図は燃料が多い
   E.maxAmmo = u => u.maxAmmo !== undefined ? u.maxAmmo : D(u).ammo;   // 強化込みの最大弾数（古いセーブは種類の既定値）

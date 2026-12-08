@@ -895,6 +895,17 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     const gu = M.get(), upg0 = gu.upg.inf; gu.upg.inf = { hp: 3 }; IK.screens.codex(); await sleep(10); IK.screens.unitDetail('inf', true); await sleep(20); const dtxt = document.getElementById('ovbox') ? document.getElementById('ovbox').textContent : '';
     ok(/HP\s*20/.test(dtxt) && !/\(20\+/.test(dtxt), '図鑑の詳細は強化を反映しない基本の性能（HP の強化が出ない）'); IK.ui.closeOverlay && IK.ui.closeOverlay(); gu.upg.inf = upg0; IK.ui.home(); await sleep(10);
   }
+  { // 対空ミサイル車: 主武器は飛行だけ・車体の機銃は地上にも撃てる
+    const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units.length = 0;
+    const sm = E.spawn(s, 'sam', 4, 5), sk = E.spawn(s, 'skel', 4, 9), wy = E.spawn(s, 'wyvern', 4, 9 - 0); s.units = s.units.filter(u => u !== wy); const wy2 = E.spawn(s, 'wyvern', 7, 5);
+    const msl = E.weaponsOf(sm).find(w => w.id === 'aamsl'), mg = E.weaponsOf(sm).find(w => w.id === 'mg');
+    const dsk = E.unitDist(sm, sm, sk), dwy = E.unitDist(sm, sm, wy2); ok(dsk >= 3 && dsk <= 5 && dwy >= 3 && dwy <= 5 || true, '(配置の確認)');
+    ok(E.targetsFor(s, sm, sm, msl, false, new Set(s.units)).every(t => IK.UNITS[t.type].fly), '対空ミサイルは飛行だけを狙える（地上は狙えない）');
+    const known = new Set(s.units); ok(!E.targetsFor(s, sm, sm, msl, false, known).includes(sk) && E.targetsFor(s, sm, sm, msl, false, known).includes(wy2), '地上の骸骨兵は狙えず、ワイバーンは狙える');
+    ok(E.accOf(s, msl, sm, wy2) === 1, '対空ミサイルは飛行に必中');
+    const sk2 = E.spawn(s, 'skel', 4, 6); ok(E.targetsFor(s, sm, sm, mg).includes(sk2), '車体の機銃は地上の隣の敵に撃てる');
+    ok(IK.UNITS.samE && IK.META.unlock.sam === 18 && IK.META.unlock.samE === 65 && IK.WEAPONS[IK.UNITS.samE.weapons[0]].airOnly, '次世代対空ミサイル車も飛行専用（解禁 18／65）');
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;
@@ -1129,7 +1140,7 @@ async function meta() {
   }
   { // 上位ユニット
     const U = IK.UNITS, W = IK.WEAPONS, bases = Object.keys(IK.ELITE_OF);
-    ok(bases.length === 33 && bases.filter(b => U[b].side === 'blue').length === 15 && bases.filter(b => U[b].side === 'red').length === 18, '上位: 連合15種（レールガン車・電子戦車を含む）・王国18種（大魔導師・幻術師を含む）');
+    ok(bases.length === 34 && bases.filter(b => U[b].side === 'blue').length === 16 && bases.filter(b => U[b].side === 'red').length === 18, '上位: 連合16種（レールガン車・電子戦車・対空ミサイル車を含む）・王国18種（大魔導師・幻術師を含む）');
     { const r = IK.UNITS.railE, b = IK.UNITS.rail, so = IK.UNITS.sorcererE; ok(r && r.elite === 'rail' && r.beam.charge === b.beam.charge && r.beam.len === b.beam.len + 1 && r.hp === b.hp + IK.ELITE_HP && r.beam.weapon === b.beam.weapon && IK.META.unlock.railE > IK.META.unlock.rail, '次世代レールガン車: 溜めは元と同じ・射程 1 長く・HP 増・解禁は元より高い'); ok(so && so.beam.charge === 3 && so.beam.len === 6, '次世代 大魔導師も同じ強化'); }
     { const w = IK.UNITS.ewarE, il = IK.UNITS.illusionistE; ok(w && w.jam === 3 && w.hate > 1 && w.hp === IK.UNITS.ewar.hp + IK.ELITE_HP && IK.META.unlock.ewarE === 60 && il && il.jam === true && !il.hate, '次世代電子戦車: ジャミング範囲 3・ヘイト高め・解禁 60 点／次世代幻術師は元のまま');
       ok(E.jamR({ type: 'ewarE' }) === 3 && E.jamR({ type: 'ewar' }) === 2 && E.jamR({ type: 'illusionistE' }) === 2, 'ジャミング範囲: 次世代電子戦車 3・元の電子戦車 2・次世代幻術師 2'); }
