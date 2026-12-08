@@ -157,6 +157,9 @@
       if (E.canFire(s, sel)) { btn('直線を撃つ 弾' + sel.ammo, wsel === 'beam' ? 'pri' : '', () => { wsel = 'beam'; beamDir = null; setTargets(sel, sel, true); refresh(); }); if (wsel === 'beam' && beamDir !== null) btn('発射！', 'warn', doFire); }
       else btn('チャージ ' + Math.min(sel.chg || 0, D(sel).beam.charge) + '/' + D(sel).beam.charge + (sel.ammo <= 0 ? '（弾切れ）' : ''), '', () => {}, true);
     }
+    if (mode === 'sel' && E.canJump(s, sel)) {   // ブースト跳躍: 押すと跳べるマスが青くなり、タップで跳ぶ（もう一度押すと通常の移動に戻る）
+      btn('特殊：ブースト跳躍 残' + sel.abil, wsel === 'jump' ? 'pri' : '', () => { if (wsel === 'jump') { wsel = null; reach = E.reach(s, sel); setTargets(sel, sel); } else { wsel = 'jump'; reach = E.jumpCells(s, sel); targets = []; forecast = {}; } refresh(); });
+    }
     if ((mode === 'moved' || mode === 'sel') && D(sel).ability && E.canAbility(s, sel)) {   // 特殊能力
       const ab = IK.ABILITIES[D(sel).ability];
       btn('特殊：' + ab.name + (ab.uses < 99 ? ' 残' + sel.abil : ''), '', () => useAbility(ab));
@@ -385,6 +388,7 @@
     if (mode === 'sel') {
       if (at === sel) { deselect(); refresh(); snd('select'); return; }   // もう一度タップで選択解除
       if (wsel === 'beam' && D(sel).beam) { if (at && at.side === player && !at.done) { select(at); return; } beamTap(p); return; }   // ほかの味方をタップすると選択が切り替わる
+      if (wsel === 'jump' && reach && reach[k] !== undefined && !at) { const from = { q: sel.q, r: sel.r }; E.jump(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; wsel = null; reach = null; setTargets(sel, sel); refresh(); snd('select'); if (!sel.from) banner('敵と接触！移動確定', 1100); return; }
       if (at && targets.includes(at)) { act(at); return; }
       if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); if (!sel.from && (p.q !== from.q || p.r !== from.r)) { banner('敵と接触！移動確定', 1100); snd('select'); } return; }
       if (at && at.side === player && !at.done && at !== sel) { select(at); return; }
@@ -425,5 +429,5 @@
     UI.show('home'); if (IK.screens) IK.screens.home();
     if (P.get('resume') !== null && M.hasBattle()) UI.resume();
   });
-  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx, wsel, targets, forecast });
+  UI.dbg = () => ({ s, mode, sel, busy, player, rp, fx, wsel, targets, forecast, reach });
 })(globalThis);

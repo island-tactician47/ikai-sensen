@@ -2,7 +2,7 @@
 import subprocess, os, tempfile, re, sys
 EDGE = next(c for c in ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Microsoft/Edge/Application/msedge.exe'] if os.path.exists(c))
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace(chr(92),'/')
-tests = ['flow','deck','shop','watch','boss','meta','feat','big','beamui'] if (len(sys.argv)<2 or sys.argv[1]=='all') else [sys.argv[1]]
+tests = ['flow','deck','shop','watch','boss','meta','feat','big','beamui','jumpui'] if (len(sys.argv)<2 or sys.argv[1]=='all') else [sys.argv[1]]
 bad = 0
 for T in tests:
     r = subprocess.run([EDGE,'--headless=new','--disable-gpu','--no-sandbox','--user-data-dir='+tempfile.mkdtemp(),'--allow-file-access-from-files','--window-size=390,844','--virtual-time-budget=400000','--dump-dom','file:///%s/tools/uitest.html?t=%s'%(root,T)],capture_output=True,timeout=500)

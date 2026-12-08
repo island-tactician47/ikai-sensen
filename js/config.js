@@ -34,6 +34,9 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.WEAPONS = {
     // 連合軍
     bayonet:  { name: '銃剣',     rmin: 1, rmax: 1, atk: 5, acc: 0.85, pierce: 0, recoil: 0.3, melee: true },
+    beamrifle:{ name: 'ビームライフル', rmin: 2, rmax: 3, atk: 7, acc: 0.80, pierce: 2, cost: 'ammo' },
+    mechblade:{ name: 'ブレード', rmin: 1, rmax: 1, atk: 9, acc: 0.90, pierce: 1, recoil: 0.12, melee: true },
+    shouldermsl:{ name: '肩ミサイル', rmin: 2, rmax: 4, atk: 10, acc: 0.75, pierce: 3, cost: 'ammo' },
     rifle:    { name: '小銃',     rmin: 2, rmax: 3, atk: 4, acc: 0.70, pierce: 0 },
     cannon:   { name: '戦車砲',   rmin: 2, rmax: 3, atk: 8, acc: 0.75, pierce: 3, cost: 'ammo' },
     mg:       { name: '機銃',     rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
@@ -115,6 +118,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 3, front: 0 },
     atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, ability: 'dig', weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
     mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
+    mecha: { side: 'blue', name: '次世代人型ロボ', kind: 'foot', vis: 3, hp: 36, mov: 3, armor: 3, ability: 'jump', weapons: ['beamrifle', 'mechblade', 'shouldermsl'], ammo: 8, fuel: 99, cost: 12, front: 1, elite: 'tank', native: true },   // 上位だけの部隊（戦車の解禁が前提）。歩兵と同じ移動規則で山・森・都市・橋に入れる
     commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
     heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true, noBridge: true },
     rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 6, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
@@ -397,6 +401,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     charge:  { name: '突撃',     text: 'このターンの攻撃のダメージ ×1.4（1戦に2回）',                    kind: 'att', buf: { atk: 1.4 }, uses: 2, cd: 0 },
     barrage: { name: '一斉射',   text: 'このターンの攻撃のダメージ ×1.5・命中+5（1戦に1回）',            kind: 'att', buf: { atk: 1.5, acc: 0.05 }, uses: 1, cd: 0 },
     evade:   { name: '回避機動', text: '次のターンまで、敵の命中 -30%（行動済みになる。1戦に3回）',      kind: 'def', buf: { evade: 0.3 }, uses: 3, cd: 2, ends: true },
+    jump:    { name: 'ブースト跳躍', text: '2マス先へ跳ぶ（敵の支配圏を無視して着地できる。移動の代わり・1戦に2回。跳んだあとも撃てる）', kind: 'jump', uses: 2, cd: 0 },
     focus:   { name: '照準',     text: 'このターンの攻撃の命中+25・ダメージ ×1.15（1戦に2回）',          kind: 'att', buf: { acc: 0.25, atk: 1.15 }, uses: 2, cd: 0 },
   };
   IK.FOREST_REVEAL = 2;   // 森にいる地上部隊は、味方の部隊がこの距離以内に来るか、撃ったあとでないと見えない
@@ -431,7 +436,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
     unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, ewar: 25,
-      mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
+      mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, mecha: 130, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     xlNeed: 15, xlSlots: 6, xlCap: 30, xlPts: { easy: 1, normal: 3, hard: 5, extreme: 5 },   // 極大マップの解禁: 大マップの勝利で貯める（普通 3・難以上 5・易 1。15 点で解禁 ＝ 普通 5 勝か 難 3 勝）。極大のときだけ増援枠 +6・コスト +30
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };

@@ -855,6 +855,22 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     ok(M.setXDeck(['tank', 'tank']).ok && M.deckFor('XL').length === M.deckList().length + 2, '極大では増援枠が通常の編成に足される');
     ok(!M.validateXDeck(Array(IK.META.xlSlots + 1).fill('inf')).ok && (g2.owned.includes('heavy') || g2.owned.push('heavy'), !M.validateXDeck(Array(6).fill('heavy')).ok), '増援枠は 6 枠・コスト 30 まで');
   }
+  { // 次世代人型ロボ: 上位だけ（戦車の解禁が前提）・山に入れる・ブースト跳躍
+    const U = IK.UNITS.mecha; ok(U && U.elite === 'tank' && U.native && U.vis === 3 && U.hp === 36 && U.armor === 3 && U.mov === 3 && U.cost === 12 && IK.META.unlock.mecha === 130 && !IK.ELITE_OF.mecha, '次世代人型ロボ: 上位だけの部隊（HP36・装甲3・移動3・視界3・コスト12・解禁130）');
+    const g3 = M.get(); const had = g3.owned.includes('tank'); g3.owned = g3.owned.filter(t => t !== 'mecha' && t !== 'tank'); g3.points = 9999;
+    ok(!M.buyUnlock('mecha'), '戦車を持っていないと人型ロボは解禁できない'); g3.owned.push('tank'); g3.upg.tank = g3.upg.tank || {}; ok(M.buyUnlock('mecha') && g3.owned.includes('mecha'), '戦車を持っていれば解禁できる');
+    const mk = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units.length = 0; return s; };
+    let s = mk(); const m = E.spawn(s, 'mecha', 4, 5); ok(E.canJump(s, m) && m.abil === 2 && !E.canAbility(s, m), '跳躍は使える（残り 2 回）・普通の特殊能力としては出ない');
+    const cells = E.jumpCells(s, m); ok(Object.keys(cells).length >= 12 && Object.keys(cells).every(k => { const [q, r] = k.split(',').map(Number); return H.dist(m, { q, r }) <= 2; }), '跳べるのは 2 マス以内');
+    const foe = E.spawn(s, 'skel', 5, 5); const z = E.zocSet(s, 'blue'); const to = { q: 4, r: 7 };
+    ok(E.jump(s, m, to.q, to.r) && m.q === to.q && m.r === to.r && m.abil === 1 && m.moved, '跳ぶと位置が変わり、残りが 1 回になる');
+    ok(E.undo(s, m) && m.q === 4 && m.r === 5 && m.abil === 2, '取り消すと位置も回数も戻る');
+    { const sr = IK.battle.create({ seed: 3, mission: 'annihilate', diff: 'easy', deck: [{ type: 'mecha', upg: {} }], event: 'none' }), mr = sr.units.find(u => u.type === 'mecha'), cs = Object.keys(E.jumpCells(sr, mr)).map(k => k.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]); const tg = cs[cs.length - 1]; E.jump(sr, mr, tg[0], tg[1]); E.wait(sr, mr);
+      const sr2 = IK.engine.replayTo(sr.log, sr.opts), mr2 = sr2.units.find(u => u.type === 'mecha'); ok(mr2 && mr2.q === tg[0] && mr2.r === tg[1] && mr2.abil === 1, 'リプレイでも同じ位置に跳ぶ'); }
+    s = mk(); const m4 = E.spawn(s, 'mecha', 4, 5); E.spawn(s, 'skel', 4, 8); E.jump(s, m4, 4, 7); ok(E.inContact(s, m4) && !m4.from && !m4.abUndo && !E.undo(s, m4), '敵の隣に着地したら確定（取り消せない）');
+    s = mk(); const m5 = E.spawn(s, 'mecha', 4, 5); ok(E.reach(s, m5)[H.key(4, 5 + 1)] !== undefined, '(参考)通常の移動もできる'); const mt = H.key(m5.q, m5.r);
+    g3.owned = g3.owned.filter(t => t !== 'mecha' || true); if (!had) g3.owned = g3.owned.filter(t => t !== 'tank');
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;
@@ -1156,8 +1172,18 @@ async function beamui() { // v0.9: チャージ武器の操作（選択 → 直�
   const rc = Object.keys(E.reach(s, g2)).map(k => k.split(',').map(Number)).find(([q, r]) => (q !== 0 || r !== 8)); tap(rc[0], rc[1]); await sleep(30);
   ok(dbg().mode === 'moved' && !!button('直線を撃つ', $('btns')) && dbg().wsel === 'beam', 'v0.9 UI: 移動のあとでも「直線を撃つ」で撃てる');
 }
+async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍（選択 → ボタン → 跳べるマス → タップ → 取り消し）
+  M.reset();
+  IK.ui.begin({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'mecha', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }, false); await sleep(100);
+  const s = dbg().s, m = s.units.find(u => u.type === 'mecha'); s.side = 'blue'; m.done = false; m.moved = false; m.from = null; s._vis = null; IK.ui.refresh();
+  tap(m.q, m.r); await sleep(30); ok(dbg().mode === 'sel' && /ブースト跳躍 残2/.test($('btns').textContent), 'v0.11 UI: 選ぶと「ブースト跳躍 残2」のボタンが出る');
+  button('ブースト跳躍', $('btns')); ok(dbg().wsel === 'jump' && Object.keys(dbg().reach || {}).length >= 8, 'v0.11 UI: 押すと跳べるマスが出る');
+  const cs = Object.keys(dbg().reach).map(k => k.split(',').map(Number)).filter(([q, r]) => H.dist(m, { q, r }) === 2), tg = cs[0]; const from = { q: m.q, r: m.r };
+  tap(tg[0], tg[1]); await sleep(60); ok(m.q === tg[0] && m.r === tg[1] && m.abil === 1 && dbg().mode === 'moved' && s.log.some(a => a[0] === 'j'), 'v0.11 UI: 跳べるマスをタップすると跳ぶ（残り 1・移動後の状態・ログに残る）');
+  ok(!!button('取り消し', $('btns')), 'v0.11 UI: 跳んだあとは「取り消し」できる'); await sleep(10); ok(m.q === from.q && m.r === from.r && m.abil === 2, 'v0.11 UI: 取り消すと元の位置と回数に戻る');
+}
 window.addEventListener('load', async () => {
-  try { await ({ flow, deck, shop, watch, boss, meta, feat, big, beamui }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
+  try { await ({ flow, deck, shop, watch, boss, meta, feat, big, beamui, jumpui }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
   done();
 });
 </script>

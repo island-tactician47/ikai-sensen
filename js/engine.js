@@ -268,7 +268,24 @@
     return true;
   };
   // 特殊能力（自軍の手番・未行動の部隊。残り回数と再使用までのターンがあるとき）。ログ ['x', id]
-  E.canAbility = function (s, u) { const d = D(u); return !!(d.ability && u.side === s.side && !s.winner && !u.done && (u.abil || 0) > 0 && !(u.cd > 0) && !u.buf); };
+  E.canAbility = function (s, u) { const d = D(u); return !!(d.ability && IK.ABILITIES[d.ability].kind !== 'jump' && u.side === s.side && !s.winner && !u.done && (u.abil || 0) > 0 && !(u.cd > 0) && !u.buf); };
+  // ---- ブースト跳躍（次世代人型ロボ）。移動の代わりに 2 マス先へ跳ぶ。敵の支配圏（ZOC）を無視して着地でき、跳んだあとも撃てる。ログ ['j', id, q, r]
+  E.canJump = function (s, u) { const d = D(u); return !!(d.ability && IK.ABILITIES[d.ability].kind === 'jump' && u.side === s.side && !s.winner && !u.done && !u.moved && !u.from && (u.abil || 0) > 0); };
+  E.jumpCells = function (s, u) {
+    const out = {}; if (!E.canJump(s, u)) return out;
+    for (let dq = -2; dq <= 2; dq++) for (let dr = -2; dr <= 2; dr++) {
+      const q = u.q + dq, r = u.r + dr; if ((dq || dr) && H.inMap(q, r) && H.dist(u, { q, r }) <= 2 && E.terrainAt(s, q, r) !== 'water' && E.fits(s, u.type, q, r) && !E.unitAt(s, q, r)) out[H.key(q, r)] = 0;
+    }
+    return out;
+  };
+  E.jump = function (s, u, q, r) {
+    const cells = E.jumpCells(s, u); if (cells[H.key(q, r)] === undefined) return false;
+    log(s, ['j', u.id, q, r]);
+    u.abUndo = { abil: u.abil, cd: u.cd || 0 }; u.abil--;   // 取り消しで、位置と使用回数が戻る
+    u.from = { q: u.q, r: u.r, fuel: u.fuel }; u.q = q; u.r = r; u.moved = true;
+    if (E.inContact(s, u)) { u.from = null; u.abUndo = null; }   // 敵と接触したら確定（取り消せない）
+    return true;
+  };
   E.ability = function (s, u) {
     if (!E.canAbility(s, u)) return false;
     const ab = IK.ABILITIES[D(u).ability];
@@ -582,6 +599,7 @@
     else if (a[0] === 'c') E.confirm(s, u);
     else if (a[0] === 'w') E.wait(s, u);
     else if (a[0] === 'x') E.ability(s, u);
+    else if (a[0] === 'j') E.jump(s, u, a[2], a[3]);
     else if (a[0] === 'f') return E.fire(s, u, a[2]);
     else if (a[0] === 't') E.turAim(s, u, a[2], a[3]);
     else if (a[0] === 'g') return E.turFire(s, u, a[2]);

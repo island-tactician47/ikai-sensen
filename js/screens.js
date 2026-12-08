@@ -31,7 +31,7 @@
     if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃（命中+）の恩恵もなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
     if (d.supplier) feat.push('補給：行動で、隣り合う味方を1体選び、弾薬・燃料を満タンにしてHPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
-    if (d.elite) feat.push('上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
+    if (d.elite) feat.push(d.native ? '上位ユニット（' + IK.UNITS[d.elite].name + 'の解禁が前提）' : '上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
     const stat = (n, v) => '<div class="st"><small>' + n + '</small><b>' + v + '</b></div>';
     const ws = d.weapons.map(id => {
       const w = IK.WEAPONS[id], acc = Math.min(IK.ACC_MAX, w.acc + accAdd), atk = Math.round(w.atk * am * 10) / 10, tags = [];
