@@ -982,6 +982,9 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
   ok(r1.stage && r1.stage.first && g.camp.c1 && M.stageOpen('c2'), '初回クリアで第2面が開く');
   p0 = g.points; const r2 = M.award(win('c1'));
   ok(!r2.stage && g.points - p0 === r2.total + r2.ach.reduce((a, x) => a + x.reward, 0), '再クリアでは初回報酬が出ない');
+  ok(r1.replay === undefined && r2.replay && r2.replay.f === IK.CAMP_REPLAY && r2.total === Math.max(1, Math.round(r2.replay.from * IK.CAMP_REPLAY)) && r2.total < r2.replay.from, 'クリア済みの面の再勝利: 戦勝点が ×' + IK.CAMP_REPLAY + ' に割り引かれる（初回は満額 ' + r1.total + ' → 2回目 ' + r2.total + '）');
+  { const x = win('c1'); x.winner = 'red'; x.reason = 'wipe'; p0 = g.points; const rl = M.award(x); ok(!rl.replay && rl.kind === 'lose', 'クリア済みの面の再割引: 負けには割引の印が付かない'); }
+  { const x = IK.battle.create({ seed: 5, mission: 'annihilate', diff: 'normal', deck: M.deckList(), event: 'none' }); x.winner = 'blue'; x.reason = 'mission'; x.turn = 6; ok(!M.award(x).replay, 'クリア済みの面の再割引: ランダム戦には割引がない'); }
   M.award(win('c2')); ok(g.owned.includes('mech'), '第2面の初回クリアで機械化歩兵が解禁される');
   // --- 実績
   M.reset(); const g2 = M.get(); const b = IK.battle.create({ seed: 3, mission: 'annihilate', diff: 'normal', deck: [{ type: 'inf', upg: {} }, { type: 'inf', upg: {} }], event: 'none' });

@@ -223,6 +223,8 @@
       const bound = s.opts.hc.filter(k => (k !== 'ammo' || s.opts.deck.some(e => IK.UNITS[e.type] && IK.UNITS[e.type].ammo < 99)) && (k !== 'turns' || !IK.MISSIONS[s.mission.type].hold)).length;   // 短期決戦は防衛系では効かない
       if (bound) { const t0 = p.total; p.total = Math.round(p.total * (1 + IK.HC_BONUS * bound)); p.hc = { n: bound, bonus: p.total - t0 }; }
     }
+    { const cs = s.opts.stage ? M.stage(s.opts.stage) : null;   // クリア済みの面を再び勝っても、戦勝点は割り引かれる（同じ面を何度も回して稼がない）
+      if (p.kind === 'win' && cs && g.camp[cs.id]) { const t0 = p.total; p.total = Math.max(1, Math.round(p.total * IK.CAMP_REPLAY)); p.replay = { f: IK.CAMP_REPLAY, from: t0 }; } }
     g.points += p.total; g.stats.battles++;
     { const rc = g.rec, win = p.kind === 'win';   // 戦績（1 戦 1 回。観戦・リプレイでは増えない）
       rc.kills += s.stats.deadN.red; rc.lost += s.stats.deadN.blue;
