@@ -151,10 +151,12 @@
     const MI = IK.MISSIONS[s.mission.type], DF = IK.DIFF[s.opts.diff], SC = IK.POINT_SCALE === undefined ? 1 : IK.POINT_SCALE, base = MI.base * DF.mult * SC * ((IK.SIZES[s.opts.size || 'S'] || IK.SIZES.S).pts), turnsMax = s.mission.turns;
     if (s.winner === 'blue') {
       const deckCost = IK.battle.deckCost(s.opts.deck) || 1;
-      const early = Math.max(0, Math.floor((turnsMax - s.turn) / 2)) * DF.mult * SC, kills = Math.floor(s.stats.dead.red / 4) * DF.mult * SC,
+      // 短すぎる決着（目標へ 1〜2 ターンで届く面）で、同じ面を何度も回して稼げないようにする: 早期決着の加点は「基準ターン」までで止め、それより早い勝ちは戦勝点が減る（基準ターンなら満額）
+      const par = Math.max(3, Math.round(turnsMax * IK.PAR_FRAC)), tt = Math.max(s.turn, par), quick = Math.min(1, Math.max(IK.QUICK_MIN, s.turn / par));
+      const early = Math.max(0, Math.floor((turnsMax - tt) / 2)) * DF.mult * SC, kills = Math.floor(s.stats.dead.red / 4) * DF.mult * SC,
         lossless = Math.round(4 * Math.max(0, 1 - s.stats.dead.blue / deckCost)) * DF.mult * SC;
-      const total = Math.max(1, Math.round(base + early + kills + lossless));
-      return { kind: 'win', total, base, early, kills, lossless };
+      const total = Math.max(1, Math.round((base + early + kills + lossless) * quick));
+      return { kind: 'win', total, base, early, kills, lossless, quick: quick < 1 ? { f: quick, par, turn: s.turn } : null };
     }
     const prog = IK.engine.progress(s);
     return { kind: s.reason === 'resign' ? 'resign' : 'lose', total: Math.round(base * 0.25 * prog), base: base * 0.25, progress: prog };

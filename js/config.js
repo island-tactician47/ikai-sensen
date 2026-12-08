@@ -437,6 +437,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0); };
 
   // ---- 成長の価格（戦勝点）
+  IK.PAR_FRAC = 0.25;     // 基準ターン = 制限ターン × この値（最低 3）。これより早く勝つと、戦勝点が (ターン ÷ 基準) 倍に減る
+  IK.QUICK_MIN = 0.25;    // 短期決着の倍率の下限
   IK.POINT_SCALE = 0.5;   // 1戦で得る戦勝点の全体倍率。全部そろえるのに必要な勝利数（寿命）を決める。tools/econ.py で収支を確認
   IK.META = {
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],

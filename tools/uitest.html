@@ -1070,6 +1070,14 @@ async function meta() {
   s = mk('annihilate', 'normal'); s.winner = 'blue'; s.reason = 'mission'; s.turn = 4;
   const w = M.calcPoints(s); ok(w.kind === 'win' && w.total >= Math.round(IK.MISSIONS.annihilate.base * IK.POINT_SCALE), '勝利は基本点以上 (' + w.total + ')');
   ok(w.total >= 4 * Math.round(IK.MISSIONS.annihilate.base * IK.POINT_SCALE * 0.25 * 1), '勝利は投了の少なくとも4倍');
+  { // v0.15.5: 短期決着（基準ターン未満）は戦勝点が減る。基準ターン以上は今まで通り
+    const win = t => { const x = mk('annihilate', 'normal'); x.winner = 'blue'; x.reason = 'mission'; x.turn = t; return M.calcPoints(x); };
+    const par = Math.max(3, Math.round(win(16).total * 0 + IK.MISSIONS.annihilate.turns * 1 * IK.PAR_FRAC)), a1 = win(1), ap = win(par), a9 = win(9);
+    ok(a1.quick && a1.quick.par === par && Math.abs(a1.quick.f - Math.max(IK.QUICK_MIN, 1 / par)) < 1e-9, '短期決着: 1 ターンで勝つと倍率が出る (par ' + par + ', f ' + (a1.quick && a1.quick.f) + ')');
+    ok(!ap.quick && !a9.quick, '短期決着: 基準ターン以上の勝ちには倍率が付かない');
+    ok(a1.total < ap.total && ap.total >= a9.total && win(2).total > a1.total && win(2).total < ap.total, '短期決着: 早いほど戦勝点が少なく、基準ターンが最大 (1T ' + a1.total + ' / 2T ' + win(2).total + ' / ' + par + 'T ' + ap.total + ' / 9T ' + a9.total + ')');
+    ok(win(1).total >= 1, '短期決着: 最低 1 点は出る');
+  }
   const p0 = g.points, aw = M.award(s); M.award(s); ok(g.points === p0 + w.total + aw.ach.reduce((a, x) => a + x.reward, 0), '結果は1回だけ反映（実績の報酬を含む）');
   ok(g.ach.first_win === true && aw.ach.some(x => x.id === 'first_win'), '初勝利で実績「初陣」を獲得');
   ok(g.trophies['annihilate:normal'] === 1, 'トロフィーが記録される');

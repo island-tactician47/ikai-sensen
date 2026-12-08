@@ -19,8 +19,8 @@
     for (const id of ids) {
       const idx = IK.CAMPAIGN.findIndex(x => x.id === id), st = IK.CAMPAIGN[idx], own = IK.START_OWNED.slice();
       for (let k = 0; k < idx; k++) if (IK.CAMPAIGN[k].reward.unlock) own.push(IK.CAMPAIGN[k].reward.unlock);
-      const AS = IK.campAssume(idx + 1); if (q.get('assume') !== '0') { if (AS.elite) { own.length = 0; IK.blueTypes().forEach(t => own.push(t)); } else if (AS.basic) { own.length = 0; IK.blueTypes().filter(t => !IK.UNITS[t].elite).forEach(t => own.push(t)); } }   // 面ごとの強化の想定（IK.campAssume）
-      const UPA = t => { const o = {}; if (q.get('assume') === '0') return o; for (const k in IK.UPG) if (IK.upgApplies(t, k)) o[k] = Math.min(IK.UPG[k].costs.length, AS[k] || 0); return o; };
+      const AS = IK.campAssume(idx + 1); if (q.get('assume') !== '0') { if (q.get('upmax') || AS.elite) { own.length = 0; IK.blueTypes().forEach(t => own.push(t)); } else if (AS.basic) { own.length = 0; IK.blueTypes().filter(t => !IK.UNITS[t].elite).forEach(t => own.push(t)); } }   // 面ごとの強化の想定（IK.campAssume）
+      const UPA = t => { const o = {}; if (q.get('upmax')) { for (const k in IK.UPG) if (IK.upgApplies(t, k)) o[k] = IK.UPG[k].costs.length; return o; } if (q.get('assume') === '0') return o; for (const k in IK.UPG) if (IK.upgApplies(t, k)) o[k] = Math.min(IK.UPG[k].costs.length, AS[k] || 0); return o; };
       const stat = {win:0, lose:0, timeout:0, hq:0, wipe:0, stall:0}; let turns = 0, errs = [], done = 0, drop = 0;
       for (let i = 0; i < n; i++) {
         const seed = base + i * 7919;

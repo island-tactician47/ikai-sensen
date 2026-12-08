@@ -342,7 +342,7 @@
     if (win) banner('勝利！', 1100);
     snd(win ? 'win' : 'lose');
     if (s.opts.run && p.run) { runResult(p, win); return; }
-    const rows = p.kind === 'win' ? '基本 ' + p.base + '　早期決着 +' + p.early + '　撃破 +' + p.kills + '　損耗なし +' + p.lossless : '基本の1/4 × 進行率 ' + Math.round(p.progress * 100) + '%';
+    const rows = p.kind === 'win' ? '基本 ' + p.base + '　早期決着 +' + p.early + '　撃破 +' + p.kills + '　損耗なし +' + p.lossless + (p.quick ? '　短期決着 ×' + p.quick.f.toFixed(2) + '（基準' + p.quick.par + 'ターン未満）' : '') : '基本の1/4 × 進行率 ' + Math.round(p.progress * 100) + '%';
     const box = UI.overlay('<h2>' + (win ? '勝利' : '敗北') + '：' + resultText() + '</h2><p>戦勝点 <b style="font-size:20px">+' + p.total + '</b><br><span style="color:#8e97ab">' + rows + '</span>' + extra + '<br>所持 ' + M.get().points + ' 点　撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p>' +
       (nextSt ? '<button class="pri" id="next">次の面へ（' + nextSt.name + '）</button>' : '') + '<button ' + (nextSt ? '' : 'class="pri" ') + 'id="again">' + (st ? 'もう一度挑む' : 'もう一度（同じ設定・別マップ）') + '</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
     const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck, cmd: M.get().cmd !== 'none' ? M.get().cmd : undefined }, true); };
