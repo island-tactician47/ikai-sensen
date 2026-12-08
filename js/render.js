@@ -8,7 +8,7 @@
   const PAL_FOREST = { plain: '#8fae6a', forest: '#2b6a3c', mountain: '#7b756b' },
     PAL_MOUNTAIN = { plain: '#a79d84', forest: '#59744f', mountain: '#6f655d', water: '#5b86a6' },
     PAL_RIVER = { plain: '#aebc8c', forest: '#4a7a58', water: '#3d8fcb' },
-    PAL_URBAN = { plain: '#a9a69d', forest: '#5d7861', city: '#c7baa0', mountain: '#7f7a74' };
+    PAL_URBAN = { plain: '#a9a69d', forest: '#5d7861', city: '#cfc7b3', mountain: '#7f7a74' };
   const THEME_PAL = { forest: PAL_FOREST, mountain: PAL_MOUNTAIN, river: PAL_RIVER, urban: PAL_URBAN, mixed: null, lakeside: PAL_RIVER, wild: { plain: '#b8b284', forest: '#6b7f55' },
     plains: { plain: '#b4c088' }, peaks: PAL_MOUNTAIN, lake: PAL_RIVER, road: { plain: '#bfb08a', forest: '#5e7a55' }, isles: { plain: '#b0be8c', water: '#3d8fcb' }, ford: PAL_RIVER, pass: PAL_MOUNTAIN, town: PAL_URBAN, gate: { plain: '#9ba68a', mountain: '#756d66' } };
   R.themePal = id => THEME_PAL[id] || null;
@@ -27,7 +27,19 @@
       for (const dy of [-0.3, 0.05, 0.4]) { ctx.beginPath(); ctx.moveTo(x - 0.5 * z, y + dy * z);
         ctx.quadraticCurveTo(x - 0.25 * z, y + (dy - 0.14) * z, x, y + dy * z); ctx.quadraticCurveTo(x + 0.25 * z, y + (dy + 0.14) * z, x + 0.5 * z, y + dy * z); ctx.stroke(); }
     } else if (t === 'city') {
-      for (const [dx, w, h] of [[-0.4, 0.3, 0.5], [-0.05, 0.34, 0.8], [0.34, 0.28, 0.4]]) ctx.fillRect(x + (dx - w / 2) * z, y + (0.4 - h) * z, w * z, h * z);
+      // 街: 色付きの家 2 軒（奥の小さい家と手前の大きい家）。壁は白、屋根は赤茶、輪郭は濃く細く
+      const house = (cx, base, w, h, wall, roof) => {
+        const l = cx - w / 2, r = cx + w / 2, top = base - h, rt = top - w * 0.5;
+        ctx.fillStyle = wall; ctx.fillRect(l, top, w, h);
+        ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(l - w * 0.12, top); ctx.lineTo(cx, rt); ctx.lineTo(r + w * 0.12, top); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(70,40,30,.28)'; ctx.beginPath(); ctx.moveTo(cx, rt); ctx.lineTo(r + w * 0.12, top); ctx.lineTo(cx, top); ctx.closePath(); ctx.fill();   // 屋根の影側
+        ctx.fillStyle = '#6a7388'; ctx.fillRect(l + w * 0.18, top + h * 0.22, w * 0.2, h * 0.26); ctx.fillRect(r - w * 0.38, top + h * 0.22, w * 0.2, h * 0.26);   // 窓
+        ctx.fillStyle = '#7a4e30'; ctx.fillRect(cx - w * 0.1, base - h * 0.4, w * 0.2, h * 0.4);   // 扉
+        ctx.strokeStyle = 'rgba(40,28,20,.8)'; ctx.lineWidth = Math.max(1, z * 0.05); ctx.strokeRect(l, top, w, h);
+        ctx.beginPath(); ctx.moveTo(l - w * 0.12, top); ctx.lineTo(cx, rt); ctx.lineTo(r + w * 0.12, top); ctx.closePath(); ctx.stroke();
+      };
+      house(x - 0.32 * z, y + 0.12 * z, 0.62 * z, 0.4 * z, '#e8dcc0', '#b9573d');
+      house(x + 0.3 * z, y + 0.5 * z, 0.84 * z, 0.52 * z, '#f4ead2', '#a8452f');
     } else if (t === 'bridge') {   // 水の上の橋: 向き（岸から岸へ）に合わせて、板と欄干を描く
       let ang = 0;
       if (s && p) { const nb = H.DIRS.map(d => ({ q: p.q + d[0], r: p.r + d[1] })), land = n => { const k = H.key(n.q, n.r); return s.tiles[k] !== undefined && s.tiles[k] !== 'water'; };

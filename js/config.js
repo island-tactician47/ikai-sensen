@@ -18,7 +18,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     forest:   { name: '森',   cost: 2, def: 0.2, color: '#4d7a55' },
     mountain: { name: '山',   cost: 3, def: 0.3, color: '#847b72', noTank: true },
     water:    { name: '水',   cost: 99, def: 0,  color: '#4a82b4' },
-    city:     { name: '都市', cost: 1, def: 0.2, color: '#b7a68a' }, // 補給・回復
+    city:     { name: '都市', cost: 1, def: 0.2, color: '#cfc7b3' }, // 補給・回復
     bridge:   { name: '橋',   cost: 1, def: 0,   color: '#a67f52' }, // 川・池を渡れる所（ランダムマップに数か所）
     fort:     { name: '砦',   cost: 1, def: 0.3, color: '#8c7457' }, // 補給・回復（占領ミッションの拠点）
   };
