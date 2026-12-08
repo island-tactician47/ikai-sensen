@@ -436,7 +436,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
     unlock: { mech: 8, aa: 8, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, ewar: 25,
-      mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, mecha: 130, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
+      mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, mecha: 200, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     xlNeed: 15, xlSlots: 6, xlCap: 30, xlPts: { easy: 1, normal: 3, hard: 5, extreme: 5 },   // 極大マップの解禁: 大マップの勝利で貯める（普通 3・難以上 5・易 1。15 点で解禁 ＝ 普通 5 勝か 難 3 勝）。極大のときだけ増援枠 +6・コスト +30
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）
   };

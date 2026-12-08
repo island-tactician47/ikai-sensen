@@ -856,7 +856,7 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     ok(!M.validateXDeck(Array(IK.META.xlSlots + 1).fill('inf')).ok && (g2.owned.includes('heavy') || g2.owned.push('heavy'), !M.validateXDeck(Array(6).fill('heavy')).ok), '増援枠は 6 枠・コスト 30 まで');
   }
   { // 次世代人型ロボ: 上位だけ（戦車の解禁が前提）・山に入れる・ブースト跳躍
-    const U = IK.UNITS.mecha; ok(U && U.elite === 'tank' && U.native && U.vis === 3 && U.hp === 36 && U.armor === 3 && U.mov === 3 && U.cost === 12 && IK.META.unlock.mecha === 130 && !IK.ELITE_OF.mecha, '次世代人型ロボ: 上位だけの部隊（HP36・装甲3・移動3・視界3・コスト12・解禁130）');
+    const U = IK.UNITS.mecha; ok(U && U.elite === 'tank' && U.native && U.vis === 3 && U.hp === 36 && U.armor === 3 && U.mov === 3 && U.cost === 12 && IK.META.unlock.mecha === 200 && IK.META.unlock.mecha > Math.max(...Object.keys(IK.META.unlock).filter(k => k !== 'mecha').map(k => IK.META.unlock[k])) && !IK.ELITE_OF.mecha, '次世代人型ロボ: 上位だけの部隊（HP36・装甲3・移動3・視界3・コスト12・解禁200・他のどの部隊より高い）');
     const g3 = M.get(); const had = g3.owned.includes('tank'); g3.owned = g3.owned.filter(t => t !== 'mecha' && t !== 'tank'); g3.points = 9999;
     ok(!M.buyUnlock('mecha'), '戦車を持っていないと人型ロボは解禁できない'); g3.owned.push('tank'); g3.upg.tank = g3.upg.tank || {}; ok(M.buyUnlock('mecha') && g3.owned.includes('mecha'), '戦車を持っていれば解禁できる');
     const mk = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units.length = 0; return s; };
@@ -870,6 +870,13 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     s = mk(); const m4 = E.spawn(s, 'mecha', 4, 5); E.spawn(s, 'skel', 4, 8); E.jump(s, m4, 4, 7); ok(E.inContact(s, m4) && !m4.from && !m4.abUndo && !E.undo(s, m4), '敵の隣に着地したら確定（取り消せない）');
     s = mk(); const m5 = E.spawn(s, 'mecha', 4, 5); ok(E.reach(s, m5)[H.key(4, 5 + 1)] !== undefined, '(参考)通常の移動もできる'); const mt = H.key(m5.q, m5.r);
     g3.owned = g3.owned.filter(t => t !== 'mecha' || true); if (!had) g3.owned = g3.owned.filter(t => t !== 'tank');
+  }
+  { // 解禁画面: 上位だけの部隊（人型ロボ）はいちばん下／画面を移るとき上から（同じ画面の再描画では位置を保つ）
+    const g4 = M.get(); g4.owned = IK.START_OWNED.slice(); g4.owned.push('tank'); IK.ui.home(); await sleep(30); IK.screens.shop('unlock'); await sleep(30);
+    const names = [...document.querySelectorAll('#screen .item .body > b')].map(b => b.textContent); ok(names.length > 3 && names[names.length - 1] === '次世代人型ロボ', '解禁画面: 次世代人型ロボはいちばん下');
+    let calls = 0; const orig = window.scrollTo; window.scrollTo = () => { calls++; };
+    IK.screens.shop('unlock'); await sleep(10); ok(calls === 0, '同じ画面の再描画ではスクロールを動かさない（購入しても位置が変わらない）');
+    IK.screens.deck(); await sleep(10); ok(calls >= 1, '別の画面へ移ると、いちばん上から表示する'); window.scrollTo = orig; IK.ui.home(); await sleep(20);
   }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };

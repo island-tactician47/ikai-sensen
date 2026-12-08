@@ -13,7 +13,13 @@
       x.beginPath(); x.arc(44, 44, 40, 0, 7); x.fillStyle = k; x.fill(); IK.icons.draw(x, c.dataset.ic, 44, 42, 30, k);
     });
   }
-  function put(html) { const el = $('screen'); el.innerHTML = html; paintIcons(el); bindDetail(el); return el; }
+  let lastTitle = null;
+  function put(html) {
+    const el = $('screen'); el.innerHTML = html; paintIcons(el); bindDetail(el);
+    const t = (el.querySelector('.top b') || {}).textContent || '';   // 別の画面へ移ったときだけ、いちばん上から表示する（同じ画面の再描画＝購入などでは、位置を保つ）
+    if (t !== lastTitle) { lastTitle = t; window.scrollTo(0, 0); }
+    return el;
+  }
   const chip = (cls, label, on, attr) => '<button class="chipb ' + (on ? 'on ' : '') + cls + '" ' + attr + '>' + label + '</button>';
   const unitLine = t => { const d = IK.UNITS[t]; return 'HP' + d.hp + ' 移' + d.mov + ' 視' + d.vis + ' 装' + d.armor + '　' + d.weapons.map(w => IK.WEAPONS[w].name + '(' + rng(IK.WEAPONS[w]) + ')').join('・'); };
 
@@ -159,7 +165,7 @@
           }).join('') + '</div></div>';
       }).join('') + '</div><div class="mut note">命中は1段で+5ポイント（上限98%）。移動は1違うだけで戦い方が変わるため高価です。索敵は強化できません（部隊ごとに固定）。強化しても出撃コストは変わりません（敵の数だけ、強化に応じて少し増えます）。</div>';
     } else if (tab === 'unlock') {
-      const locked = blue().filter(t => !g.owned.includes(t)).sort((a, b) => (IK.UNITS[a].elite ? 1 : 0) - (IK.UNITS[b].elite ? 1 : 0));
+      const locked = blue().filter(t => !g.owned.includes(t)).sort((a, b) => (IK.UNITS[a].native ? 2 : IK.UNITS[a].elite ? 1 : 0) - (IK.UNITS[b].native ? 2 : IK.UNITS[b].elite ? 1 : 0));   // 上位は基本部隊のあと、上位だけの部隊（人型ロボ）はいちばん下
       body = '<div class="list">' + (locked.map(t => {
         const d = IK.UNITS[t], c = M.unlockCost(t), need = d.elite && !g.owned.includes(d.elite);   // 上位は元の兵科が前提
         return '<div class="item">' + icon(t) + '<div class="body"><b>' + esc(d.name) + '</b> ' + (d.elite ? '<span class="cost">上位</span> ' : '') + '<span class="cost">コスト' + d.cost + '</span><div class="sub">' + unitLine(t) + (need ? '<br>先に「' + esc(IK.UNITS[d.elite].name) + '」の解禁が必要' : '') + '</div></div><button data-ul="' + t + '" ' + (need || g.points < c ? 'disabled' : '') + '>' + c + '点</button></div>';
