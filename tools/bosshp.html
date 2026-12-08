@@ -1,0 +1,24 @@
+<!DOCTYPE html><meta charset="utf-8"><body><pre id="out">running</pre>
+<script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/battle.js"></script>
+<script>
+// 敵の部隊（ボス・精鋭・旗艦）が、最大強化の戦車の主砲・歩兵・自走砲の何発で倒れるか。?diff=normal|hard|extreme
+(function () {
+  const E = IK.engine, q = new URLSearchParams(location.search), diff = q.get('diff') || 'normal', lines = [];
+  const mkUp = t => { const o = {}; for (const k in IK.UPG) if (IK.upgApplies(t, k)) o[k] = IK.UPG[k].costs.length; return o; };
+  const s = IK.battle.create({ seed: 3, mission: 'annihilate', diff, deck: [{ type: 'inf', upg: {} }], event: 'none' });
+  const shots = (atkType, wid, tgtType) => {
+    s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; const pa = IK.hex.fromOffset(4, 7), pt = IK.hex.fromOffset(4, 4), a = E.spawn(s, atkType, pa.q, pa.r, mkUp(atkType)), t = E.spawn(s, tgtType, pt.q, pt.r);
+    if (diff === 'extreme' && IK.UNITS[tgtType].boss) { t.maxhp = Math.round(t.maxhp * IK.BOSS_HP_EXTREME); t.hp = t.maxhp; }
+    const w = IK.WEAPONS[wid], d1 = E.dmgCalc(s, w, a, a.hp, t), wk = E.weakHit(w, a, t);
+    return { d: d1, n: Math.ceil(t.hp / d1), hp: t.hp, wk };
+  };
+  const unitsRed = Object.keys(IK.UNITS).filter(k => IK.UNITS[k].side === 'red');
+  lines.push('敵 種別 HP 装甲 | 最大強化の戦車の主砲: 1発 発数 | 弱点倍率');
+  const rows = [];
+  for (const k of unitsRed) { const d = IK.UNITS[k]; let r; try { r = shots('tank', IK.UNITS.tank.weapons[0], k); } catch (e) { lines.push('ERR ' + k + ' ' + e.message); continue; }
+    rows.push({ k, name: d.name, tag: d.boss ? 'ボス' : d.flagship ? '旗艦' : d.elite ? '次世代' : '通常', hp: r.hp, ar: d.armor, d: r.d, n: r.n, weak: d.weakMul || 1, wk: r.wk }); }
+  rows.sort((a, b) => b.hp - a.hp);
+  for (const r of rows.slice(0, 60)) lines.push(r.tag.padEnd(4) + ' ' + r.name.padEnd(10) + ' HP' + String(r.hp).padStart(4) + ' 装' + r.ar + ' | 1発' + String(r.d).padStart(3) + ' → ' + String(r.n).padStart(2) + '発' + (r.weak > 1 ? (r.wk ? ' 弱点×' + r.weak + '込み' : ' 弱点外') : ''));
+  document.getElementById('out').setAttribute('data-result', lines.join(' | ')); document.getElementById('out').textContent = lines.join('\n');
+})();
+</script>

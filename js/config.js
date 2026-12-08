@@ -488,6 +488,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.POWER_UPG = 0.15;     // 強化の「戦力値」への換算率。出撃コストは強化で変わらず、敵の量だけが（強化コスト×この値）の分だけ増える
   IK.ENEMY_SCALE = 1.5;   // 敵予算の全体倍率（シミュで調整）
   IK.BOSS_HP_EXTREME = 1.25;
+  IK.BOSS_HP = 1;   // ボスの HP の全体倍率（検査用。通常は 1。極はこのうえに BOSS_HP_EXTREME がかかる。`dev.py tune BOSS_HP:1.3 hard` で測れる）
   // 敵編成の傾向（種類ごとの重み）
   // 敵の指揮官の個性（難・極の赤AIだけ。seed から決まる）。thr: 脅威を避ける強さ / retreat: 撤退する体力の割合 / dist: 目標へ寄る強さ / def: 地形防御を好む強さ / flank: 回り込み / ranged: 射程いっぱいから撃つ / prio: 砲兵・癒し手を優先
   IK.PERSONAS = [

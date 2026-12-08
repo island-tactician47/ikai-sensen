@@ -266,8 +266,9 @@
     });
     s.groups = groups;
   }
+  B.bossMul = () => IK.BOSS_HP || 1;   // ボスの HP の全体倍率（シミュ用。通常は 1）
   function placeBoss(s, type, hpMul) {
-    const extra = { hpMul };
+    const extra = { hpMul: hpMul * B.bossMul() };
     const free = (p, terrain) => (!terrain || E.fits(s, type, p.q, p.r)) && E.cellsAt(type, p.q, p.r).every(x => H.inMap(x.q, x.r) && !E.unitAt(s, x.q, x.r));
     const order = [];
     const cx = Math.floor(IK.W / 2); for (const row of [2, 3, 1, 4, 0, 5, 6]) for (let d = 0; d <= cx + 1; d++) for (const c of d ? [cx - d, cx + d] : [cx]) if (c >= 0 && c < IK.W) order.push(H.fromOffset(c, row));
@@ -318,7 +319,7 @@
       const b = placeBoss(s, type, bossHp); budget -= D(type).cost; s.bossId = b.id; enemies.push(type);
     } else if (diff.boss && M.hold) {
       const type = (stage && stage.boss) || pick(s, bosses.filter(t => D(t).cost <= Math.max(9, budget * 0.5)));
-      s.waves.push({ turn: Math.max(3, Math.floor(s.mission.turns / 2)), types: [type], boss: true, hpMul: bossHp }); budget -= D(type).cost;
+      s.waves.push({ turn: Math.max(3, Math.floor(s.mission.turns / 2)), types: [type], boss: true, hpMul: bossHp * B.bossMul() }); budget -= D(type).cost;
     }
     let rb = 0; // 増援イベント: 予算の 25% を 3 ターン目の増援に回す（総量は変えない）
     if (s.opts.event === 'reinforce' || s.opts.event === 'airraid') { rb = budget * 0.25; budget -= rb; }
