@@ -175,7 +175,7 @@
       body = '<div class="list"><div class="item"><div class="body"><b>出撃枠</b> ' + g.slots + ' → ' + (sc === null ? '最大' : g.slots + 1) + '<div class="sub">操作量の上限として最大' + IK.META.slotsMax + '枠</div></div><button id="bslot" ' + (sc === null || g.points < sc ? 'disabled' : '') + '>' + (sc === null ? '最大' : sc + '点') + '</button></div>' +
         '<div class="item"><div class="body"><b>コスト上限</b> ' + M.cap() + ' → ' + (cc === null ? '最大' : M.cap() + IK.META.capStep) + '<div class="sub">強い部隊を多く出すための枠。最大' + IK.META.capMax + '</div></div><button id="bcap" ' + (cc === null || g.points < cc ? 'disabled' : '') + '>' + (cc === null ? '最大' : cc + '点') + '</button></div></div>';
     }
-    const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>強化・解禁</b><span class="pts">' + g.points + '点</span></div>' + tabs + body + '</div>');
+    const el = put('<div class="page"><div class="top stick"><button id="back">← ホーム</button><b>強化・解禁</b><span class="pts">' + g.points + '点</span></div>' + tabs + body + '</div>');
     $('back').onclick = S.home;
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => S.shop(b.dataset.t));
     el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const [t, k] = b.dataset.up.split(':'); M.buyUpg(t, k); revalidate(); S.shop(tab); achNote(); });

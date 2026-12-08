@@ -104,6 +104,10 @@ async function deck() {
 async function shop() {
   M.reset(); const g = M.get(); g.points = 100; M.put(); IK.ui.home();
   button('強化・解禁', $('screen')); await sleep(50);
+  { const top = document.querySelector('.top.stick'), room = document.documentElement.scrollHeight - innerHeight;   // v0.15.7: 下へスクロールしても、所持ポイントの欄が上に残る
+    ok(!!top && /点/.test(top.textContent) && /position:\s*sticky|sticky/.test(getComputedStyle(top).position), '強化画面: 上のバー（戻る・所持ポイント）が固定表示になる');
+    if (room > 40) { window.scrollTo(0, room); await sleep(50); const r = top.getBoundingClientRect(); ok(window.scrollY > 20 && r.top >= -1 && r.top <= 2 && r.bottom > 10, '強化画面: 下までスクロールしても、所持ポイントの欄が画面の上に残る (top ' + Math.round(r.top) + ', scroll ' + Math.round(window.scrollY) + ')'); window.scrollTo(0, 0); }
+    else ok(true, '強化画面: （この画面の高さではスクロールが起きないので、位置の確認は省略）'); }
   const p0 = g.points, up = document.querySelector('[data-up="inf:hp"]'); up.click(); await sleep(30);
   ok(g.upg.inf.hp === 1 && g.points === p0 - 1, 'HP強化を購入 (' + g.points + '点)');
   document.querySelector('[data-up="inf:mov"]').click(); await sleep(30);
