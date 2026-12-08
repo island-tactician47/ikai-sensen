@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const P = new URLSearchParams(location.search);
   const D = u => IK.UNITS[u.type];
-  let s = null, player = 'blue', rp = null, wsel = null, tw = {}, mode = 'idle', sel = null, reach = null, targets = [], forecast = {}, inspect = null, inspectHq = false,
+  let s = null, player = 'blue', rp = null, wsel = null, tw = {}, mode = 'idle', sel = null, reach = null, targets = [], forecast = {}, inspect = null, inspectHq = false, inspectCell = null,
     busy = false, fx = [], timer = null, loop = 0, anim = {}, resultTimer = null, sizeKey = '', epoch = 0;
   const UI = {};
   IK.ui = UI;
@@ -21,7 +21,7 @@
 
   // ---- 戦闘の開始・再開
   function reset() {
-    bossSeen = null; epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; busy = false; fx = []; anim = {}; rp = null;
+    bossSeen = null; epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; inspectCell = null; busy = false; fx = []; anim = {}; rp = null;
   }
   // 広い地図は、本陣（自軍の配置）が見える位置から始める
   function focusStart() { if (!s || !bigMap()) return; const c = R.center(s.hq.q, s.hq.r); R.focus(c.x, c.y, true); }
@@ -111,8 +111,28 @@
     if (busy) { el.innerHTML = '<div class="t">' + IK.SIDES[s.side].name + 'の行動中…</div>'; return; }
     const u = sel || inspect;
     if (u && s.units.includes(u)) { el.innerHTML = unitInfo(u); return; }
+    if (inspectCell && !inspectHq) { el.innerHTML = cellInfo(inspectCell); return; }
     if (inspectHq) { el.innerHTML = '<div class="t">本陣</div><div class="sub">敵の地上部隊がここでターンを終えると占領され、敗北。自軍の部隊が立っていれば占領されない。周囲1マスは補給（弾薬・燃料）。</div>'; return; }
     el.innerHTML = '<div class="t">' + IK.SIDES[s.side].name + 'のターン</div><div class="sub">光っている部隊をタップ → 青いマスへ移動 → 武器を選び、赤枠の敵をタップして攻撃。<br>補給：本陣の周囲・街・砦で弾薬燃料魔力が満タン、街と砦では体力も回復。暗いマスは視界の外で、敵は見えず狙えない。</div>';
+  }
+  // マスをタップしたときの説明（地形の名前・効果、占領地点・出口・司令部）
+  function cellInfo(p) {
+    const t = s.tiles[H.key(p.q, p.r)], T = IK.TERRAIN[t]; if (!T) return '';
+    const pc = v => Math.round(v * 100);
+    const eff = {
+      plain: ['移動コスト 1。遮蔽なし。', '見通しがよく、戦車などの車両が一番動きやすい。'],
+      forest: ['移動コスト 2（車両はさらに +' + IK.VEH_FOREST + '）。被ダメージ −' + pc(T.def) + '%（歩兵は車両の攻撃に対して ×' + IK.COVER_FOOT + '、車両は ×' + IK.COVER_VEH + '）。', '地上部隊は、味方が ' + IK.FOREST_REVEAL + ' マス以内に来るか、撃った直後でないと敵から見えない。'],
+      mountain: ['移動コスト 3。被ダメージ −' + pc(T.def) + '%。戦車などの車両は入れない。', 'いる部隊の視界が +' + IK.MOUNTAIN_VIS + '。見張りに向く。'],
+      water: ['移動コスト：通れない（飛行部隊だけ通れる）。', '橋があれば渡れる。'],
+      city: ['移動コスト 1。被ダメージ −' + pc(T.def) + '%。', '補給（弾薬・燃料・魔力が満タン）と、HP の回復ができる。'],
+      bridge: ['移動コスト 1。遮蔽なし。', '川や池を渡れる数少ない所。重戦車・レールガン車（次世代も）は渡れない。'],
+      fort: ['移動コスト 1。被ダメージ −' + pc(T.def) + '%。', '補給と HP の回復ができる。占領ミッションの拠点になることがある。'],
+    }[t] || [T.name, ''];
+    let extra = '';
+    for (const pt of s.mission.points || []) if (pt.q === p.q && pt.r === p.r) extra += '<br><b>占領地点</b>（' + (pt.owner === 'blue' ? '自軍が占領' : pt.owner === 'red' ? '敵が占領' : '未占領') + '）。地上部隊がターンの終わりまでいると占領できる。';
+    for (const pt of s.mission.exit || []) if (pt.q === p.q && pt.r === p.r) extra += '<br><b>出口</b>。ここへ着いた部隊が脱出・護衛の対象になる。';
+    if (s.mission.target && s.mission.target.q === p.q && s.mission.target.r === p.r) extra += '<br><b>敵の司令部</b>。ここを占領すると勝ち。';
+    return '<div class="t">' + T.name + '</div><div class="sub">' + eff[0] + '<br>' + eff[1] + extra + '</div>';
   }
   function hud() {
     const c = IK.SIDES[s.side], m = IK.MISSIONS[s.mission.type], df = IK.DIFF[s.opts.diff];
@@ -392,10 +412,10 @@
       if (at && targets.includes(at)) { act(at); return; }
       if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); if (!sel.from && (p.q !== from.q || p.r !== from.r)) { banner('敵と接触！移動確定', 1100); snd('select'); } return; }
       if (at && at.side === player && !at.done && at !== sel) { select(at); return; }
-      deselect(); inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh(); return;
+      deselect(); inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; inspectCell = !at && !inspectHq ? { q: p.q, r: p.r } : null; refresh(); return;
     }
     if (at && at.side === player && !at.done) { select(at); return; }
-    inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; refresh();
+    inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; inspectCell = !at && !inspectHq ? { q: p.q, r: p.r } : null; refresh();
   }
   // 直線のマスをタップして発射の方向を選ぶ。直線以外のマスなら、直線の選択をやめる（動かさない）
   function beamTap(p) {
@@ -403,7 +423,7 @@
     if (d !== undefined) { beamDir = d; setTargets(sel, sel, true); refresh(); snd('select'); }
     else { wsel = null; beamDir = null; setTargets(sel, sel); refresh(); }
   }
-  function select(u) { sel = u; wsel = null; beamDir = null; inspect = null; inspectHq = false; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
+  function select(u) { sel = u; wsel = null; beamDir = null; inspect = null; inspectHq = false; inspectCell = null; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
 
   document.addEventListener('DOMContentLoaded', () => {
     R.init($('cv'));

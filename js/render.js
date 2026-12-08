@@ -4,7 +4,7 @@
   IK.render = R;
   let cv, ctx, size = 20, pad = 6, dpr = 1, W = 0, Hh = 0;
   // 地形の絵（低コントラスト。部隊の円と選択表示が目立つように、線は薄く細く描く）
-  const INK = 'rgba(20,28,20,.26)', SNOW = 'rgba(255,255,255,.28)';
+  const INK = 'rgba(15,22,15,.46)', SNOW = 'rgba(255,255,255,.5)';
   function terrainArt(t, x, y, z) {
     ctx.lineWidth = Math.max(1, z * 0.07); ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (t === 'forest') {
@@ -22,6 +22,8 @@
     } else if (t === 'bridge') {
       ctx.lineWidth = Math.max(2, z * 0.16); ctx.beginPath(); ctx.moveTo(x - 0.55 * z, y - 0.05 * z); ctx.lineTo(x + 0.55 * z, y - 0.05 * z); ctx.moveTo(x - 0.55 * z, y + 0.22 * z); ctx.lineTo(x + 0.55 * z, y + 0.22 * z); ctx.stroke();
       for (const dx of [-0.38, -0.12, 0.14, 0.4]) ctx.fillRect(x + dx * z - 0.04 * z, y - 0.12 * z, 0.08 * z, 0.4 * z);
+    } else if (t === 'plain') {
+      ctx.lineWidth = Math.max(1, z * 0.05); for (const [dx, dy] of [[-0.36, 0.16], [0.2, -0.14], [0.38, 0.3], [-0.12, 0.38]]) { ctx.beginPath(); ctx.moveTo(x + dx * z, y + dy * z); ctx.lineTo(x + dx * z - 0.07 * z, y + dy * z - 0.2 * z); ctx.moveTo(x + dx * z, y + dy * z); ctx.lineTo(x + dx * z + 0.07 * z, y + dy * z - 0.2 * z); ctx.stroke(); }
     } else if (t === 'fort') {
       ctx.fillRect(x - 0.5 * z, y - 0.05 * z, z, 0.45 * z); for (const dx of [-0.5, -0.17, 0.16]) ctx.fillRect(x + dx * z, y - 0.3 * z, 0.18 * z, 0.28 * z);
     }

@@ -14,13 +14,13 @@
 IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
 
   IK.TERRAIN = {
-    plain:    { name: '平地', cost: 1, def: 0,   color: '#8d9b7c' },
-    forest:   { name: '森',   cost: 2, def: 0.2, color: '#667d5e' },
-    mountain: { name: '山',   cost: 3, def: 0.3, color: '#8a857c', noTank: true },
-    water:    { name: '水',   cost: 99, def: 0,  color: '#5f7f9b' },
-    city:     { name: '都市', cost: 1, def: 0.2, color: '#a89f90' }, // 補給・回復
-    bridge:   { name: '橋',   cost: 1, def: 0,   color: '#9a8466' }, // 川・池を渡れる所（ランダムマップに数か所）
-    fort:     { name: '砦',   cost: 1, def: 0.3, color: '#988a72' }, // 補給・回復（占領ミッションの拠点）
+    plain:    { name: '平地', cost: 1, def: 0,   color: '#a3b07c' },
+    forest:   { name: '森',   cost: 2, def: 0.2, color: '#4d7a55' },
+    mountain: { name: '山',   cost: 3, def: 0.3, color: '#847b72', noTank: true },
+    water:    { name: '水',   cost: 99, def: 0,  color: '#4a82b4' },
+    city:     { name: '都市', cost: 1, def: 0.2, color: '#b7a68a' }, // 補給・回復
+    bridge:   { name: '橋',   cost: 1, def: 0,   color: '#a67f52' }, // 川・池を渡れる所（ランダムマップに数か所）
+    fort:     { name: '砦',   cost: 1, def: 0.3, color: '#8c7457' }, // 補給・回復（占領ミッションの拠点）
   };
 
   IK.SIDES = {
