@@ -13,7 +13,7 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov'];   // 索敵の強化は廃止（v0.8）
@@ -80,6 +80,9 @@
       for (const m in IK.MISSIONS) if (has(fa, m)) { const n = cl(fa[m]); if (n >= 1 && n <= 999) fast[m] = n; }
       x.rec = { kills: cl(rc.kills), lost: cl(rc.lost), streak: cl(rc.streak), best: cl(rc.best), perfect: cl(rc.perfect), fast }; x.rec.best = Math.max(x.rec.best, x.rec.streak); }
     x.seen = flags(x.seen, Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'red'));
+    { const kk = x.kills && typeof x.kills === 'object' && !Array.isArray(x.kills) ? x.kills : {}, o = {};   // 敵の種類ごとの撃破数（この版から数える）
+      for (const t of Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'red')) if (has(kk, t)) { const n = Math.max(0, Math.min(1e9, Math.floor(+kk[t]) || 0)); if (n) o[t] = n; }
+      x.kills = o; }
     if (typeof x.diff !== 'string' || !has(IK.DIFF, x.diff)) x.diff = 'easy';
     if (x.mission !== 'random' && (typeof x.mission !== 'string' || !has(IK.MISSIONS, x.mission))) x.mission = 'random';
     if (x.map !== 'random' && (typeof x.map !== 'string' || !has(IK.MAPS, x.map))) x.map = 'random';
@@ -222,6 +225,7 @@
     { const rc = g.rec, win = p.kind === 'win';   // 戦績（1 戦 1 回。観戦・リプレイでは増えない）
       rc.kills += s.stats.deadN.red; rc.lost += s.stats.deadN.blue;
       if (win) { rc.streak++; rc.best = Math.max(rc.best, rc.streak); if (!s.stats.deadN.blue) rc.perfect++; const f = rc.fast[s.mission.type]; if (!f || s.turn < f) rc.fast[s.mission.type] = Math.max(1, s.turn); } else rc.streak = 0;
+      for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].side === 'red') g.kills[t] = Math.min(1e9, (g.kills[t] || 0) + s.stats.killed[t]);   // 図鑑の撃破数（召喚された敵は数えない）
       for (const u of s.units) if (u.side === 'red' && !u.dorm) g.seen[u.type] = true;   // 待機中で一度も出会っていない敵は載らない
        for (const t in s.stats.killed) if (IK.UNITS[t] && IK.UNITS[t].side === 'red') g.seen[t] = true; }
     if (p.kind === 'win' && s.opts.size === 'L' && !s.opts.run && !s.opts.daily) { const was = M.xlOpen(), add = IK.META.xlPts[s.opts.diff] || 1; g.xlProg = Math.min(IK.META.xlNeed * 4, g.xlProg + add); p.xl = { add, total: g.xlProg, need: IK.META.xlNeed, opened: !was && M.xlOpen() }; }   // 大マップの勝利を数える（キャンペーンの大の面も含む）

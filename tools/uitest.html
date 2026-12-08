@@ -965,6 +965,17 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
       const rp = E.replayTo(s.log.slice(), s.opts, s.log.length); ok(IK.engine.serialize(rp).replace(/"_[a-z]+":[^,}]*,?/g, '') === IK.engine.serialize(s).replace(/"_[a-z]+":[^,}]*,?/g, ''), 'デコイの設置・自爆は、リプレイで同じ結果になる'); }
     IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], size: 'S' });
   }
+  { // v0.15.1: 図鑑に、敵の種類ごとの撃破数
+    const g = M.get(), snap = JSON.stringify(g); g.kills = {}; ok(g.kills && Object.keys(g.kills).length === 0, '撃破数: 最初は 0（種類ごとの記録がある）');
+    const mk = n => { const s = IK.battle.create({ seed: 3, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = s.units.filter(u => u.side === 'blue'); for (let i = 0; i < n; i++) E.remove(s, E.spawn(s, 'skel', 1 + i, 1)); E.remove(s, E.spawn(s, 'skel', 8, 1, null, { by: 77 })); E.remove(s, E.spawn(s, 'golem', 7, 1)); s.winner = 'blue'; s.reason = 'mission'; return s; };
+    M.award(mk(2)); ok(g.kills.skel === 2 && g.kills.golem === 1, '撃破数: 戦闘のあとに、種類ごとの撃破数が増える（召喚された敵は数えない）');
+    M.award(mk(3)); ok(M.get().kills.skel === 5 && M.get().kills.golem === 2, '撃破数: 戦闘ごとに積み上がる');
+    g.seen.skel = true; M.put(); IK.screens.codex(); await sleep(20); const cx = document.body.textContent;
+    ok(/撃破 5/.test(cx), '撃破数: 図鑑の敵のマスに「撃破 5」が出る');
+    IK.screens.unitDetail('skel', true); await sleep(20); ok(/敵部隊　撃破 5/.test(($('ovbox') || document.body).textContent) && !/未解禁/.test(($('ovbox') || document.body).textContent), '撃破数: 敵の詳細には「敵部隊　撃破 5」が出る（「未解禁」「出撃コスト」は出ない）');
+    IK.ui.closeOverlay && IK.ui.closeOverlay(); { const o = JSON.parse(snap); for (const k of Object.keys(g)) delete g[k]; Object.assign(g, o); M.put(); }   // 状態を元に戻す（あとのテストのため）
+    IK.ui.home(); await sleep(10);
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;
