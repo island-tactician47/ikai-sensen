@@ -76,6 +76,15 @@ async function deck() {
   ok(button('編成', $('screen')), '編成画面'); await sleep(50);
   button('おまかせ', $('screen')); await sleep(50);
   let v = M.validateDeck(g.deck); ok(v.ok && g.deck.length > 0, 'おまかせ編成は有効 (' + g.deck.join(',') + ')');
+  { // v0.15.10: 編成の画面は、出撃枠・コスト・編成中の部隊を上に固定して、スクロールしても見える
+    const ownedBak = g.owned.slice(); g.owned = IK.blueTypes(); M.put(); IK.screens.deck(); await sleep(50);   // 一覧を長くして、スクロールが起きるようにする（あとで戻す）
+    const st = document.querySelector('.stick2'), room = document.documentElement.scrollHeight - innerHeight;
+    ok(!!st && getComputedStyle(st).position === 'sticky' && /出撃枠/.test(st.textContent) && /コスト/.test(st.textContent) && st.querySelectorAll('.slot').length === g.deck.length, '編成: 上の固定欄に、出撃枠・コスト・編成中の部隊がある');
+    ok(!st.querySelector('#auto') && !!document.getElementById('auto') && !!document.getElementById('clear'), '編成: おまかせ・空にするは固定欄の外（スクロールで動く）');
+    if (room > 40) { window.scrollTo(0, room); await sleep(50); const r = st.getBoundingClientRect(); ok(window.scrollY > 20 && r.top >= -1 && r.top <= 2 && r.height > 60 && r.height < innerHeight * 0.45, '編成: 下までスクロールしても、固定欄が画面の上に残る (top ' + Math.round(r.top) + ', 高さ ' + Math.round(r.height) + '/' + innerHeight + ')'); window.scrollTo(0, 0); }
+    else ok(false, '編成: スクロールの確認ができない（画面が低い）');
+    g.owned = ownedBak; M.put(); IK.screens.deck(); await sleep(50);
+  }
   { // 部隊の詳細: アイコンをタップ（編成の一覧・編成枠・強化・解禁）
     const ov = () => $('ovbox').innerHTML, open = () => $('ov').classList.contains('on');
     const ic = [...document.querySelectorAll('#screen .list canvas[data-ic]')].find(c => c.dataset.ic === 'inf'); ic.click(); await sleep(20);

@@ -129,10 +129,10 @@
     const g = M.get(); let dk = g.deck.slice(), xd = g.xdeck.slice();
     const render = () => {
       const cost = M.deckCost(dk), cap = M.cap();
-      const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>編成</b></div>' +
+      const el = put('<div class="page"><div class="stick2"><div class="top"><button id="back">← ホーム</button><b>編成</b></div>' +
         '<div class="card"><div class="row"><span>出撃枠 <b>' + dk.length + '/' + g.slots + '</b></span><span>コスト <b class="' + (cost > cap ? 'bad' : '') + '">' + cost + '/' + cap + '</b></span></div>' +
-        '<div class="deckrow">' + (dk.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-rm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">タップで追加</span>') + '</div>' +
-        '<div class="row"><button id="auto">おまかせ編成</button><button id="clear">空にする</button></div></div>' +
+        '<div class="deckrow">' + (dk.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-rm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">タップで追加</span>') + '</div></div></div>' +
+        '<div class="card"><div class="row"><button id="auto">おまかせ編成</button><button id="clear">空にする</button></div></div>' +
         (M.xlOpen() ? '<div class="card"><div class="row"><span>極大マップの増援 <b>' + xd.length + '/' + IK.META.xlSlots + '</b></span><span>コスト <b>' + M.deckCost(xd) + '/' + IK.META.xlCap + '</b></span></div><div class="mut">極大マップのときだけ、上の編成に足して出撃します</div><div class="deckrow">' + (xd.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-xrm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">下の「増援＋」で追加</span>') + '</div></div>' : '') +
         '<div class="list">' + g.owned.map(t => {
           const d = IK.UNITS[t], c = M.unitCost(t), n = dk.filter(x => x === t).length, can = dk.length < g.slots && cost + c <= cap, xcan = xd.length < IK.META.xlSlots && M.deckCost(xd) + c <= IK.META.xlCap;

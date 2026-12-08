@@ -469,6 +469,7 @@
     $('cv').addEventListener('pointerup', onTap);
     window.addEventListener('resize', () => { const k = innerWidth + 'x' + innerHeight; if (k === sizeKey) return; sizeKey = k; R.layout(); if (s) draw(); });
     sizeKey = innerWidth + 'x' + innerHeight;
+    if (P.get('screen') && IK.screens && IK.screens[P.get('screen')]) { const g = IK.meta.get(); if (P.get('slots')) { g.slots = +P.get('slots'); g.owned = IK.blueTypes().slice(0, 20); IK.meta.setDeck(IK.battle.autoDeck({ aseed: 3 }, g.owned, 99, g.slots, g.upg).map(x => x.type)); } IK.screens[P.get('screen')](); if (P.get('scroll')) setTimeout(() => window.scrollTo(0, +P.get('scroll')), 100); return; }   // 撮影用: ?screen=deck|shop&slots=10&scroll=400
     if (P.get('demo') !== null) { // 検査・撮影用: ?demo=ステップ数&size=S|M|L&mission=&diff=&seed=&pick=1&near=type
       const deck = IK.battle.autoDeck({ aseed: +(P.get('seed') || 7) }, IK.START_OWNED.concat(['heli', 'mech', 'aa', 'supply']), 18, 6);
       s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck, size: P.get('size') || undefined, theme: P.get('theme') || undefined }); player = P.get('side') || 'blue';
