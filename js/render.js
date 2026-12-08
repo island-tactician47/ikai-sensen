@@ -14,6 +14,13 @@
   R.themePal = id => THEME_PAL[id] || null;
   R.tileColor = (theme, t) => { const p = THEME_PAL[theme]; return (p && p[t]) || IK.TERRAIN[t].color; };
   const INK = 'rgba(15,22,15,.46)', SNOW = 'rgba(255,255,255,.5)';
+  const SIL = 'rgba(32,38,52,.72)';
+  const poly = (c, pts) => { c.beginPath(); pts.forEach(([a, b], i) => i ? c.lineTo(a, b) : c.moveTo(a, b)); c.closePath(); c.fill(); };
+  const cut = (c, bg, a, b, w, h) => { c.fillStyle = bg; c.fillRect(a, b, w, h); c.fillStyle = SIL; };
+  function silhouette(x, y, z, s, t, f) {   // 単位座標 -1..1 で描く（1 = z）。抜きの色は、そのマスの地面の色
+    const bg = s ? R.tileColor(s.theme, t) : IK.TERRAIN[t].color;
+    ctx.save(); ctx.translate(x, y); ctx.scale(z, z); ctx.fillStyle = SIL; f(ctx, bg); ctx.restore();
+  }
   function terrainArt(t, x, y, z, s, p) {
     ctx.lineWidth = Math.max(1, z * 0.07); ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (t === 'forest') {
@@ -26,20 +33,12 @@
     } else if (t === 'water') {
       for (const dy of [-0.3, 0.05, 0.4]) { ctx.beginPath(); ctx.moveTo(x - 0.5 * z, y + dy * z);
         ctx.quadraticCurveTo(x - 0.25 * z, y + (dy - 0.14) * z, x, y + dy * z); ctx.quadraticCurveTo(x + 0.25 * z, y + (dy + 0.14) * z, x + 0.5 * z, y + dy * z); ctx.stroke(); }
-    } else if (t === 'city') {
-      // 街: 色付きの家 2 軒（奥の小さい家と手前の大きい家）。壁は白、屋根は赤茶、輪郭は濃く細く
-      const house = (cx, base, w, h, wall, roof) => {
-        const l = cx - w / 2, r = cx + w / 2, top = base - h, rt = top - w * 0.5;
-        ctx.fillStyle = wall; ctx.fillRect(l, top, w, h);
-        ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(l - w * 0.12, top); ctx.lineTo(cx, rt); ctx.lineTo(r + w * 0.12, top); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(70,40,30,.28)'; ctx.beginPath(); ctx.moveTo(cx, rt); ctx.lineTo(r + w * 0.12, top); ctx.lineTo(cx, top); ctx.closePath(); ctx.fill();   // 屋根の影側
-        ctx.fillStyle = '#6a7388'; ctx.fillRect(l + w * 0.18, top + h * 0.22, w * 0.2, h * 0.26); ctx.fillRect(r - w * 0.38, top + h * 0.22, w * 0.2, h * 0.26);   // 窓
-        ctx.fillStyle = '#7a4e30'; ctx.fillRect(cx - w * 0.1, base - h * 0.4, w * 0.2, h * 0.4);   // 扉
-        ctx.strokeStyle = 'rgba(40,28,20,.8)'; ctx.lineWidth = Math.max(1, z * 0.05); ctx.strokeRect(l, top, w, h);
-        ctx.beginPath(); ctx.moveTo(l - w * 0.12, top); ctx.lineTo(cx, rt); ctx.lineTo(r + w * 0.12, top); ctx.closePath(); ctx.stroke();
-      };
-      house(x - 0.32 * z, y + 0.12 * z, 0.62 * z, 0.4 * z, '#e8dcc0', '#b9573d');
-      house(x + 0.3 * z, y + 0.5 * z, 0.84 * z, 0.52 * z, '#f4ead2', '#a8452f');
+    } else if (t === 'city') {   // 街: 屋根つきの家並み（司令部と同じ、濃い紺の単色シルエット。窓と扉は地面の色で抜く）
+      silhouette(x, y, z, s, t, (c, bg) => {
+        const house = (cx, base, w, h, door) => { c.fillRect(cx - w / 2, base - h, w, h); poly(c, [[cx - w * 0.62, base - h], [cx, base - h - w * 0.62], [cx + w * 0.62, base - h]]);
+          cut(c, bg, cx - w * 0.28, base - h * 0.72, w * 0.2, w * 0.2); cut(c, bg, cx + w * 0.08, base - h * 0.72, w * 0.2, w * 0.2); if (door) cut(c, bg, cx - w * 0.1, base - h * 0.4, w * 0.2, h * 0.4); };
+        house(-0.5, 0.55, 0.55, 0.45, true); house(0.52, 0.55, 0.6, 0.55, true); house(0.0, 0.2, 0.5, 0.4, false); c.fillRect(0.4, -0.5, 0.1, 0.3);
+      });
     } else if (t === 'bridge') {   // 水の上の橋: 向き（岸から岸へ）に合わせて、板と欄干を描く
       let ang = 0;
       if (s && p) { const nb = H.DIRS.map(d => ({ q: p.q + d[0], r: p.r + d[1] })), land = n => { const k = H.key(n.q, n.r); return s.tiles[k] !== undefined && s.tiles[k] !== 'water'; };
@@ -54,8 +53,12 @@
       ctx.restore();
     } else if (t === 'plain') {
       ctx.lineWidth = Math.max(1, z * 0.05); for (const [dx, dy] of [[-0.36, 0.16], [0.2, -0.14], [0.38, 0.3], [-0.12, 0.38]]) { ctx.beginPath(); ctx.moveTo(x + dx * z, y + dy * z); ctx.lineTo(x + dx * z - 0.07 * z, y + dy * z - 0.2 * z); ctx.moveTo(x + dx * z, y + dy * z); ctx.lineTo(x + dx * z + 0.07 * z, y + dy * z - 0.2 * z); ctx.stroke(); }
-    } else if (t === 'fort') {
-      ctx.fillRect(x - 0.5 * z, y - 0.05 * z, z, 0.45 * z); for (const dx of [-0.5, -0.17, 0.16]) ctx.fillRect(x + dx * z, y - 0.3 * z, 0.18 * z, 0.28 * z);
+    } else if (t === 'fort') {   // 砦: 銃眼のある城壁とアーチの門
+      silhouette(x, y, z, s, t, (c, bg) => {
+        c.fillRect(-0.85, -0.1, 1.7, 0.75); for (let i = 0; i < 5; i++) c.fillRect(-0.85 + i * 0.35, -0.32, 0.22, 0.24);
+        cut(c, bg, -0.2, 0.15, 0.4, 0.5); c.fillStyle = bg; c.beginPath(); c.arc(0, 0.15, 0.2, Math.PI, 0); c.fill(); c.fillStyle = SIL;
+        for (const px of [-0.6, 0.45]) cut(c, bg, px, 0.12, 0.13, 0.2);
+      });
     }
   }
 
