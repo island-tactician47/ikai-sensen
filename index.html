@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>異界戦線（仮）</title><meta name="theme-color" content="#161a22"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="stylesheet" href="css/style.css"></head>
 <body><div id="app">
  <div id="screen"></div>
@@ -15,5 +15,6 @@
 <div id="banner"></div>
 <script src="js/config.js"></script><script src="js/hex.js"></script><script src="js/engine.js"></script><script src="js/battle.js"></script><script src="js/ai.js"></script><script src="js/meta.js"></script>
 <script src="js/icons.js"></script><script src="js/render.js"></script><script src="js/audio.js"></script><script src="js/screens.js"></script><script src="js/ui.js"></script>
+<script>/* iOS Safari: ダブルタップ・ピンチで画面全体が拡大されるのを止める */(function(){var t=0,last=null;document.addEventListener('touchend',function(e){var n=Date.now(),g=e.target;if(n-t<350&&g===last&&e.cancelable&&!(g.closest&&g.closest('button,a,input,select,textarea,label')))e.preventDefault();t=n;last=g;},{passive:false});['gesturestart','gesturechange','gestureend'].forEach(function(k){document.addEventListener(k,function(e){e.preventDefault();});});})();</script>
 <script>if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
 </body></html>
