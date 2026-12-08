@@ -11,7 +11,7 @@
     XL: { name: '極大', w: 30, h: 36, enemy: 1.1, turns: 3.6, pts: 4, groups: 7, maxEnemy: 120, text: '約10.9倍（30×36）。長い戦い。大マップで一定回数勝つと解禁' },
   };
   IK.WAKE_DIST = 6;   // 敵の塊は、自軍がこの距離まで近づく（または攻撃を受ける）と動き出す   // 支配圏: 視界内の敵に隣り合うマスに入ると移動が止まる
-IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
+IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でログの再生が合わなくなるとき上げる）
 
   IK.TERRAIN = {
     plain:    { name: '平地', cost: 1, def: 0,   color: '#a3b07c' },
@@ -540,6 +540,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
       const st = { id: 'c' + i, name: place + pick(rnd, NAME[mission]), story: '異界の' + place + '。' + STORY[mission], mission, diff, size, seed: 5000 + i * 37, event: pick(rnd, EVENTS), cap, slots,
         eb: Math.round(Math.min(cap, slots * 2.4) * IK.campKappa(i) * (IK.CAMP_ADJ['c' + i] || 1) * 10) / 10, gen: true, reward: { points: G.reward(i) } };
       if (size === 'S' && rnd() < 0.4) st.map = pick(rnd, MAPKEYS); else st.theme = pick(rnd, THEMES);
+      if (st.event === 'collapse') { if (st.theme) st.theme = 'river'; else if (!IK.MAPS[st.map].rows.some(r => r.includes('b'))) st.event = 'rain'; }   // 橋は川のある地図にしかない。崩落は川の面か、橋のある固定マップで
       if (boss) st.boss = boss;
       IK.CAMPAIGN.push(st);
     }

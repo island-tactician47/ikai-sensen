@@ -410,7 +410,8 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     if (found) { const c = found, nBefore = Object.keys(c.tiles).filter(k => c.tiles[k] === 'bridge').length, T = Math.max(3, Math.round(c.mission.turns * 0.3)); c.waves = []; let g = 0; while (c.turn < T && !c.winner && g++ < 60) { E.endTurn(c); E.endTurn(c); }
       const nAfter = Object.keys(c.tiles).filter(k => c.tiles[k] === 'bridge').length; ok(nAfter === nBefore - 1 && c.note === '橋が崩れた！', '橋の崩落: 中盤に橋が1本だけ消える (' + nBefore + '→' + nAfter + ')');
       const rp = E.replayTo(c.log, c.opts, c.log.length); ok(IK.engine.serialize(rp).replace(/"_[a-z]+":[^,}]*,?/g, '') === IK.engine.serialize(c).replace(/"_[a-z]+":[^,}]*,?/g, ''), '橋の崩落: リプレイで同じ結果になる'); }
-    let seen = new Set(); for (let sd2 = 1; sd2 <= 400; sd2++) { const c = IK.battle.create({ seed: sd2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }] }); seen.add(c.opts.event); } ok(['fog', 'storm', 'reinforce', 'night', 'rain', 'supply', 'airraid', 'collapse', 'none'].every(e => seen.has(e)), 'ランダムなイベント: 9種類すべてが出る (' + [...seen].join(',') + ')');
+    let seen = new Set(); for (let sd2 = 1; sd2 <= 400; sd2++) { const c = IK.battle.create({ seed: sd2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }] }); seen.add(c.opts.event); } for (let sd2 = 1; sd2 <= 200; sd2++) { const c = IK.battle.create({ seed: sd2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], theme: 'river' }); seen.add(c.opts.event); }   // 橋は川のある地図にしかないので、橋の崩落は川のテーマで確かめる
+    ok(['fog', 'storm', 'reinforce', 'night', 'rain', 'supply', 'airraid', 'collapse', 'none'].every(e => seen.has(e)), 'ランダムなイベント: 9種類すべてが出る (' + [...seen].join(',') + ')');
   }
   { // v0.7 敵の指揮官の個性（難・極だけ）
     const dk = [{ type: 'inf', upg: {} }, { type: 'tank', upg: {} }];
@@ -675,10 +676,12 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
       const inf = E.spawn(s, 'inf', c0.q + 3, c0.r); s.side = 'blue'; s._vis = null;
       for (let i = 0; i < 3; i++) { E.endTurn(s); if (i < 2) E.endTurn(s); }   // 赤のターンが 3 回始まる（攻撃を受けないので 3 溜まる）
       ok(s.side === 'red' && E.turReady(f, 0) && E.turReady(f, 1), 'v0.10: 攻撃を受けなければ、3 ターンで砲塔が溜まる');
-      const a1 = IK.ai.step(s); ok(a1 && a1.kind === 'aim' && f.tur[a1.turret].aim === a1.dir && !E.canTurFire(s, f, a1.turret), 'v0.10: 溜まったら狙いを定める（その手番では撃たない）');
+      let a1 = null; for (let g0 = 0; g0 < 8 && s.side === 'red'; g0++) { const r0 = IK.ai.step(s); if (!r0) break; if (r0.kind === 'aim') { a1 = r0; break; } }   // 他の部隊が先に動くことがあるので、砲塔の狙いが出るまで進める
+      ok(a1 && a1.kind === 'aim' && f.tur[a1.turret].aim === a1.dir && !E.canTurFire(s, f, a1.turret), 'v0.10: 溜まったら狙いを定める（その手番では撃たない）');
       let g = 0; while (IK.ai.step(s) && g++ < 6) { if (s.side !== 'red') break; }
       E.endTurn(s); E.endTurn(s); ok(s.side === 'red' && E.canTurFire(s, f, a1.turret), 'v0.10: 次の赤のターンに撃てる');
-      const hp0 = inf.hp, a2 = IK.ai.step(s); ok(a2 && a2.kind === 'turfire' && a2.res.hits.length >= 1 && f.tur[a1.turret].chg === 0 && f.tur[a1.turret].aim === null, 'v0.10: 狙った直線を撃ち、溜めが 0 に戻る'); }
+      const hp0 = inf.hp; let a2 = null; for (let g0 = 0; g0 < 8 && s.side === 'red'; g0++) { const r0 = IK.ai.step(s); if (!r0) break; if (r0.kind === 'turfire') { a2 = r0; break; } }
+      ok(a2 && a2.kind === 'turfire' && a2.res.hits.length >= 1 && f.tur[a1.turret].chg === 0 && f.tur[a1.turret].aim === null, 'v0.10: 狙った直線を撃ち、溜めが 0 に戻る'); }
     { const s = mk('L'), c0 = H.fromOffset(8, 8), f = E.spawn(s, 'floater', c0.q, c0.r); f.tur[0].chg = 3; f.tur[1].chg = 3; f.tur[0].aim = 0; f.tur[0].aimT = 0;
       const tk = E.spawn(s, 'tank', c0.q + 3, c0.r); E.turHitBy(IK.WEAPONS.cannon, tk, f);   // 戦車砲(射程 2〜3)は、右の砲塔（距離 2）だけに届く
       ok(f.tur[0].chg === 0 && f.tur[0].aim === null && f.tur[1].chg === 3, 'v0.10: 砲塔のマスが射程に入る攻撃だけが、その砲塔を止める（狙いも消える）');
@@ -834,7 +837,7 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
   IK.CAMPAIGN.forEach((c, i) => {
     if (i >= 12 && i % 4 !== 0) return;   // 追加面は 4 面に 1 面を作って確かめる（全面は tools/dev.py campaign で）
     const st = IK.battle.create({ stage: c.id, deck: IK.battle.autoDeck({ aseed: i }, ownedAt(i), c.cap, c.slots) });
-    ok(st.opts.stage === c.id && (st.opts.map || undefined) === c.map && st.opts.event === c.event && !(st.stats.dropped || st.stats.deployDropped) && !!IK.DIFF[st.opts.diff] && !!IK.MISSIONS[st.mission.type], '第' + (i + 1) + '面 ' + c.name + ' が作れる（配置漏れなし）');
+    ok(st.opts.stage === c.id && (st.opts.map || undefined) === c.map && st.opts.event === c.event && !(st.stats.dropped || st.stats.deployDropped) && !!IK.DIFF[st.opts.diff] && !!IK.MISSIONS[st.mission.type], '第' + (i + 1) + '面 ' + c.name + ' が作れる（配置漏れなし）' + ((st.stats.dropped || st.stats.deployDropped) ? '【敵' + (st.stats.dropped || 0) + '・自軍' + (st.stats.deployDropped || 0) + '・' + (c.size || 'S') + '・' + (c.theme || c.map) + '・' + c.mission + '】' : ''));
   });
   const c8 = IK.battle.create({ stage: 'c8', deck: M.deckList() }); M.saveBattle(c8); ok(!!M.loadBattle() && M.loadBattle().opts.stage === 'c8', 'キャンペーンの戦闘が保存・再開できる');
   for (const id of ['c2', 'c8', 'c14', 'c40', 'c97']) { // AI 同士で決着 → リプレイ一致（c14 以降は生成した面。中・大の広さ・砲塔つきボスもある）
@@ -905,6 +908,23 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     ok(E.accOf(s, msl, sm, wy2) === 1, '対空ミサイルは飛行に必中');
     const sk2 = E.spawn(s, 'skel', 4, 6); ok(E.targetsFor(s, sm, sm, mg).includes(sk2), '車体の機銃は地上の隣の敵に撃てる');
     ok(IK.UNITS.samE && IK.META.unlock.sam === 18 && IK.META.unlock.samE === 65 && IK.WEAPONS[IK.UNITS.samE.weapons[0]].airOnly, '次世代対空ミサイル車も飛行専用（解禁 18／65）');
+  }
+  { // v0.14.3: 地形は塊で作る（単独の水なし・橋は水路だけ・川には浅瀬と橋・街は塊）
+    const B = IK.battle, H2 = IK.hex; let iso = 0, badBr = 0, fb = 0, cityLone = 0, cityAll = 0, riverNoBridge = 0, riverN = 0, maps = 0;
+    for (const size of ['S', 'M', 'L', 'XL']) for (const th of Object.keys(B.THEMES)) for (let i = 0; i < 12; i++) {
+      const m = B.diagMap(300 + i * 97, th, i % 2 ? 'capture' : 'annihilate', size); maps++; if (m.fallback) { fb++; continue; }
+      let hasBr = false;
+      for (const k in m.tiles) { const t = m.tiles[k], [qq, rr] = k.split(',').map(Number), nb = H2.neighbors(qq, rr).map(p => m.tiles[H2.key(p.q, p.r)]);
+        if (t === 'water' && !nb.some(x => x === 'water' || x === 'bridge')) iso++;
+        if (t === 'bridge') { hasBr = true; if (nb.filter(x => x === 'water' || x === 'bridge').length < 2) badBr++; }
+        if (t === 'city') { cityAll++; if (!nb.includes('city')) cityLone++; } }
+      if (th === 'river') { riverN++; if (!hasBr) riverNoBridge++; } }
+    B.setSize('S');
+    ok(Object.keys(B.THEMES).length === 7 && IK.VERSION === '0.9', '地形の型は 7 つ（森林・山岳・河川・市街・混合・中央湖・荒野）・戦闘セーブの版 0.9');
+    ok(fb === 0, '地形の生成がフォールバック（平らな地図）に落ちない（' + fb + '/' + maps + '）');
+    ok(iso === 0 && badBr === 0, '単独の水マスがなく、橋は水路（両側が水）にだけある（単独の水 ' + iso + '・誤った橋 ' + badBr + '）');
+    ok(riverNoBridge === 0 && riverN > 0, '河川の地図には必ず橋がある（' + riverNoBridge + '/' + riverN + ' が橋なし）');
+    ok(cityAll > 0 && cityLone / cityAll < 0.3, '街は塊（隣に街がある街が 7 割以上）（単独 ' + Math.round(100 * cityLone / cityAll) + '%）');
   }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };

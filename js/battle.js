@@ -14,23 +14,26 @@
   B.power = (type, upg) => D(type).cost + IK.POWER_UPG * IK.upgCost(upg);
   B.deckPower = deck => deck.reduce((a, x) => a + B.power(x.type, x.upg), 0);
 
-  // 地形テーマ: [森, 山, 水, 都市] の出現率
+  // 地形テーマ（マップの型）。frac: [森, 山, 水, 都市] が盤全体に占める割合の目安、blob: 塊の平均の大きさ（小マップの基準）。
+  // 地形は 1 マスずつ散らさず、塊で置く。feat は型ごとの目玉（river＝大河、range＝山脈、lake＝中央の湖）
   B.THEMES = {
-    forest:   { name: '森林', p: [0.30, 0.06, 0.04, 0.04] },
-    mountain: { name: '山岳', p: [0.10, 0.22, 0.05, 0.04] },
-    river:    { name: '河川', p: [0.12, 0.08, 0.00, 0.05], river: true },
-    urban:    { name: '市街', p: [0.07, 0.05, 0.04, 0.16] },
-    mixed:    { name: '混合', p: [0.15, 0.10, 0.07, 0.07] },
+    forest:   { name: '森林',   frac: [0.30, 0.05, 0.03, 0.04], blob: [14, 4, 3, 3] },
+    mountain: { name: '山岳',   frac: [0.10, 0.20, 0.04, 0.04], blob: [6, 12, 3, 3], feat: 'range' },
+    river:    { name: '河川',   frac: [0.12, 0.08, 0.00, 0.05], blob: [6, 5, 3, 3], feat: 'river' },
+    urban:    { name: '市街',   frac: [0.07, 0.05, 0.03, 0.16], blob: [5, 4, 3, 6] },
+    mixed:    { name: '混合',   frac: [0.15, 0.10, 0.05, 0.07], blob: [8, 6, 4, 4] },
+    lakeside: { name: '中央湖', frac: [0.14, 0.07, 0.00, 0.06], blob: [7, 5, 3, 3], feat: 'lake' },
+    wild:     { name: '荒野',   frac: [0.06, 0.05, 0.02, 0.04], blob: [4, 4, 3, 3] },
   };
   const THEME_KEYS = Object.keys(B.THEMES);
 
-  function connected(tiles, from, goals) {
+  function connected(tiles, from, goals, noBridge) {   // noBridge: 橋を使えない部隊（重戦車など）でもつながるか
     const seen = { [H.key(from.q, from.r)]: 1 }, st = [from];
     while (st.length) {
       const p = st.pop();
       for (const n of H.neighbors(p.q, p.r)) {
         const k = H.key(n.q, n.r);
-        if (H.inMap(n.q, n.r) && !seen[k] && tiles[k] !== 'water' && tiles[k] !== 'mountain') { seen[k] = 1; st.push(n); }
+        if (H.inMap(n.q, n.r) && !seen[k] && tiles[k] !== 'water' && tiles[k] !== 'mountain' && !(noBridge && tiles[k] === 'bridge')) { seen[k] = 1; st.push(n); }
       }
     }
     return goals.every(g => seen[H.key(g.q, g.r)]);
@@ -68,59 +71,88 @@
   // 広さに応じた拠点の数と、占領の拠点の位置。S は従来どおり（乱数の消費順も同じ）
   const fortCount = () => IK.W === 9 && IK.H === 11 ? 3 : IK.W >= 20 ? 6 : 4;
   function genMap(s, theme, mission) {
-    const T = B.THEMES[theme], W = IK.W, Hh = IK.H, small = W === 9 && Hh === 11, areaK = small ? 1 : Math.round(W * Hh / 99);
+    const T = B.THEMES[theme], W = IK.W, Hh = IK.H, small = W === 9 && Hh === 11, N = W * Hh, K = N / 99, sk = Math.sqrt(K);
+    const rnd = () => E.rand(s), ri = (a, b) => a + Math.floor(rnd() * (b - a + 1)), off = (c, row) => H.fromOffset(c, row), kk = (c, row) => { const p = off(c, row); return H.key(p.q, p.r); };
     for (let tries = 0; tries < 60; tries++) {
-      const tiles = {}, hqc = 2 + Math.floor(E.rand(s) * (W - 4)), hq = H.fromOffset(hqc, Hh - 1);
-      const riverRow = Math.floor(Hh * 0.4) + Math.floor(E.rand(s) * 3), fords = [Math.floor(E.rand(s) * W), Math.floor(E.rand(s) * W)];
-      for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) {
-        const p = H.fromOffset(c, row), x = E.rand(s), nearBase = row <= 1 || row >= Hh - 2;
-        let t = 'plain', a = 0;
-        for (let i = 0; i < 4; i++) { a += T.p[i]; if (x < a) { t = ['forest', 'mountain', 'water', 'city'][i]; break; } }
-        if (nearBase && (t === 'mountain' || t === 'water')) t = 'forest';
-        if (T.river && row === riverRow) t = fords.includes(c) ? 'plain' : 'water';
-        tiles[H.key(p.q, p.r)] = t;
+      const tiles = {}, hqc = 2 + Math.floor(rnd() * (W - 4)), hq = off(hqc, Hh - 1);
+      for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) tiles[kk(c, row)] = 'plain';
+      // 種のマスから、ランダムに隣へ広げて塊にする。over に含まれる地形の上にだけ置く。置けた数を返す
+      const grow = (type, size, k0, lo, hi, over) => {
+        const cells = [k0], set = new Set(cells); let guard = size * 14;
+        while (cells.length < size && guard-- > 0) {
+          const [q, r] = cells[Math.floor(rnd() * cells.length)].split(',').map(Number), ns = H.neighbors(q, r), n = ns[Math.floor(rnd() * ns.length)], kn = H.key(n.q, n.r), rowN = H.toOffset(n.q, n.r).row;
+          if (!set.has(kn) && rowN >= lo && rowN <= hi && over.includes(tiles[kn])) { set.add(kn); cells.push(kn); }
+        }
+        if (type === 'water' && cells.length < 3) return 0;   // 池は 3 マス以上（単独の水マスは作らない）
+        for (const k of cells) tiles[k] = type;
+        return cells.length;
+      };
+      const blob = (type, size, lo, hi, over) => {
+        for (let a = 0; a < 12; a++) { const k0 = kk(ri(0, W - 1), ri(lo, hi)); if (over.includes(tiles[k0])) return grow(type, size, k0, lo, hi, over); }
+        return 0;
+      };
+      const count = type => { let n = 0; for (const k in tiles) if (tiles[k] === type) n++; return n; };
+      const fill = (type, frac, mean, minS, maxS, lo, hi, over, extra) => {
+        let have = count(type); const target = Math.round(frac * N) + (extra || 0);
+        for (let g = 0; g < 60 && have < target; g++) have += blob(type, Math.max(minS, Math.min(maxS, Math.round(mean * (0.6 + rnd() * 0.8)))), lo, hi, over);
+      };
+      // 川・山脈: 左右に伸びる帯。渡れる所（浅瀬は必ず 1 つ、橋は水の帯の幅が 1〜2 マスの所）を残す
+      const band = (centerRow) => {
+        const lo = Math.max(3, centerRow - 1), hi = Math.min(Hh - 4, centerRow + 1), cols = []; let row = Math.max(lo, Math.min(hi, centerRow));
+        for (let c = 0; c < W; c++) { const prev = row; row = Math.max(lo, Math.min(hi, row + [-1, 0, 0, 1][Math.floor(rnd() * 4)])); const a = c === 0 ? row : Math.min(prev, row), b2 = c === 0 ? row : Math.max(prev, row), rows = []; for (let rr = a; rr <= b2; rr++) rows.push(rr); cols.push(rows); }
+        return cols;
+      };
+      // 渡河点・峠の列。端と渡河点の間に、水が 1 マスだけ残らないよう、端から 2 列・互いに 3 列離す
+      const pickCols = n => { let best = []; for (let a = 0; a < 40 && best.length < n; a++) { const out = []; for (let g = 0; g < 40 && out.length < n; g++) { const c = ri(2, W - 3); if (out.every(o => Math.abs(o - c) >= 3)) out.push(c); } if (out.length > best.length) best = out; } return best; };
+      if (T.feat === 'river') {
+        const nr = 1 + (K > 2.5 ? 1 : 0) + (K > 8 ? 1 : 0), fords = 1 + (K > 4 ? 1 : 0), bridges = 1 + (K > 2 ? 1 : 0) + (K > 8 ? 1 : 0);
+        for (let i = 0; i < nr; i++) {
+          const cols = band(Math.round(Hh * (0.25 + 0.5 * (i + 0.5) / nr)) + (nr === 1 ? ri(-1, 1) : 0));
+          cols.forEach((rows, c) => rows.forEach(rr => { tiles[kk(c, rr)] = 'water'; }));
+          const cross = pickCols(fords + bridges);
+          cross.forEach((c, n) => cols[c].forEach(rr => { tiles[kk(c, rr)] = (n >= fords && cols[c].length <= 2) ? 'bridge' : 'plain'; }));
+        }
+      } else if (T.feat === 'range') {
+        const cols = band(Math.round(Hh * 0.45) + ri(-1, 1));
+        cols.forEach((rows, c) => rows.forEach(rr => { tiles[kk(c, rr)] = 'mountain'; }));
+        const passes = 1 + (K > 2.5 ? 1 : 0) + (K > 8 ? 1 : 0);
+        pickCols(passes).forEach(c => cols[c].forEach(rr => { tiles[kk(c, rr)] = 'plain'; }));
+      } else if (T.feat === 'lake') {
+        grow('water', Math.round(0.10 * N), kk(Math.floor(W / 2), Math.floor(Hh / 2) + ri(-1, 1)), 3, Hh - 4, ['plain']);
       }
-      if (!small && T.river) {   // 広い地図は川をもう 1 本（川のテーマだけ）。渡れる所を 2 か所残す
-        const r2 = Math.min(Hh - 4, riverRow + Math.floor(Hh * 0.3)), f2 = [Math.floor(E.rand(s) * W), Math.floor(E.rand(s) * W)];
-        for (let c = 0; c < W; c++) { const p = H.fromOffset(c, r2); tiles[H.key(p.q, p.r)] = f2.includes(c) ? 'plain' : 'water'; }
-      }
+      fill('mountain', T.frac[1], T.blob[1] * sk, 3, 400, 2, Hh - 3, ['plain']);
+      fill('water', T.frac[2], T.blob[2] * sk, 3, 400, 2, Hh - 3, ['plain']);
+      fill('forest', T.frac[0], T.blob[0] * sk, 3, 400, 0, Hh - 1, ['plain']);
+      for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) if (tiles[kk(c, row)] === 'plain' && rnd() < 0.02) tiles[kk(c, row)] = 'forest';   // 木立ち（ばらばらに少し）
+      // 都市は 2〜7 マスの塊（村・町・都市）。自軍側に偏らせず、盤の全体に置く
+      { const urban = theme === 'urban', extra = (2 + (urban ? 2 : 0)) * Math.round(K); let have = count('city'), target = Math.round(T.frac[3] * N) + extra;
+        for (let g = 0; g < 60 && have < target; g++) have += blob('city', ri(urban ? 3 : 2, 7), 3, Hh - 3, ['plain', 'forest']); }
+      for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) { const k = kk(c, row), t = tiles[k]; if ((row <= 1 || row >= Hh - 2) && (t === 'mountain' || t === 'water' || t === 'bridge')) tiles[k] = 'forest'; }
       tiles[H.key(hq.q, hq.r)] = 'plain';
-      // 都市を数か所確実に置く（自軍側に偏らせない）
-      const extra = (2 + (theme === 'urban' ? 2 : 0)) * areaK;
-      for (let i = 0; i < extra; i++) {
-        const c = Math.floor(E.rand(s) * W), row = 3 + Math.floor(E.rand(s) * (Hh - 5)), p = H.fromOffset(c, row), k = H.key(p.q, p.r);
-        if (tiles[k] === 'plain' || tiles[k] === 'forest') tiles[k] = 'city';
-      }
       const points = [];
       if (mission === 'capture' || mission === 'holdout') {
         const n = fortCount(), bands = small ? [[1, 2], [3, 5], [6, 7]] : Array.from({ length: n }, (_, i) => [1 + Math.floor(i * (W - 2) / n), Math.max(1 + Math.floor(i * (W - 2) / n), Math.floor((i + 1) * (W - 2) / n))]);
         for (const [a, b] of bands) {
-          const c = a + Math.floor(E.rand(s) * (b - a + 1)), row = 2 + Math.floor(E.rand(s) * (Hh - 6)), p = H.fromOffset(c, row);
+          let p = null;   // 水・橋・山の上には置かない（川を分断して、単独の水や橋の孤立ができるため）
+          for (let g = 0; g < 40; g++) { const c = a + Math.floor(rnd() * (b - a + 1)), row = 2 + Math.floor(rnd() * (Hh - 6)); p = off(c, row); const t = tiles[H.key(p.q, p.r)]; if (t !== 'water' && t !== 'bridge' && t !== 'mountain') break; }
           tiles[H.key(p.q, p.r)] = 'fort'; points.push({ q: p.q, r: p.r, owner: null });
         }
       }
-      const c0 = Math.floor(W / 2) - 2, top = [0, 1, 2, 3].map(i => H.fromOffset(c0 + i, 0));
-      if (connected(tiles, hq, points.concat(top))) return { tiles, hq, points, theme };
+      const c0 = Math.floor(W / 2) - 2, top = [0, 1, 2, 3].map(i => off(c0 + i, 0));
+      if (connected(tiles, hq, points.concat(top), true)) return { tiles, hq, points, theme };   // 橋を使わなくても（重戦車でも）本陣・拠点・敵陣へ歩いて行けること
     }
     // 60回失敗したら、必ずつながる平らな地図にする
-    const tiles = {}, hq = H.fromOffset(Math.floor(W / 2), Hh - 1), points = [];
-    for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) { const p = H.fromOffset(c, row); tiles[H.key(p.q, p.r)] = (c + row) % 5 === 0 ? 'forest' : 'plain'; }
+    const tiles = {}, hq = off(Math.floor(W / 2), Hh - 1), points = [];
+    for (let row = 0; row < Hh; row++) for (let c = 0; c < W; c++) tiles[kk(c, row)] = (c + row) % 5 === 0 ? 'forest' : 'plain';
     if (mission === 'capture' || mission === 'holdout') {
       const spots = small ? [[1, 4], [4, 3], [7, 4]] : Array.from({ length: fortCount() }, (_, i) => [1 + Math.floor((i + 0.5) * (W - 2) / fortCount()), 3 + (i % 2) * Math.floor(Hh * 0.3)]);
-      for (const [c, row] of spots) { const p = H.fromOffset(c, row); tiles[H.key(p.q, p.r)] = 'fort'; points.push({ q: p.q, r: p.r, owner: null }); }
+      for (const [c, row] of spots) { const p = off(c, row); tiles[H.key(p.q, p.r)] = 'fort'; points.push({ q: p.q, r: p.r, owner: null }); }
     }
     tiles[H.key(hq.q, hq.r)] = 'plain';
-    return { tiles, hq, points, theme };
+    return { tiles, hq, points, theme, fallback: true };
   }
+  B.diagMap = (seed, theme, mission, size) => { B.setSize(size); return genMap({ seed: seed | 0 }, theme, mission); };   // 地形の検査用（tools/mapdiag）
 
-  // 川・池に橋を数か所かける（専用の乱数。周囲に通れるマスが 2 つ以上ある水マスだけ）
-  function addBridges(s, tiles) {
-    let x = (s.seed ^ 0x9e3779b9) >>> 0; const rnd = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
-    const cand = [];
-    for (const k in tiles) if (tiles[k] === 'water') { const [q, r] = k.split(',').map(Number); if (H.neighbors(q, r).filter(n => H.inMap(n.q, n.r) && tiles[H.key(n.q, n.r)] && tiles[H.key(n.q, n.r)] !== 'water' && tiles[H.key(n.q, n.r)] !== 'mountain').length >= 2) cand.push(k); }
-    const n = Math.min(cand.length, Math.max(1, Math.round(IK.W * IK.H / 50)));
-    for (let i = 0; i < n; i++) { const j = Math.floor(rnd() * cand.length); tiles[cand[j]] = 'bridge'; cand.splice(j, 1); }
-  }
 
   // ---- 自軍の配置: 前寄りの部隊ほど前（敵側）のマスへ
   function deploy(s, deck) {
@@ -259,7 +291,6 @@
       stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size, run: opts.run === true ? true : undefined, runN: opts.run === true ? (opts.runN | 0) : undefined, runId: opts.run === true ? (opts.runId | 0) : undefined, persona: opts.persona !== undefined && opts.persona !== null ? (opts.persona | 0) : undefined, cmd: typeof opts.cmd === 'string' && own(IK.COMMANDERS, opts.cmd) ? opts.cmd : undefined, hc: Array.isArray(opts.hc) && opts.hc.length ? [...new Set(opts.hc.filter(k => typeof k === 'string' && own(IK.HANDICAPS, k)))].sort() : undefined, daily: typeof opts.daily === 'string' ? opts.daily : undefined } };
     const theme = opts.theme || pick(s, THEME_KEYS);
     const map = opts.map ? B.fixedMap(opts.map, mtype) : genMap(s, theme, mtype);
-    if (!opts.map) addBridges(s, map.tiles);   // 橋は専用の乱数で置く（地形生成の乱数の消費順は変えない）
     s.tiles = map.tiles; s.hq = map.hq; s.theme = opts.map ? map.theme : theme;
     const evRoll = E.rand(s), evPick = Math.floor(E.rand(s) * 4); // 乱数の消費数は opts.event の有無に関わらず同じ
     s.opts.event = opts.event !== undefined && opts.event !== null ? opts.event : (evRoll < IK.EVENT_CHANCE ? ['fog', 'storm', 'reinforce', 'night'][evPick] : evRoll < IK.EVENT_CHANCE + IK.EVENT_CHANCE2 ? ['rain', 'supply', 'airraid', 'collapse'][evPick] : 'none');

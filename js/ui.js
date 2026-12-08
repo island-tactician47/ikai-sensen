@@ -434,6 +434,8 @@
     if (P.get('demo') !== null) { // 検査・撮影用: ?demo=ステップ数&size=S|M|L&mission=&diff=&seed=&pick=1&near=type
       const deck = IK.battle.autoDeck({ aseed: +(P.get('seed') || 7) }, IK.START_OWNED.concat(['heli', 'mech', 'aa', 'supply']), 18, 6);
       s = IK.battle.create({ seed: +(P.get('seed') || 7), mission: P.get('mission') || 'capture', diff: P.get('diff') || 'normal', deck, size: P.get('size') || undefined, theme: P.get('theme') || undefined }); player = P.get('side') || 'blue';
+      if (P.get('nofog')) IK.FOG = false;   // 撮影用: 霧を消す
+      if (P.get('zoom') !== null && P.get('zoom') !== '') setTimeout(() => { R.setZoom(+P.get('zoom')); refresh(); }, 50);   // 撮影用: 倍率（0＝全体）
       let n = +P.get('demo'), g = 0;
       while (n-- > 0 && !s.winner && g++ < 2000) { if (!IK.ai.step(s)) E.endTurn(s); }
       if (P.get('near')) {

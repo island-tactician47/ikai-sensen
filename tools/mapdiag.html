@@ -1,0 +1,23 @@
+<!DOCTYPE html><meta charset="utf-8"><body><pre id="out">running</pre>
+<script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/battle.js"></script>
+<script>
+// 地形生成の検査。?n=各組の本数&mission=capture
+(function(){
+  const q = new URLSearchParams(location.search), n = +(q.get('n') || 60), mission = q.get('mission') || 'capture', H = IK.hex, B = IK.battle, lines = [];
+  lines.push('広さ 型          フォールバック% 単独の水 橋の誤り 森% 山% 水% 街% 橋 (目標 森/山/水/街)');
+  for (const size of ['S', 'M', 'L', 'XL']) for (const th of Object.keys(B.THEMES)) {
+    let fb = 0, iso = 0, badBr = 0, br = 0, noBr = 0; const tot = { forest: 0, mountain: 0, water: 0, city: 0 }; let cells = 0;
+    for (let i = 0; i < n; i++) {
+      const m = B.diagMap(th === 'river' ? i + 1 : 1000 + i * 7919, th, mission, size); if (m.fallback) { fb++; continue; } if (th === 'river' && !Object.values(m.tiles).includes('bridge')) noBr++;
+      for (const k in m.tiles) { const t = m.tiles[k]; cells++; if (t in tot) tot[t]++;
+        const [qq, rr] = k.split(',').map(Number), nbs = H.neighbors(qq, rr).map(p => m.tiles[H.key(p.q, p.r)]);
+        if (t === 'water' && !nbs.some(x => x === 'water' || x === 'bridge')) iso++;
+        if (t === 'bridge') { br++; if (nbs.filter(x => x === 'water' || x === 'bridge').length < 2) badBr++; } }
+    }
+    const f = B.THEMES[th].frac, pc = v => cells ? Math.round(100 * v / cells) : 0;
+    if (th === 'river') lines.push('   (河川で橋が無い地図: ' + noBr + '/' + n + ')');
+    lines.push(size.padEnd(3) + ' ' + th.padEnd(10) + ' ' + String(Math.round(100 * fb / n)).padStart(4) + '% ' + String(iso).padStart(5) + ' ' + String(badBr).padStart(5) + '   ' + pc(tot.forest) + ' ' + pc(tot.mountain) + ' ' + pc(tot.water) + ' ' + pc(tot.city) + '  ' + (br / Math.max(1, n - fb)).toFixed(1) + '  (' + f.map(v => Math.round(v * 100)).join('/') + ')');
+  }
+  document.getElementById('out').setAttribute('data-result', lines.join(' | ')); document.getElementById('out').textContent = lines.join('\n');
+})();
+</script>

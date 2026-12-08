@@ -9,12 +9,12 @@
     PAL_MOUNTAIN = { plain: '#a79d84', forest: '#59744f', mountain: '#6f655d', water: '#5b86a6' },
     PAL_RIVER = { plain: '#aebc8c', forest: '#4a7a58', water: '#3d8fcb' },
     PAL_URBAN = { plain: '#a9a69d', forest: '#5d7861', city: '#c7baa0', mountain: '#7f7a74' };
-  const THEME_PAL = { forest: PAL_FOREST, mountain: PAL_MOUNTAIN, river: PAL_RIVER, urban: PAL_URBAN, mixed: null,
+  const THEME_PAL = { forest: PAL_FOREST, mountain: PAL_MOUNTAIN, river: PAL_RIVER, urban: PAL_URBAN, mixed: null, lakeside: PAL_RIVER, wild: { plain: '#b8b284', forest: '#6b7f55' },
     plains: { plain: '#b4c088' }, peaks: PAL_MOUNTAIN, lake: PAL_RIVER, road: { plain: '#bfb08a', forest: '#5e7a55' }, isles: { plain: '#b0be8c', water: '#3d8fcb' }, ford: PAL_RIVER, pass: PAL_MOUNTAIN, town: PAL_URBAN, gate: { plain: '#9ba68a', mountain: '#756d66' } };
   R.themePal = id => THEME_PAL[id] || null;
   R.tileColor = (theme, t) => { const p = THEME_PAL[theme]; return (p && p[t]) || IK.TERRAIN[t].color; };
   const INK = 'rgba(15,22,15,.46)', SNOW = 'rgba(255,255,255,.5)';
-  function terrainArt(t, x, y, z) {
+  function terrainArt(t, x, y, z, s, p) {
     ctx.lineWidth = Math.max(1, z * 0.07); ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (t === 'forest') {
       for (const [dx, dy, k] of [[-0.42, 0.18, 0.85], [0.4, 0.2, 0.85], [0, -0.1, 1]]) { const a = x + dx * z, b = y + dy * z, h = 0.5 * z * k;
@@ -28,9 +28,18 @@
         ctx.quadraticCurveTo(x - 0.25 * z, y + (dy - 0.14) * z, x, y + dy * z); ctx.quadraticCurveTo(x + 0.25 * z, y + (dy + 0.14) * z, x + 0.5 * z, y + dy * z); ctx.stroke(); }
     } else if (t === 'city') {
       for (const [dx, w, h] of [[-0.4, 0.3, 0.5], [-0.05, 0.34, 0.8], [0.34, 0.28, 0.4]]) ctx.fillRect(x + (dx - w / 2) * z, y + (0.4 - h) * z, w * z, h * z);
-    } else if (t === 'bridge') {
-      ctx.lineWidth = Math.max(2, z * 0.16); ctx.beginPath(); ctx.moveTo(x - 0.55 * z, y - 0.05 * z); ctx.lineTo(x + 0.55 * z, y - 0.05 * z); ctx.moveTo(x - 0.55 * z, y + 0.22 * z); ctx.lineTo(x + 0.55 * z, y + 0.22 * z); ctx.stroke();
-      for (const dx of [-0.38, -0.12, 0.14, 0.4]) ctx.fillRect(x + dx * z - 0.04 * z, y - 0.12 * z, 0.08 * z, 0.4 * z);
+    } else if (t === 'bridge') {   // 水の上の橋: 向き（岸から岸へ）に合わせて、板と欄干を描く
+      let ang = 0;
+      if (s && p) { const nb = H.DIRS.map(d => ({ q: p.q + d[0], r: p.r + d[1] })), land = n => { const k = H.key(n.q, n.r); return s.tiles[k] !== undefined && s.tiles[k] !== 'water'; };
+        for (let i = 0; i < 3; i++) if (land(nb[i]) && land(nb[i + 3])) { const a = R.center(nb[i].q, nb[i].r), b = R.center(nb[i + 3].q, nb[i + 3].r); ang = Math.atan2(b.y - a.y, b.x - a.x); break; } }
+      const L = size * 0.98, w = size * 0.3;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+      ctx.fillStyle = '#b08a58'; ctx.fillRect(-L, -w, 2 * L, 2 * w);
+      ctx.strokeStyle = 'rgba(60,38,16,.55)'; ctx.lineWidth = Math.max(1, size * 0.05);
+      for (let i = -5; i <= 5; i++) { ctx.beginPath(); ctx.moveTo(i * size * 0.17, -w); ctx.lineTo(i * size * 0.17, w); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(50,32,14,.9)'; ctx.lineWidth = Math.max(2, size * 0.09);
+      ctx.beginPath(); ctx.moveTo(-L, -w); ctx.lineTo(L, -w); ctx.moveTo(-L, w); ctx.lineTo(L, w); ctx.stroke();
+      ctx.restore();
     } else if (t === 'plain') {
       ctx.lineWidth = Math.max(1, z * 0.05); for (const [dx, dy] of [[-0.36, 0.16], [0.2, -0.14], [0.38, 0.3], [-0.12, 0.38]]) { ctx.beginPath(); ctx.moveTo(x + dx * z, y + dy * z); ctx.lineTo(x + dx * z - 0.07 * z, y + dy * z - 0.2 * z); ctx.moveTo(x + dx * z, y + dy * z); ctx.lineTo(x + dx * z + 0.07 * z, y + dy * z - 0.2 * z); ctx.stroke(); }
     } else if (t === 'fort') {
@@ -105,9 +114,9 @@
       const p = H.fromOffset(c, row), k = H.key(p.q, p.r), t = s.tiles[k], ce = R.center(p.q, p.r);
       if (!t) continue;   // 別の広さの戦闘に切り替わった直後の再描画で落ちない
       hexPath(ce.x, ce.y, size * 0.98);
-      ctx.fillStyle = R.tileColor(s.theme, t); ctx.fill();
+      ctx.fillStyle = R.tileColor(s.theme, t === 'bridge' ? 'water' : t); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
-      terrainArt(t, ce.x, ce.y, size * 0.62);
+      terrainArt(t, ce.x, ce.y, size * 0.62, s, p);
       if (view.vis && !view.vis.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(8,12,22,.5)'; ctx.fill(); }
       if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
         if (view.zoc && view.zoc.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,90,80,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,130,120,.9)'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); } }
