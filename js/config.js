@@ -1,7 +1,7 @@
 // データと調整値。ユニットの差はここだけで表す。名前空間は IK。
 (function (G) {
   const IK = G.IK = G.IK || {};
-  IK.W = 9; IK.H = 11; IK.ZOC = true;
+  IK.W = 9; IK.H = 11; IK.ZOC = true; IK.AIR_EVADE = 0.15;
   // マップの広さ。w×h は六角マスの列×行、enemy は敵の量の倍率、turns はターン数の倍率、pts は戦勝点（基本点）の倍率、groups は敵の塊の数（0=すべて最初から動く）
   IK.FUEL_MUL = 1.6;   // 燃料の最大値の倍率（広さに関係なく固定。旧・中マップの値）
   IK.SIZES = {
@@ -51,7 +51,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     rocket:   { name: 'ロケット', spot: true, rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
     gun:      { name: '機関砲',   rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
     barrage:  { name: '多連装弾', spot: true, rmin: 2, rmax: 4, atk: 7, acc: 0.60, pierce: 2, cost: 'ammo', moveFire: false },
-    aagun:    { name: '対空砲',   rmin: 1, rmax: 3, atk: 4, acc: 0.80, pierce: 1, vsFly: 1.8, vsGround: 0.5 },
+    aagun:    { name: '対空砲',   rmin: 1, rmax: 3, atk: 6, acc: 0.80, pierce: 1, vsFly: 1.8, vsGround: 0.5, antiAir: true },   // antiAir: 飛行の回避を無視して必中（命中 100%）
     dronegun: { name: '小型銃',   rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     // 王国軍
     bone:     { name: '骨剣',     rmin: 1, rmax: 1, atk: 4, acc: 0.80, pierce: 0, recoil: 0.25, melee: true },
@@ -90,7 +90,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     bonebreath:{ name: '屍竜の息', rmin: 2, rmax: 4, atk: 8, acc: 0.75, pierce: 99 },
     shadowbolt:{ name: '影の矢',   rmin: 2, rmax: 3, atk: 8, acc: 0.80, pierce: 99 },
     bossbeam: { name: '砲塔',       rmin: 1, rmax: 5, atk: 24, acc: 0.99, pierce: 3, beam: true },   // ボスの砲塔: 戦車砲 3 発分
-    railbeam: { name: 'レールガン', rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true },   // 戦車砲（攻撃 8・貫通 3）4 発分
+    railbeam: { name: 'レールガン', rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true, antiAir: true },   // 戦車砲（攻撃 8・貫通 3）4 発分
     sorcbeam: { name: '魔導砲',     rmin: 1, rmax: 5, atk: 32, acc: 0.99, pierce: 3, beam: true },
     irongun:  { name: '鉄砲',     rmin: 2, rmax: 4, atk: 9, acc: 0.70, pierce: 4 },
     flak:     { name: '対空火',   rmin: 1, rmax: 2, atk: 4, acc: 0.80, pierce: 0 },
@@ -114,7 +114,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     aa:    { side: 'blue', name: '対空車',   kind: 'veh',  vis: 3, hp: 18,  mov: 4, armor: 2, weapons: ['aagun', 'mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true },
     heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 6,  fuel: 14, fly: true, cost: 3, front: 1 },
     scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, spotter: true, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
-    drone: { side: 'blue', name: 'ドローン', kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
+    drone: { side: 'blue', name: 'ドローン', evade: 0.3, kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
     sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 3, front: 0 },
     atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, ability: 'dig', weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
     mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
@@ -158,7 +158,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
   // ヒュドラ・浮遊城（ボス）。heads: 首の数（攻撃力 × 残りの首/首の数。HP が 25% 減るごとに 1 本切れ、2 ターンごとに 1 本再生）
   IK.UNITS.hydra = { side: 'red', name: 'ヒュドラ', kind: 'mon', vis: 3, hp: 76, mov: 3, armor: 2, weapons: ['hydrabite', 'venom'], ammo: 99, fuel: 99, cost: 11, front: 3, boss: true, flagship: true, noTank: true,
     cells: [[0, 0], [1, 0], [-1, 0], [0, -1]], weak: [0, 0], weakMul: 1.5, heads: 3, regen: 4 };
-  IK.UNITS.floater = { side: 'red', name: '浮遊城', kind: 'air', vis: 4, hp: 96, mov: 0, armor: 4, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 0, boss: true, flagship: true,
+  IK.UNITS.floater = { side: 'red', name: '浮遊城', evade: 0.05, kind: 'air', vis: 4, hp: 96, mov: 0, armor: 4, weapons: ['castlegun', 'flak'], ammo: 99, fuel: 99, fly: true, cost: 13, front: 0, boss: true, flagship: true,
     cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]], weak: [0, 0], weakMul: 1.5, summon: 'wyvern', summonMax: 3, summonEvery: 2,
     turrets: [{ cell: [1, 0], len: 5, charge: 3, weapon: 'bossbeam' }, { cell: [-1, 0], len: 5, charge: 3, weapon: 'bossbeam' }] };
 
@@ -197,6 +197,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
     });
     IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + 1,
       ammo: base.ammo < 99 ? base.ammo + 2 : base.ammo });
+    if (base.fly) IK.UNITS[id].evade = Math.round(((base.evade !== undefined ? base.evade : IK.AIR_EVADE) + 0.05) * 100) / 100;   // 上位の飛行部隊は、元の回避 +5%
     if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { len: base.beam.len + 1 });   // チャージ武器の上位は、射程が 1 マス長い（溜めの長さは元と同じ。HP と装甲は一般の上位と同じ）
     if (base.jam && base.side === 'blue') { IK.UNITS[id].jam = 3; IK.UNITS[id].hate = 1.8; }   // 連合の電子戦車の上位は、ジャミングが 1 マス広く、敵に優先して狙われる（王国の次世代幻術師は元のまま）
     if (base.mp) IK.UNITS[id].mp = base.mp + 2;
@@ -456,6 +457,7 @@ IK.VERSION = '0.8';   // 戦闘セーブの版（射程・視界の変更でロ�
   };
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
   // 観測射撃: 味方の観測役（spotter）の視界に標的がいると、spot の武器（砲・狙撃銃・ロケット）の命中が上がる。命中の計算は E.accOf だけ
+  IK.AIR_EVADE = 0.15;   // 飛行部隊の回避: 対空砲以外の攻撃の命中が (1 − 回避)倍になる（部隊ごとに evade で上書き。対空砲は必中）
   IK.SPOT_ACC = 0.15;
   // 相性（MATCHUP=1。0 で v0.7.5 と同じ）: 車両（kind 'veh'。輸送隊を除く）は森・都市・砦の遮蔽が 7 割になり、森では移動 +1。歩兵は車両の攻撃に対して遮蔽が 1.3 倍。vsVeh の武器（大弩・投石・投岩・巨人の棍棒）は車両に ×1.3
   IK.MATCHUP = 1; IK.COVER_VEH = 0.7; IK.COVER_FOOT = 1.3; IK.VEH_FOREST = 1;

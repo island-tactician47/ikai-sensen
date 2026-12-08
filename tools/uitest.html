@@ -547,7 +547,7 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
       for (const u of s.units) if (u !== art && u !== sc && u !== foe) u.q = -50;   // 邪魔な部隊を遠ざける
       art.q = 0; art.r = 0; foe.q = 6; foe.r = 0; sc.q = 30; sc.r = 30; s._vis = null;
       const far = E.accOf(s, how, art, foe); ok(!E.spotted(s, how, art, foe), '観測: 観測役が遠いと効かない');
-      sc.q = 5; sc.r = 0; s._vis = null; const near = E.accOf(s, how, art, foe); ok(E.spotted(s, how, art, foe) && Math.abs(near - far - IK.SPOT_ACC) < 1e-9, '観測: 観測役の視界に標的がいると、砲の命中が +15% になる');
+      sc.q = 5; sc.r = 0; s._vis = null; const near = E.accOf(s, how, art, foe); ok(E.spotted(s, how, art, foe) && Math.abs(near - far - IK.SPOT_ACC * (1 - E.evadeOf(foe))) < 1e-9, '観測: 観測役の視界に標的がいると、砲の命中が +15% になる（飛行の標的は回避の分だけ減る）');
       ok(!E.spotted(s, mg, sc, foe) && !E.spotted(s, how, art, undefined), '観測: 観測射撃でない武器・標的なしでは効かない');
       const who = E.weaponsOf(foe)[0]; ok(!E.spotted(s, who, foe, art), '観測: 敵側は観測役を持たないので効かない');
       ok(near <= IK.ACC_MAX, '観測: 命中の上限を超えない'); }
@@ -877,6 +877,23 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     let calls = 0; const orig = window.scrollTo; window.scrollTo = () => { calls++; };
     IK.screens.shop('unlock'); await sleep(10); ok(calls === 0, '同じ画面の再描画ではスクロールを動かさない（購入しても位置が変わらない）');
     IK.screens.deck(); await sleep(10); ok(calls >= 1, '別の画面へ移ると、いちばん上から表示する'); window.scrollTo = orig; IK.ui.home(); await sleep(20);
+  }
+  { // 飛行の回避と対空砲の必中
+    const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units.length = 0;
+    const inf = E.spawn(s, 'inf', 4, 5), tank = E.spawn(s, 'tank', 4, 6), aa = E.spawn(s, 'aa', 6, 5), wy = E.spawn(s, 'wyvern', 4, 3), dr = E.spawn(s, 'drone', 7, 7), sk = E.spawn(s, 'skel', 2, 2);
+    const rifle = E.weaponsOf(inf)[1], gun = E.weaponsOf(aa).find(w => w.id === 'aagun'), cann = E.weaponsOf(tank)[0];
+    ok(E.evadeOf(wy) === IK.AIR_EVADE && E.evadeOf(dr) === 0.3 && E.evadeOf(sk) === 0 && E.evadeOf(tank) === 0, '回避: 飛行部隊だけ（ドローンは 30%・地上は 0）');
+    ok(Math.abs(E.accOf(s, cann, tank, wy) - E.accOf(s, cann, tank, sk) * (1 - IK.AIR_EVADE)) < 1e-9, '飛行への攻撃の命中は (1 − 回避) 倍になる');
+    ok(E.accOf(s, gun, aa, wy) === 1 && E.accOf(s, gun, aa, dr) === 1 && E.accOf(s, gun, aa, sk) < 1, '対空砲は飛行に必中（地上には必中ではない）');
+    dr.buf = { evade: 0.3 }; ok(E.accOf(s, cann, tank, dr) < E.accOf(s, cann, tank, wy), '回避機動と重なる（さらに下がる）'); ok(E.accOf(s, gun, aa, dr) === 1, '回避機動でも対空砲は必中');
+    ok(IK.UNITS.aaE && IK.WEAPONS[IK.UNITS.aaE.weapons[0]].antiAir, '次世代対空車の対空砲も必中');
+  }
+  { // 次世代飛行の回避 +5%・レールガンは飛行に必中・対空砲の威力・図鑑は基本の性能
+    ok(IK.UNITS.heliE.evade === 0.2 && IK.UNITS.wyvernE.evade === 0.2 && IK.UNITS.dragonE.evade === 0.2 && IK.UNITS.drone && !IK.UNITS.droneE, '次世代の飛行部隊（攻撃ヘリ・ワイバーン・竜騎兵）の回避は元 +5%（20%）');
+    ok(IK.WEAPONS.aagun.atk === 6 && IK.WEAPONS.aagunE.atk > IK.WEAPONS.aagun.atk && IK.WEAPONS.railbeam.antiAir, '対空砲の威力が上がった（攻撃 6）・レールガンは飛行に必中の印がある');
+    let hits = 0; for (let i = 0; i < 100; i++) { const s2 = IK.battle.create({ seed: i + 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s2.units.length = 0; const g = E.spawn(s2, 'rail', 0, 8); g.chg = 3; g.done = false; s2.tiles[H.key(0, 7)] = 'plain'; s2.tiles[H.key(0, 8)] = 'plain'; const f = E.spawn(s2, 'wyvern', 0, 7); f.hp = 99; f.maxhp = 99; const dr = [0, 1, 2, 3, 4, 5].find(d => E.beamHits(s2, g, d).includes(f)); const res = E.fire(s2, g, dr); if (res && res.hits.every(h => h.hit)) hits++; } ok(hits === 100, 'レールガンは飛行に必中（100 回すべて当たる）');
+    const gu = M.get(), upg0 = gu.upg.inf; gu.upg.inf = { hp: 3 }; IK.screens.codex(); await sleep(10); IK.screens.unitDetail('inf', true); await sleep(20); const dtxt = document.getElementById('ovbox') ? document.getElementById('ovbox').textContent : '';
+    ok(/HP\s*20/.test(dtxt) && !/\(20\+/.test(dtxt), '図鑑の詳細は強化を反映しない基本の性能（HP の強化が出ない）'); IK.ui.closeOverlay && IK.ui.closeOverlay(); gu.upg.inf = upg0; IK.ui.home(); await sleep(10);
   }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };

@@ -48,7 +48,8 @@
     for (const o of s.units) if (o !== a && o.side === a.side && o.hp > 0 && D(o).spotter && E.unitDist(o, o.from || o, t) <= E.visOf(s, o)) return true;   // 視界と同じく、確定前の移動は元の位置で数える（動いて覗いて取り消す、をさせない）
     return false;
   };
-  E.accOf = (s, w, a, t) => Math.min(IK.ACC_MAX, (w.acc + (E.spotted(s, w, a, t) ? IK.SPOT_ACC : 0) + (a.accAdd || 0) + ((cmdOf(s, a) || {}).acc || 0) + ((a.buf && a.buf.acc) || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1) * (evOf(s) === 'rain' ? IK.RAIN_ACC : 1) * (t && t.buf && t.buf.evade ? 1 - t.buf.evade : 1));
+  E.evadeOf = t => { const d = D(t); return d.fly ? (d.evade !== undefined ? d.evade : IK.AIR_EVADE) : 0; };   // 飛行の回避
+  E.accOf = (s, w, a, t) => (t && w.antiAir && D(t).fly) ? 1 : Math.min(IK.ACC_MAX, (w.acc + (E.spotted(s, w, a, t) ? IK.SPOT_ACC : 0) + (a.accAdd || 0) + ((cmdOf(s, a) || {}).acc || 0) + ((a.buf && a.buf.acc) || 0)) * (evOf(s) === 'storm' && D(a).fly ? IK.STORM_ACC : 1) * (evOf(s) === 'rain' ? IK.RAIN_ACC : 1) * (t && t.buf && t.buf.evade ? 1 - t.buf.evade : 1) * (t ? 1 - E.evadeOf(t) : 1));
   E.headsMul = u => { const d = D(u); return d.heads ? Math.max(1 / d.heads, u.heads / d.heads) : 1; };
 
   function passable(type, terr) {
@@ -319,7 +320,7 @@
     u.ammo--; u.lit = true; u.chg = 0; u.hurt = 0;
     for (const t of E.beamHits(s, u, dir)) {
       if (t.dorm && t.grp) E.wake(s, t.grp);
-      const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
+      const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
         rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg;
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (cells.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
@@ -357,7 +358,7 @@
     T.chg = 0; T.aim = null; T.hurt = 0; u.lit = true;
     for (const t of E.turHits(s, u, i, dir)) {
       if (t.dorm && t.grp) E.wake(s, t.grp);
-      const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
+      const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
       hits.push(rec);
     }

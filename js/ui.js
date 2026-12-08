@@ -189,7 +189,7 @@
   function setTargets(u, pos, keep) {
     if (wsel === 'beam' && D(u).beam) {   // チャージ武器: 選んだ方向の直線に当たる部隊（視界外の敵は出さない）
       targets = []; forecast = {};
-      if (beamDir !== null) { const bw = E.beamWeapon(u); for (const t of E.beamHits(s, u, beamDir)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, bw, u, u.hp, t), t.hp) + ' ' + Math.round(bw.acc * 100) + '%'; } }
+      if (beamDir !== null) { const bw = E.beamWeapon(u); for (const t of E.beamHits(s, u, beamDir)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, bw, u, u.hp, t), t.hp) + ' ' + Math.round((bw.antiAir && D(t).fly ? 1 : bw.acc) * 100) + '%'; } }
       return;
     }
     const ws = E.weaponsOf(u), wasSup = wsel === 'supply'; tw = {};

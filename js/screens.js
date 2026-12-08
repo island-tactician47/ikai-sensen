@@ -24,14 +24,14 @@
   const unitLine = t => { const d = IK.UNITS[t]; return 'HP' + d.hp + ' 移' + d.mov + ' 視' + d.vis + ' 装' + d.armor + '　' + d.weapons.map(w => IK.WEAPONS[w].name + '(' + rng(IK.WEAPONS[w]) + ')').join('・'); };
 
   // ---- 部隊の詳細（編成・強化・解禁でアイコンをタップ）。強化は所有している種類だけ反映する
-  S.unitDetail = function (t) {
-    const d = IK.UNITS[t], g = M.get(), own = g.owned.includes(t), up = own ? M.upgOf(t) : {};
+  S.unitDetail = function (t, plain) {
+    const d = IK.UNITS[t], g = M.get(), own = g.owned.includes(t) && !plain, up = own ? M.upgOf(t) : {};   // 図鑑（plain）は、強化後ではなく基本の性能
     const hp = d.hp + (up.hp || 0) * IK.UPG.hp.step, mov = d.mov + (up.mov || 0), vis = d.vis;
     const am = 1 + (up.atk || 0) * IK.UPG.atk.step, accAdd = (up.acc || 0) * IK.UPG.acc.step;
     const ammo = d.ammo < 99 ? d.ammo + (up.ammo || 0) * IK.UPG.ammo.step : null;
     const bonus = (v, b, unit) => b ? ' <span class="up">(' + v + '+' + b + (unit || '') + ')</span>' : '';
     const feat = [];
-    if (d.spotter) feat.push('観測役（視界内の標的への砲・狙撃銃・ロケットの命中 +' + Math.round(IK.SPOT_ACC * 100) + '%）'); if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）');
+    if (d.spotter) feat.push('観測役（視界内の標的への砲・狙撃銃・ロケットの命中 +' + Math.round(IK.SPOT_ACC * 100) + '%）'); if (d.fly) feat.push('回避' + Math.round((d.evade !== undefined ? d.evade : IK.AIR_EVADE) * 100) + '%（対空砲以外の攻撃の命中が下がる）'); if (d.fly) feat.push('飛行（地形の防御・移動制限を受けない）'); if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）');
     if (d.ability) feat.push('特殊能力「' + IK.ABILITIES[d.ability].name + '」：' + IK.ABILITIES[d.ability].text + (IK.ABILITIES[d.ability].cd ? '（再使用まで' + IK.ABILITIES[d.ability].cd + 'ターン）' : ''));
     if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。撃つと直線' + d.beam.len + 'マスの全部隊（味方も、視界外も）に戦車砲4発分（命中99%）。山で止まる。弾薬1発で1回');
     if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃（命中+）の恩恵もなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
@@ -43,7 +43,7 @@
       const w = IK.WEAPONS[id], acc = Math.min(IK.ACC_MAX, w.acc + accAdd), atk = Math.round(w.atk * am * 10) / 10, tags = [];
       if (w.melee) tags.push('白兵'); if (w.recoil) tags.push('反動' + Math.round(w.recoil * 100) + '%（当てたダメージの分だけ自分も受ける）');
       if (w.cost === 'ammo') tags.push('弾薬を消費'); if (w.cost === 'mp') tags.push('魔力を消費'); if (w.moveFire === false) tags.push('移動後は撃てない');
-      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.spot) tags.push('観測射撃'); if (w.vsVeh) tags.push('車両に×' + w.vsVeh); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.vsGround) tags.push('地上に×' + w.vsGround);
+      if (w.pierce >= 99) tags.push('装甲を無視'); else if (w.pierce >= 3) tags.push('装甲貫通' + w.pierce); if (w.spot) tags.push('観測射撃'); if (w.vsVeh) tags.push('車両に×' + w.vsVeh); if (w.vsFly) tags.push('飛行に×' + w.vsFly); if (w.antiAir) tags.push('飛行に必中'); if (w.vsGround) tags.push('地上に×' + w.vsGround);
       return '<div class="wp"><div class="wn"><b>' + esc(w.name) + '</b><span>射程 ' + rng(w) + '　命中 ' + Math.round(acc * 100) + '%' + (accAdd ? ' <span class="up">(+' + Math.round(accAdd * 100) + ')</span>' : '') + '　攻撃 ' + atk + '</span></div>' +
         (tags.length ? '<div class="mut">' + tags.join('・') + '</div>' : '') + '</div>';
     }).join('');
@@ -55,7 +55,7 @@
     paintIcons(box); box.querySelector('#dclose').onclick = IK.ui.closeOverlay;
   };
   // 一覧のアイコン（canvas）をタップしたら詳細を開く
-  function bindDetail(root) { root.querySelectorAll('canvas[data-ic]').forEach(c => { c.style.cursor = 'pointer'; c.onclick = ev => { ev.stopPropagation(); S.unitDetail(c.dataset.ic); }; }); }
+  function bindDetail(root, plain) { root.querySelectorAll('canvas[data-ic]').forEach(c => { c.style.cursor = 'pointer'; c.onclick = ev => { ev.stopPropagation(); S.unitDetail(c.dataset.ic, plain); }; }); }   // plain: 強化を反映しない基本の性能（図鑑）
 
   // ---- ホーム
   let homeSeed = '';   // ホームで指定したシード（空ならランダム）
@@ -266,7 +266,7 @@
       '<div class="card"><div class="lbl">連合軍 <span class="mut">タップで性能</span></div><div class="cdxg">' + blue.map(t => cell(t, true)).join('') + '</div><div class="lbl">次世代 <span class="mut">上位部隊</span></div><div class="cdxg">' + eli('blue').map(t => cell(t, true)).join('') + '</div></div>' +
       '<div class="card"><div class="lbl">王国軍 <span class="mut">戦うと載る（' + seenN + '/' + (red.length + boss.length + eli('red').length) + '）</span></div><div class="cdxg">' + red.map(t => cell(t, g.seen[t])).join('') + '</div><div class="lbl">次世代 <span class="mut">戦うと載る</span></div><div class="cdxg">' + eli('red').map(t => cell(t, g.seen[t])).join('') + '</div>' +
       '<div class="lbl">ボス</div><div class="cdxg">' + boss.map(t => cell(t, g.seen[t] || g.bossKilled[t])).join('') + '</div></div></div>');
-    $('back').onclick = S.home; paintIcons(el); bindDetail(el);
+    $('back').onclick = S.home; paintIcons(el); bindDetail(el, true);
   };
   // ---- 戦績
   S.records = function () {
