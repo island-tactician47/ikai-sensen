@@ -926,6 +926,15 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     ok(riverNoBridge === 0 && riverN > 0, '河川の地図には必ず橋がある（' + riverNoBridge + '/' + riverN + ' が橋なし）');
     ok(cityAll > 0 && cityLone / cityAll < 0.3, '街は塊（隣に街がある街が 7 割以上）（単独 ' + Math.round(100 * cityLone / cityAll) + '%）');
   }
+  { // 初期配置は、本陣の前に固まる（横一列にしない）。前線の部隊ほど上
+    for (const size of ['S', 'L', 'XL']) { const dk = ['inf', 'inf', 'tank', 'mech', 'art', 'aa', 'scout', 'supply'].concat(size === 'S' ? [] : ['inf', 'tank', 'mlrs', 'heli']).map(t => ({ type: t, upg: {} }));
+      const b = IK.battle.create({ seed: 4, mission: 'annihilate', diff: 'easy', deck: dk, event: 'none', size, theme: 'wild' }), bl = b.units.filter(u => u.side === 'blue').map(u => ({ u, o: IK.hex.toOffset(u.q, u.r) }));
+      const rows = new Set(bl.map(x => x.o.row)), cols = bl.map(x => x.o.c), spread = Math.max(...cols) - Math.min(...cols), cx = IK.hex.toOffset(b.hq.q, b.hq.r).c;
+      ok(bl.length === dk.length && rows.size >= 2 && spread <= Math.ceil(dk.length / 2) + 2 && bl.every(x => Math.abs(x.o.c - cx) <= spread), '初期配置は本陣の前に固まる（' + size + '：' + bl.length + '体・' + rows.size + '行・横幅 ' + (spread + 1) + '）');
+      const tank = bl.find(x => x.u.type === 'tank'), supply = bl.find(x => x.u.type === 'supply');
+      ok(tank && supply && tank.o.row <= supply.o.row, '前線の部隊（戦車）は、後方の部隊（補給部隊）より上（敵側）に置く（' + size + '）'); }
+    IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], size: 'S' });
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;

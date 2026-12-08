@@ -155,19 +155,24 @@
 
 
   // ---- 自軍の配置: 前寄りの部隊ほど前（敵側）のマスへ
+  // 初期配置: 本陣の前に固まって並べる（横一列にしない）。本陣に近い順に、部隊の数ぶんのマスを選び、その中で前線の部隊ほど上（敵側）に置く
   function deploy(s, deck) {
-    const cands = [];
+    const hqc = H.toOffset(s.hq.q, s.hq.r).c, center = H.fromOffset(hqc, IK.H - 3), cands = [];
     for (let row = IK.H - 4; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
       const p = H.fromOffset(c, row);
       if (p.q === s.hq.q && p.r === s.hq.r) continue;
-      cands.push({ p, row, d: Math.abs(c - H.toOffset(s.hq.q, s.hq.r).c) });
+      cands.push({ p, row, d: H.dist(p, center), side: Math.abs(c - hqc) });
     }
-    cands.sort((a, b) => a.row - b.row || a.d - b.d);
+    cands.sort((a, b) => a.d - b.d || a.row - b.row || a.side - b.side);
     const order = deck.map((x, i) => ({ x, i })).sort((a, b) => D(b.x.type).front - D(a.x.type).front || a.i - b.i);
+    const blob = cands.filter(c => { const t = s.tiles[H.key(c.p.q, c.p.r)]; return t !== 'water' && t !== 'mountain'; }).slice(0, deck.length + 4);   // 固まりの中のマス（地形で使えないマスは飛ばす）
+    blob.sort((a, b) => a.row - b.row || a.side - b.side);
+    const rest = cands.filter(c => !blob.includes(c));   // 固まりに入らなかったマス（部隊が地形に合わないときの予備）
+    const pool = blob.concat(rest);
     for (const { x, i: ord } of order) {
-      const i = cands.findIndex(c => E.fits(s, x.type, c.p.q, c.p.r) && !E.unitAt(s, c.p.q, c.p.r));
+      const i = pool.findIndex(c => E.fits(s, x.type, c.p.q, c.p.r) && !E.unitAt(s, c.p.q, c.p.r));
       if (i < 0) { s.stats.deployDropped = (s.stats.deployDropped || 0) + 1; continue; }
-      const c = cands.splice(i, 1)[0], u = E.spawn(s, x.type, c.p.q, c.p.r, x.upg); u.rid = ord;   // rid: 手持ち（連戦の名簿）の番号
+      const c = pool.splice(i, 1)[0], u = E.spawn(s, x.type, c.p.q, c.p.r, x.upg); u.rid = ord;   // rid: 手持ち（連戦の名簿）の番号
       if (Number.isFinite(x.hp) && x.hp > 0 && x.hp < 1) u.hp = Math.max(1, Math.round(u.maxhp * x.hp));   // 連戦: 消耗したまま出撃
     }
   }
