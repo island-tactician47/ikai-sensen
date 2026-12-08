@@ -980,6 +980,20 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
     IK.ui.closeOverlay && IK.ui.closeOverlay(); { const o = JSON.parse(snap); for (const k of Object.keys(g)) delete g[k]; Object.assign(g, o); M.put(); }   // 状態を元に戻す（あとのテストのため）
     IK.ui.home(); await sleep(10);
   }
+  { // v0.15.8: 戦闘の BGM は重厚な行進曲（88 BPM・64 小節）
+    const A = IK.audio, ev = n => A.marchEvents(n, 64), kinds = n => ev(n).map(e => e[0]), secs = A.marchSeconds();
+    ok(secs > 165 && secs < 185, '行進曲: 1 周が約 3 分 (' + Math.round(secs) + ' 秒)');
+    ok(kinds(0).includes('kick') && !kinds(0).includes('mel') && kinds(2).includes('snare'), '行進曲: 導入は太鼓だけ（旋律なし）、2 拍と 4 拍に小太鼓');
+    ok(Array.from({ length: 64 * 8 }, (_, n) => n).some(n => kinds(n).includes('mel')) && kinds(8 * 8 * 1 + 0).concat(kinds(8 * 8 * 1 + 4)).includes('bass'), '行進曲: 旋律と低音が出る区間がある');
+    const bar = b => Array.from({ length: 8 }, (_, i) => kinds(b * 8 + i));
+    ok(!bar(8 * 4 + 1).flat().includes('snare') && bar(8 * 4 + 1).flat().includes('kick'), '行進曲: 静かな区間は小太鼓が止まり、大太鼓だけが残る');
+    ok(bar(8 * 1 + 1).some(k => k.includes('mel')) && !bar(8 * 1 + 1).flat().includes('dbl') && bar(8 * 3 + 1).flat().includes('dbl'), '行進曲: 重ねの旋律は後半の区間だけ');
+    let bad = 0, same = 0; for (let n = 0; n < 64 * 8; n++) { const e = ev(n), e2 = ev(n + 64 * 8); if (JSON.stringify(e) !== JSON.stringify(e2)) same++; for (const x of e) if (!x[0] || typeof x[1] !== 'number' || !isFinite(x[2])) bad++; }
+    ok(bad === 0 && same === 0, '行進曲: 全ステップの音が正しい形で、64 小節のあとに頭へ戻る (不正 ' + bad + ' / 不一致 ' + same + ')');
+    const maxMel = Math.max(...Array.from({ length: 64 * 8 }, (_, n) => ev(n).filter(e => e[0] === 'mel').map(e => e[1])).flat()), minMel = Math.min(...Array.from({ length: 64 * 8 }, (_, n) => ev(n).filter(e => e[0] === 'mel').map(e => e[1])).flat());
+    ok(minMel >= 0 && maxMel <= 14, '行進曲: 旋律は 1 オクターブ強の範囲 (' + minMel + '〜' + maxMel + ' 半音)');
+    A.music('battle'); await sleep(300); ok(A.musicMode() === 'battle' || IK.meta.get().settings.music === false, '行進曲: 戦闘のモードで鳴り始めても例外が出ない'); A.music('off');
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;
