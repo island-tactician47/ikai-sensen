@@ -77,6 +77,7 @@
     if (d.ability && u.side === 'blue') t.push('特殊「' + IK.ABILITIES[d.ability].name + '」残' + (u.abil || 0) + (u.cd > 0 ? '（あと' + u.cd + 'ターン）' : '') + (u.buf ? '　<b style="color:#ffcf4a">発動中</b>' : ''));
     const feat = [];
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
+    if (d.decoy) feat.push('デコイ：銃はない。自爆すると周囲 1 マスの敵味方すべてに戦車砲 2.5 発分（命中 99%）。置いたターンは動けない');
     if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。直線' + d.beam.len + 'マスの全部隊（味方も）に戦車砲4発分・命中99%。山で止まる');
     if (d.turrets) feat.push('砲塔（中・大マップ）：攻撃を受けずに' + d.turrets[0].charge + 'ターンで狙いを定め、次のターンに直線' + d.turrets[0].len + 'マスへ戦車砲3発分。砲塔のマスを射程に入れた攻撃で止まる');
     if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
@@ -150,6 +151,20 @@
     const box = UI.overlay('<h2>味方を巻き込みます</h2><p>この直線には味方が' + ally + '体います。撃つと味方も即死します。</p><button class="warn" id="yes">それでも撃つ</button><button class="pri" id="no">やめる</button>');
     box.querySelector('#yes').onclick = go; box.querySelector('#no').onclick = UI.closeOverlay;
   }
+  // デコイ: 「デコイ設置」→ 置けるマスをタップ → 「設置！」。自爆: 「自爆」→ 当たる部隊の予想を見て →「起爆！」
+  function doDecoy() {
+    if (!decoyAt) return;
+    const a = sel, d = E.placeDecoy(s, a, decoyAt.q, decoyAt.r);
+    if (!d) { banner('そのマスには置けません', 1100); wsel = null; decoyAt = null; reach = E.reach(s, a); setTargets(a, a); refresh(); return; }
+    snd('start'); banner('デコイを設置', 900); deselect(); refresh(); autosave();
+  }
+  function doBoom() {
+    const go = () => { UI.closeOverlay(); const a = sel, res = E.boom(s, a); showBoom(res); deselect(); refresh(); autosave(); checkEnd(); };
+    const ally = E.boomTargets(s, sel).filter(t => t.side === sel.side).length;
+    if (!ally) { go(); return; }
+    const box = UI.overlay('<h2>味方を巻き込みます</h2><p>周囲 1 マスに味方が' + ally + '体います。爆発すると味方もダメージを受けます。</p><button class="warn" id="yes">それでも自爆</button><button class="pri" id="no">やめる</button>');
+    box.querySelector('#yes').onclick = go; box.querySelector('#no').onclick = UI.closeOverlay;
+  }
   function useAbility(ab) {
     const go = () => { UI.closeOverlay(); E.ability(s, sel); snd('start'); if (sel.done) deselect(); else setTargets(sel, mode === 'moved' ? sel : { q: sel.q, r: sel.r }, true); refresh(); autosave(); };   // 予想（命中・ダメージ）を発動後の値に更新する
     if (!ab.ends) { go(); return; }
@@ -178,6 +193,14 @@
       if (E.canFire(s, sel)) { btn('直線を撃つ 弾' + sel.ammo, wsel === 'beam' ? 'pri' : '', () => { wsel = 'beam'; beamDir = null; setTargets(sel, sel, true); refresh(); }); if (wsel === 'beam' && beamDir !== null) btn('発射！', 'warn', doFire); }
       else btn('チャージ ' + Math.min(sel.chg || 0, D(sel).beam.charge) + '/' + D(sel).beam.charge + (sel.ammo <= 0 ? '（弾切れ）' : ''), '', () => {}, true);
     }
+    if (mode === 'sel' && E.canDecoy(s, sel)) {   // デコイ設置: 押すと置けるマスが青くなり、タップで選んで「設置！」（もう一度押すと通常の移動に戻る）
+      btn('特殊：デコイ設置 残' + sel.abil, wsel === 'decoy' ? 'pri' : '', () => { decoyAt = null; if (wsel === 'decoy') { wsel = null; reach = E.reach(s, sel); setTargets(sel, sel); } else { wsel = 'decoy'; reach = E.decoyCells(s, sel); targets = []; forecast = {}; } refresh(); });
+      if (wsel === 'decoy' && decoyAt) btn('設置！', 'warn', doDecoy);
+    }
+    if ((mode === 'moved' || mode === 'sel') && D(sel).decoy && E.canBoom(s, sel)) {   // デコイの自爆: 周囲 1 マスの敵味方すべてにダメージ
+      btn('自爆', wsel === 'boom' ? 'pri' : '', () => { wsel = wsel === 'boom' ? null : 'boom'; setTargets(sel, sel, true); refresh(); });
+      if (wsel === 'boom') btn('起爆！', 'warn', doBoom);
+    }
     if (mode === 'sel' && E.canJump(s, sel)) {   // ブースト跳躍: 押すと跳べるマスが青くなり、タップで跳ぶ（もう一度押すと通常の移動に戻る）
       btn('特殊：ブースト跳躍 残' + sel.abil, wsel === 'jump' ? 'pri' : '', () => { if (wsel === 'jump') { wsel = null; reach = E.reach(s, sel); setTargets(sel, sel); } else { wsel = 'jump'; reach = E.jumpCells(s, sel); targets = []; forecast = {}; } refresh(); });
     }
@@ -204,10 +227,15 @@
     btn(R.zoomName(), 'zl', () => { R.setZoom(2); refresh(); }, R.zi === 2);   // 押すと標準に戻る
     btn('＋', 'zm', () => { R.setZoom(R.zi + 1); refresh(); }, R.zi >= 4);
   }
-  function deselect() { beamDir = null; mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
+  function deselect() { beamDir = null; decoyAt = null; mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
   const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
   // keep=true: プレイヤーが選んだ武器を、標的がなくてもそのまま使う
   function setTargets(u, pos, keep) {
+    if (wsel === 'boom' && D(u).decoy) {   // 自爆: 周囲 1 マスに当たる部隊（視界外の敵は出さない）
+      targets = []; forecast = {};
+      for (const t of E.boomTargets(s, u)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, E.boomWeapon(), u, u.maxhp, t), t.hp) + ' 99%'; }
+      return;
+    }
     if (wsel === 'beam' && D(u).beam) {   // チャージ武器: 選んだ方向の直線に当たる部隊（視界外の敵は出さない）
       targets = []; forecast = {};
       if (beamDir !== null) { const bw = E.beamWeapon(u); for (const t of E.beamHits(s, u, beamDir)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, bw, u, u.hp, t), t.hp) + ' ' + Math.round((bw.antiAir && D(t).fly ? 1 : bw.acc) * 100) + '%'; } }
@@ -236,6 +264,7 @@
       forecast[t.id] = txt;
     }
   }
+  let decoyAt = null;   // デコイ設置: 選んだマス（画面だけの状態）
   let beamDir = null;   // チャージ武器: 選んだ発射方向（画面だけの状態）
   let bossSeen = null;   // 画面だけの記録。ボスが初めて見えたとき、一度だけ知らせる（戦闘の状態・保存・リプレイには入れない）
   function bossAlert() {
@@ -248,7 +277,7 @@
   function refresh() { if (!s) return; hud(); info(); buttons(); draw(); bossAlert(); }
   UI.refresh = refresh;
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
-  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
+  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, ghost: wsel === 'decoy' && sel && mode !== 'idle' ? decoyAt : null, boomAt: wsel === 'boom' && sel && mode !== 'idle' ? sel : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
   function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
   function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
   function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }
@@ -279,6 +308,12 @@
     if (last) { const b = R.center(last.q, last.r); fx.push({ kind: 'line', x: a.x, y: a.y, x2: b.x, y2: b.y, color: '#7fe9ff', t0: performance.now(), dur: 450 }); animate(); }
     snd('shot');
     later(300, () => { for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#7fe9ff'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } snd('boom'); });
+  }
+  function showBoom(res) {
+    if (!res) return;
+    const c = R.center(res.at.q, res.at.r);
+    fx.push({ kind: 'ring', x: c.x, y: c.y, color: '#ff9a3c', t0: performance.now(), dur: 520 }); animate(); snd('boom');
+    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ff9a3c'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 250);
   }
   function showAttack(a, t, res) {
     if (!res) return;
@@ -384,6 +419,7 @@
     refresh();
     if (a[0] === 's' && res && u) showSupply(u, res);
     if ((a[0] === 'f' || a[0] === 'g') && res && u) showBeam(u, res);
+    if (a[0] === 'b' && res) showBoom(res);
     if (a[0] === 't' && u) showAim(u);
     if (a[0] === 'a' && res && u && t) showAttack(u, t, res);   // 弾道・命中・ダメージの演出もリプレイで出す
     timer = setTimeout(rpTick, 450 / rp.speed);
@@ -398,6 +434,7 @@
     const atWeapon = () => E.weaponsOf(sel).find(w => w.id === wsel);
     const act = t => {   // 標的をタップ: 補給モードなら補給、そうでなければ攻撃
       const a = sel;
+      if (wsel === 'boom' || wsel === 'decoy') return;   // 自爆・デコイ設置の途中は、標的をタップしても攻撃しない
       if (wsel === 'supply') { const res = E.supply(s, a, t); if (res) showSupply(a, res); deselect(); refresh(); autosave(); return; }
       const res = E.attack(s, a, t, atWeapon()); showAttack(a, t, res); deselect(); refresh(); autosave(); checkEnd();
     };
@@ -409,6 +446,7 @@
     if (mode === 'sel') {
       if (at === sel) { deselect(); refresh(); snd('select'); return; }   // もう一度タップで選択解除
       if (wsel === 'beam' && D(sel).beam) { if (at && at.side === player && !at.done) { select(at); return; } beamTap(p); return; }   // ほかの味方をタップすると選択が切り替わる
+      if (wsel === 'decoy' && reach && reach[k] !== undefined && !at) { decoyAt = { q: p.q, r: p.r }; refresh(); snd('select'); return; }   // 置くマスを選ぶ
       if (wsel === 'jump' && reach && reach[k] !== undefined && !at) { const from = { q: sel.q, r: sel.r }; E.jump(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; wsel = null; reach = null; setTargets(sel, sel); refresh(); snd('select'); if (!sel.from) banner('敵と接触！移動確定', 1100); return; }
       if (at && targets.includes(at)) { act(at); return; }
       if (reach[k] !== undefined) { const from = { q: sel.q, r: sel.r }; E.move(s, sel, p.q, p.r); tween(sel, from); mode = 'moved'; reach = null; setTargets(sel, sel); refresh(); if (!sel.from && (p.q !== from.q || p.r !== from.r)) { banner('敵と接触！移動確定', 1100); snd('select'); } return; }
@@ -424,7 +462,7 @@
     if (d !== undefined) { beamDir = d; setTargets(sel, sel, true); refresh(); snd('select'); }
     else { wsel = null; beamDir = null; setTargets(sel, sel); refresh(); }
   }
-  function select(u) { sel = u; wsel = null; beamDir = null; inspect = null; inspectHq = false; inspectCell = null; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
+  function select(u) { sel = u; wsel = null; beamDir = null; decoyAt = null; inspect = null; inspectHq = false; inspectCell = null; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
 
   document.addEventListener('DOMContentLoaded', () => {
     R.init($('cv'));

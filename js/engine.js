@@ -269,7 +269,7 @@
     return true;
   };
   // 特殊能力（自軍の手番・未行動の部隊。残り回数と再使用までのターンがあるとき）。ログ ['x', id]
-  E.canAbility = function (s, u) { const d = D(u); return !!(d.ability && IK.ABILITIES[d.ability].kind !== 'jump' && u.side === s.side && !s.winner && !u.done && (u.abil || 0) > 0 && !(u.cd > 0) && !u.buf); };
+  E.canAbility = function (s, u) { const d = D(u); return !!(d.ability && IK.ABILITIES[d.ability].kind !== 'jump' && IK.ABILITIES[d.ability].kind !== 'decoy' && u.side === s.side && !s.winner && !u.done && (u.abil || 0) > 0 && !(u.cd > 0) && !u.buf); };
   // ---- ブースト跳躍（次世代人型ロボ）。移動の代わりに 2 マス先へ跳ぶ。敵の支配圏（ZOC）を無視して着地でき、跳んだあとも撃てる。ログ ['j', id, q, r]
   E.canJump = function (s, u) { const d = D(u); return !!(d.ability && IK.ABILITIES[d.ability].kind === 'jump' && u.side === s.side && !s.winner && !u.done && !u.moved && !u.from && (u.abil || 0) > 0); };
   E.jumpCells = function (s, u) {
@@ -286,6 +286,48 @@
     u.from = { q: u.q, r: u.r, fuel: u.fuel }; u.q = q; u.r = r; u.moved = true;
     if (E.inContact(s, u)) { u.from = null; u.abUndo = null; }   // 敵と接触したら確定（取り消せない）
     return true;
+  };
+  // ---- デコイ（補給部隊の特殊能力）。移動する前に、動けるマスの 1 つにデコイを置く（1 戦に 1 回・使うと補給部隊は行動済み）。ログ ['d', 補給部隊の id, q, r]
+  // デコイは置いた補給部隊と同じ HP・機動・視界で、銃を持たない。置いたターンは動けず（置いてすぐ爆発はできない）、次の自軍ターンから、移動して自爆できる。
+  // 自爆（ログ ['b', デコイの id]）: 周囲 1 マスの全部隊（敵も味方も・視界外も）に戦車砲 2.5 発分（命中 99%）。デコイは消える。召喚された部隊なので、倒れても戦果・損失に数えない
+  E.canDecoy = (s, u) => { const d = D(u); return !!(d.ability && IK.ABILITIES[d.ability].kind === 'decoy' && u.side === s.side && !s.winner && !u.done && !u.moved && !u.from && (u.abil || 0) > 0); };
+  E.decoyCells = function (s, u) {
+    const out = {}; if (!E.canDecoy(s, u)) return out;
+    const reach = E.reach(s, u);
+    for (const k in reach) {
+      const [q, r] = k.split(',').map(Number); if (q === u.q && r === u.r) continue;
+      const o = E.unitAt(s, q, r); if (o && (o.side === u.side || E.canSee(s, u.side, o))) continue;   // 見えている部隊のいるマスは除く（見えない敵のマスは、タップしたときに置けないと分かる）
+      if (E.fits(s, 'decoy', q, r)) out[k] = reach[k];
+    }
+    return out;
+  };
+  E.placeDecoy = function (s, u, q, r) {
+    const cells = E.decoyCells(s, u); if (cells[H.key(q, r)] === undefined || E.unitAt(s, q, r)) return null;
+    log(s, ['d', u.id, q, r]);
+    u.abil--; u.done = true; u.from = null; u.abUndo = null;
+    const d = E.spawn(s, 'decoy', q, r, null, { by: u.id });
+    d.maxhp = u.maxhp; d.hp = u.maxhp; d.mov = u.mov; d.vis = u.vis; d.done = true;   // 置いた補給部隊と同じ性能（強化も）。置いたターンは動けない
+    return d;
+  };
+  E.boomWeapon = () => Object.assign({ id: 'blast' }, IK.WEAPONS.blast);
+  E.canBoom = (s, u) => !!(D(u).decoy && u.side === s.side && !s.winner && !u.done);
+  E.boomTargets = (s, u) => s.units.filter(t => t !== u && E.cells(t).some(c => H.dist(c, u) <= 1));
+  E.boom = function (s, u) {
+    if (!E.canBoom(s, u)) return null;
+    log(s, ['b', u.id]);
+    const w = E.boomWeapon(), zone = H.ring(u, 0, 1), at = { q: u.q, r: u.r }, hits = [];
+    for (const t of E.boomTargets(s, u)) {
+      if (t.dorm && t.grp) E.wake(s, t.grp);
+      const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
+      if (hit) {
+        rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t); t.hp -= rec.dmg;   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
+        if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (zone.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
+      }
+      hits.push(rec);
+    }
+    E.remove(s, u);
+    E.checkWin(s);
+    return { at, zone, hits };
   };
   E.ability = function (s, u) {
     if (!E.canAbility(s, u)) return false;
@@ -373,7 +415,7 @@
   const needSup = o => { const d = D(o); return o.hp < o.maxhp || (d.ammo < 99 && o.ammo < E.maxAmmo(o)) || (d.fuel < 99 && o.fuel < E.maxFuel(o)); };
   E.supplyTargets = function (s, u, pos) {
     if (!D(u).supplier) return [];
-    return s.units.filter(o => o !== u && o.side === u.side && needSup(o) && E.unitDist(u, pos || u, o) === 1);
+    return s.units.filter(o => o !== u && o.side === u.side && !D(o).decoy && needSup(o) && E.unitDist(u, pos || u, o) === 1);
   };
   // t を指定して 1 体に補給する。t を省くと隣の対象すべて（v0.5.1 までのログの再生用）
   E.supply = function (s, u, t) {
@@ -444,11 +486,11 @@
 
   // ---- ミッション判定
   function finish(s, winner, reason) { s.winner = winner; s.reason = reason; }
-  const grounded = u => !D(u).fly;
+  const grounded = u => !D(u).fly && !D(u).decoy;   // デコイは占領・奇襲の目標を取れない
   const onPoint = (u, p) => E.cells(u).some(c => c.q === p.q && c.r === p.r);
   E.checkWin = function (s) {
     if (s.winner) return s.winner;
-    const m = s.mission, blue = s.units.filter(u => u.side === 'blue'), red = s.units.filter(u => u.side === 'red');
+    const m = s.mission, blue = s.units.filter(u => u.side === 'blue' && !D(u).decoy), red = s.units.filter(u => u.side === 'red');
     // 反動などの相打ちでは、ミッションの達成を全滅より先に見る（最後の1体が敵の最後の1体を倒して倒れても勝ち）
     if (m.type === 'capture' && m.points.every(p => p.owner === 'blue')) finish(s, 'blue', 'mission');
     else if (m.type === 'annihilate' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
@@ -471,7 +513,7 @@
     if (side === 'blue' && !s.winner) {
       if (m.type === 'escort') { const c = E.get(s, m.convoyId); if (c && m.exit.some(p => onPoint(c, p))) finish(s, 'blue', 'mission'); }
       else if (m.type === 'escape') {   // 出口でターンを終えた部隊は脱出する（倒れた扱いにしない）
-        for (const u of s.units.filter(x => x.side === 'blue' && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
+        for (const u of s.units.filter(x => x.side === 'blue' && !D(x).decoy && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
         if ((s.escaped || 0) >= m.need) finish(s, 'blue', 'mission');
       } else if (m.type === 'raid' && s.units.some(u => u.side === 'blue' && grounded(u) && onPoint(u, m.target))) finish(s, 'blue', 'mission');
     }
@@ -601,6 +643,8 @@
     else if (a[0] === 'w') E.wait(s, u);
     else if (a[0] === 'x') E.ability(s, u);
     else if (a[0] === 'j') E.jump(s, u, a[2], a[3]);
+    else if (a[0] === 'd') E.placeDecoy(s, u, a[2], a[3]);
+    else if (a[0] === 'b') return E.boom(s, u);
     else if (a[0] === 'f') return E.fire(s, u, a[2]);
     else if (a[0] === 't') E.turAim(s, u, a[2], a[3]);
     else if (a[0] === 'g') return E.turFire(s, u, a[2]);

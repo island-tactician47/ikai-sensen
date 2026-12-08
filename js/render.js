@@ -142,6 +142,9 @@
       const pick = view.beam.dir === dir;
       for (const c of E.beamCells(s, view.beam.from, dir)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = pick ? 'rgba(120,230,255,.45)' : 'rgba(120,230,255,.16)'; ctx.fill(); ctx.strokeStyle = pick ? '#7fe9ff' : 'rgba(120,230,255,.45)'; ctx.lineWidth = pick ? 2 : 1; ctx.stroke(); }
     }
+    if (view.boomAt) for (const c of H.ring(view.boomAt, 0, 1)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,140,50,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,160,70,.9)'; ctx.lineWidth = 2; ctx.stroke(); }   // 自爆の範囲（周囲 1 マス）
+    if (view.ghost) { const g = R.center(view.ghost.q, view.ghost.r); hexPath(g.x, g.y, size * 0.9); ctx.fillStyle = 'rgba(255,214,90,.28)'; ctx.fill(); ctx.strokeStyle = '#ffd65a'; ctx.lineWidth = 2.5; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.save(); ctx.globalAlpha = 0.7; IK.icons.draw(ctx, 'decoy', g.x, g.y, size * 0.5, IK.SIDES.blue.color); ctx.restore(); }   // デコイを置くマス（選択中）
     for (const u of s.units) if (u.tur && !(view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u))) u.tur.forEach((T, i) => {   // ボスの砲塔の狙い（赤い直線）
       if (T.aim === null) return;
       for (const c of E.turCells(s, u, i, T.aim)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,60,50,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,90,80,.9)'; ctx.lineWidth = 2; ctx.stroke(); }

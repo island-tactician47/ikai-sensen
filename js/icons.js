@@ -119,6 +119,12 @@
       for (const x of [-0.58, 0.0, 0.62]) { c.beginPath(); c.arc(x, 0.46, 0.2, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, 0.46, 0.08, 0, 7); c.fill(); c.fillStyle = k; }
       c.fillStyle = '#fff'; c.fillRect(-0.72, -0.62, 0.3, 0.2); c.fillRect(-0.3, -0.56, 0.3, 0.14);
     },
+    decoy(c, k) { // デコイ: 補給部隊のトラックに、赤い爆弾の印
+      ICONS.supply(c, k);
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(0.58, -0.5, 0.31, 0, 7); c.fill(); c.fillStyle = '#d93a2b'; c.beginPath(); c.arc(0.58, -0.5, 0.23, 0, 7); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 0.08; c.beginPath(); c.moveTo(0.58, -0.74); c.quadraticCurveTo(0.7, -0.92, 0.86, -0.84); c.stroke();
+      c.fillStyle = '#ffd24a'; c.beginPath(); c.arc(0.9, -0.84, 0.1, 0, 7); c.fill(); c.fillStyle = k;
+    },
     guard(c, k) { // 重装兵: 大盾と兜
       c.beginPath(); c.arc(0.05, -0.55, 0.26, Math.PI, 0); c.lineTo(0.31, -0.35); c.lineTo(-0.21, -0.35); c.closePath(); c.fill();
       c.beginPath(); c.moveTo(-0.65, -0.2); c.lineTo(0.55, -0.2); c.lineTo(0.55, 0.3); c.quadraticCurveTo(0.55, 0.8, -0.05, 0.9); c.quadraticCurveTo(-0.65, 0.8, -0.65, 0.3); c.closePath(); c.fill();

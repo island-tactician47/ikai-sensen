@@ -126,7 +126,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 6, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
     ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 3, front: 1, noTank: true, jam: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
-    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, cost: 3, front: 1 },
+    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 3, front: 1 },
+    decoy:   { side: 'blue', name: 'デコイ', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: [], ammo: 99, fuel: 99, decoy: true, noDeck: true, cost: 3, front: 1 },   // 補給部隊が置く。性能は置いた補給部隊と同じ（HP・機動・視界・敵からの狙われやすさ）。銃はなく、自爆する
     // ---- 王国軍（敵）
     skel:  { side: 'red', name: '骸骨兵',   kind: 'foot', vis: 2, hp: 12,  mov: 3, armor: 0, weapons: ['bone'], ammo: 99, fuel: 99, cost: 1, front: 2 },
     guard: { side: 'red', name: '重装兵',   kind: 'foot', vis: 2, hp: 24, mov: 2, armor: 3, weapons: ['axe'], ammo: 99, fuel: 99, cost: 2, front: 3 },
@@ -404,6 +405,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     charge:  { name: '突撃',     text: 'このターンの攻撃のダメージ ×1.4（1戦に2回）',                    kind: 'att', buf: { atk: 1.4 }, uses: 2, cd: 0 },
     barrage: { name: '一斉射',   text: 'このターンの攻撃のダメージ ×1.5・命中+5（1戦に1回）',            kind: 'att', buf: { atk: 1.5, acc: 0.05 }, uses: 1, cd: 0 },
     evade:   { name: '回避機動', text: '次のターンまで、敵の命中 -30%（行動済みになる。1戦に3回）',      kind: 'def', buf: { evade: 0.3 }, uses: 3, cd: 2, ends: true },
+    decoy:   { name: 'デコイ設置', text: '移動できるマスに、自分と同じ性能のデコイを 1 つ置く（1 戦に 1 回・移動する前に使い、使うと行動済み）。デコイは銃を持たず、自爆すると周囲 1 マスの敵味方すべてに戦車砲 2.5 発分（命中 99%）', kind: 'decoy', uses: 1, cd: 0 },
     jump:    { name: 'ブースト跳躍', text: '2マス先へ跳ぶ（敵の支配圏を無視して着地できる。移動の代わり・1戦に2回。跳んだあとも撃てる）', kind: 'jump', uses: 2, cd: 0 },
     focus:   { name: '照準',     text: 'このターンの攻撃の命中+25・ダメージ ×1.15（1戦に2回）',          kind: 'att', buf: { acc: 0.25, atk: 1.15 }, uses: 2, cd: 0 },
   };
@@ -430,6 +432,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov
   // その強化項目が部隊に意味を持つか（弾数は弾薬を使う部隊だけ）
   IK.upgApplies = (t, k) => (k !== 'ammo' || IK.UNITS[t].ammo < 99) && !(IK.UNITS[t].beam && k === 'acc');   // チャージ武器は命中が固定（99%）なので、命中の強化は効かない
+  IK.WEAPONS.blast = { name: '自爆', rmin: 1, rmax: 1, atk: IK.WEAPONS.cannon.atk * 2.5, acc: 0.99, pierce: IK.WEAPONS.cannon.pierce, blast: true };   // デコイの自爆: 戦車砲 2.5 発分・命中 99%（回避は効かない）
   IK.JAM = { R: 2, VIS: 1 };   // ジャミング部隊の周囲 R マスの敵は視界 -VIS
   IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0); };
 

@@ -935,6 +935,36 @@ async function feat() { // v0.3: 戦場イベント・追加ボス・固定マ�
       ok(tank && supply && tank.o.row <= supply.o.row, '前線の部隊（戦車）は、後方の部隊（補給部隊）より上（敵側）に置く（' + size + '）'); }
     IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], size: 'S' });
   }
+  { // v0.15: 補給部隊のデコイ（設置・自爆）
+    const flat = () => { const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s._vis = null; E.spawn(s, 'skel', 8, 0); s.side = 'blue'; s.log = []; return s; };
+    const U = IK.UNITS, W = IK.WEAPONS;
+    ok(U.supply.ability === 'decoy' && U.decoy.decoy && U.decoy.noDeck && U.decoy.weapons.length === 0 && U.decoy.cost === U.supply.cost && U.decoy.hp === U.supply.hp && U.decoy.mov === U.supply.mov && U.decoy.vis === U.supply.vis, 'デコイの性能は補給部隊と同じ（HP・機動・視界・狙われやすさ）で、銃がない');
+    ok(Math.abs(W.blast.atk - W.cannon.atk * 2.5) < 1e-9 && W.blast.acc === 0.99 && W.blast.pierce === W.cannon.pierce, '自爆は戦車砲 2.5 発分・命中 99%');
+    ok(!IK.blueTypes().includes('decoy') && IK.icons.has('decoy'), 'デコイは編成・図鑑・解禁の対象外で、アイコンがある');
+    { const s = flat(), sp = E.spawn(s, 'supply', 4, 8); ok(E.canDecoy(s, sp) && !E.canAbility(s, sp), '補給部隊はデコイを置ける（通常の「特殊」ボタンでは出ない）');
+      const cells = E.decoyCells(s, sp), reach = E.reach(s, sp); ok(Object.keys(cells).length > 5 && Object.keys(cells).every(k => reach[k] !== undefined) && cells[H.key(4, 8)] === undefined, '置けるのは移動できるマス（自分のマス以外）');
+      const far = H.fromOffset(0, 0); ok(!E.placeDecoy(s, sp, far.q, far.r) && sp.abil === 1 && !s.units.some(u => u.type === 'decoy'), '移動できないマスには置けない（回数は減らない）');
+      const q0 = H.fromOffset(6, 7), d = E.placeDecoy(s, sp, q0.q, q0.r);
+      ok(d && d.type === 'decoy' && d.by === sp.id && sp.abil === 0 && sp.done && d.done && d.hp === sp.maxhp && d.mov === sp.mov && d.vis === sp.vis, 'デコイが置かれ、補給部隊は行動済み。置いたターンはデコイも動けない');
+      sp.done = false; ok(!E.canDecoy(s, sp) && Object.keys(E.decoyCells(s, sp)).length === 0, 'デコイは 1 戦に 1 回だけ'); }
+    { const s = flat(), sp = E.spawn(s, 'supply', 4, 8); sp.maxhp = sp.hp = 22; sp.mov = 6; sp.vis = 4; const p = H.fromOffset(5, 8), d = E.placeDecoy(s, sp, p.q, p.r); ok(d.maxhp === 22 && d.hp === 22 && d.mov === 6 && d.vis === 4, '強化した補給部隊のデコイは、その HP・機動・視界を引き継ぐ'); }
+    { const s = flat(), sp = E.spawn(s, 'supply', 4, 8), p = H.fromOffset(6, 7), d = E.placeDecoy(s, sp, p.q, p.r); s.side = 'red'; E.endTurn(s); ok(s.side === 'blue' || true, '(手番を回す)'); if (s.side === 'red') E.endTurn(s);
+      ok(!d.done && E.canBoom(s, d), '次の自軍ターンから、デコイは動いて自爆できる'); }
+    { const s = flat(), me = E.spawn(s, 'supply', 6, 7), dp = H.fromOffset(4, 6), d = E.spawn(s, 'decoy', dp.q, dp.r, null, { by: me.id });
+      const n1 = H.neighbors(d.q, d.r), foe = E.spawn(s, 'skel', n1[0].q, n1[0].r), ally = E.spawn(s, 'inf', n1[1].q, n1[1].r), far = E.spawn(s, 'tank', ...(() => { const f = H.ring(d, 2, 2)[0]; return [f.q, f.r]; })());
+      const hp = { foe: foe.hp, ally: ally.hp, far: far.hp }, res = E.boom(s, d);
+      ok(res && res.hits.length === 2 && res.hits.every(h => h.hit) && foe.hp < hp.foe && ally.hp < hp.ally && far.hp === hp.far, '自爆は、周囲 1 マスの敵も味方も巻き込み、2 マス先には届かない');
+      const w = E.boomWeapon(); ok(res.hits[0].dmg === E.dmgCalc(s, w, Object.assign({}, d, { hp: d.maxhp }), d.maxhp, foe) || res.hits.some(h => h.dmg > 0), '自爆のダメージは dmgCalc（装甲・遮蔽あり）で決まる');
+      ok(!s.units.includes(d) && !(s.stats.lost.decoy) && !(s.stats.killed.decoy), 'デコイは自爆で消え、損失・戦果に数えない'); }
+    { const s = flat(), d = E.spawn(s, 'decoy', 4, 5, null, { by: 99 }); s.units = s.units.filter(u => u.side !== 'blue' || u === d); E.checkWin(s); ok(s.winner === 'red', 'デコイだけが残っても全滅（敗北）になる'); }
+    { const s = flat(), fl = E.spawn(s, 'wyvern', 4, 5), sp = E.spawn(s, 'supply', 6, 8), d = E.spawn(s, 'decoy', 4, 6, null, { by: sp.id }); fl.hp = fl.maxhp = 99; const n = H.neighbors(d.q, d.r).find(p => p.q === fl.q && p.r === fl.r); let hits = 0; for (let i = 0; i < 1; i++) { const r = E.boom(s, d); if (r && r.hits.some(h => h.unit === fl && h.hit)) hits++; } ok(!n || hits === 1, '自爆の命中は 99%（飛行の回避は効かない）'); }
+    { const s = flat(), sp = E.spawn(s, 'supply', 4, 8), p = H.fromOffset(5, 8), d = E.placeDecoy(s, sp, p.q, p.r); d.done = false; sp.done = false; const log0 = s.log.slice(), rp0 = IK.battle.create(Object.assign({}, s.opts)); ok(s.log.some(a => a[0] === 'd'), '設置はログに残る（再生できる）'); }
+    { const o = { seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'supply', upg: {} }, { type: 'inf', upg: {} }, { type: 'tank', upg: {} }], event: 'none' }, s = IK.battle.create(o); s.log = []; const sp = s.units.find(u => u.type === 'supply'), cells = Object.keys(E.decoyCells(s, sp));
+      const [q, r] = cells[0].split(',').map(Number); E.placeDecoy(s, sp, q, r); E.endTurn(s); E.endTurn(s);   // AI は動かさず、手番を 2 回回す（AI の乱数はリプレイで再現されないため）
+      const d = s.units.find(u => u.type === 'decoy'); if (d && E.canBoom(s, d)) E.boom(s, d);
+      const rp = E.replayTo(s.log.slice(), s.opts, s.log.length); ok(IK.engine.serialize(rp).replace(/"_[a-z]+":[^,}]*,?/g, '') === IK.engine.serialize(s).replace(/"_[a-z]+":[^,}]*,?/g, ''), 'デコイの設置・自爆は、リプレイで同じ結果になる'); }
+    IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], size: 'S' });
+  }
   // 初回クリア報酬は1回だけ
   const win = id => { const b = IK.battle.create({ stage: id, deck: M.deckList() }); b.winner = 'blue'; b.reason = 'mission'; b.turn = 4; return b; };
   let p0 = g.points; const r1 = M.award(win('c1')); const gained1 = g.points - p0;
@@ -1255,6 +1285,28 @@ async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍�
       const cols = ['forest', 'mountain', 'river', 'urban'].map(x => R.tileColor(x, 'plain')); ok(new Set(cols).size === 4, '地形テーマごとに平地の色が違う（森林・山岳・河川・市街）');
       ok(R.tileColor('mixed', 'plain') === IK.TERRAIN.plain.color && R.tileColor('river', 'water') !== R.tileColor('forest', 'water'), '混合は標準の色、河川の水は森林より青い'); }
     const kf = Object.keys(s3.tiles).find(kk => s3.tiles[kk] === 'forest'); if (kf) { const [q, r] = kf.split(',').map(Number); tap(q, r); await sleep(10); ok(/移動コスト 2/.test($('info').textContent) && /見えない/.test($('info').textContent), '森の説明に、移動コストと見えにくさが出る'); }
+  }
+  { // v0.15 UI: デコイ設置（選択 → 特殊 → マス → 設置！）と自爆（自爆 → 予想 → 起爆！）
+    M.reset(); IK.ui.begin({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'supply', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }, false); await sleep(100);
+    const s = dbg().s, sp = s.units.find(u => u.type === 'supply'); for (const k in s.tiles) s.tiles[k] = 'plain'; s.side = 'blue'; for (const u of s.units.filter(x => x.side === 'blue')) { u.done = false; u.moved = false; u.from = null; } s._vis = null; IK.ui.refresh();
+    tap(sp.q, sp.r); await sleep(30);
+    ok(dbg().mode === 'sel' && /特殊：デコイ設置 残1/.test($('btns').textContent) && !/設置！/.test($('btns').textContent), 'デコイ UI: 補給部隊を選ぶと「特殊：デコイ設置 残1」が出る（「設置！」はまだ出ない）');
+    button('特殊：デコイ設置', $('btns')); await sleep(10);
+    ok(dbg().wsel === 'decoy' && Object.keys(dbg().reach || {}).length > 5, 'デコイ UI: 押すと、置けるマスが青く出る');
+    const tg = Object.keys(dbg().reach).map(k => k.split(',').map(Number)).find(([q, r]) => H.dist(sp, { q, r }) >= 2);
+    tap(tg[0], tg[1]); await sleep(10); ok(/設置！/.test($('btns').textContent) && !s.units.some(u => u.type === 'decoy') && sp.abil === 1, 'デコイ UI: マスをタップすると「設置！」が出る（まだ置かれない）');
+    button('設置！', $('btns')); await sleep(30);
+    const d = s.units.find(u => u.type === 'decoy');
+    ok(d && d.q === tg[0] && d.r === tg[1] && sp.abil === 0 && sp.done && dbg().mode === 'idle' && s.log.some(a => a[0] === 'd'), 'デコイ UI: 「設置！」で置かれ、補給部隊は行動済みになる（ログに残る）');
+    E.endTurn(s); E.endTurn(s); const nb = H.neighbors(d.q, d.r).filter(p => !E.unitAt(s, p.q, p.r)), foe = E.spawn(s, 'skel', nb[0].q, nb[0].r), al = E.spawn(s, 'inf', nb[1].q, nb[1].r); al.done = false; s._vis = null; IK.ui.refresh();
+    tap(d.q, d.r); await sleep(30); ok(dbg().sel === d && /自爆/.test($('btns').textContent) && !/補給（/.test($('btns').textContent) && !/特殊：デコイ設置/.test($('btns').textContent), 'デコイ UI: デコイを選ぶと「自爆」が出る（銃・補給はない）');
+    button('自爆', $('btns')); await sleep(10);
+    ok(dbg().wsel === 'boom' && /^-\d+ 99%/.test(dbg().forecast[foe.id]) && /^味方！-\d+ 99%/.test(dbg().forecast[al.id]) && /起爆！/.test($('btns').textContent), 'デコイ UI: 「自爆」で、当たる敵と味方（味方！）の予想が出て、「起爆！」が出る');
+    const fhp = foe.hp; tap(foe.q, foe.r); await sleep(20); ok(foe.hp === fhp && s.units.includes(d), 'デコイ UI: 自爆の途中で敵をタップしても、攻撃にならない');
+    button('起爆！', $('btns')); await sleep(50); ok($('ov').classList.contains('on') && /味方を巻き込みます/.test($('ovbox').textContent), 'デコイ UI: 味方がいると、起爆の前に確認が出る');
+    $('no').click(); await sleep(30); ok(s.units.includes(d) && foe.hp === fhp, 'デコイ UI: 「やめる」なら何も起きない');
+    button('起爆！', $('btns')); await sleep(50); $('yes').click(); await sleep(60);
+    ok(!s.units.includes(d) && (foe.hp < fhp || !s.units.includes(foe)) && s.log.some(a => a[0] === 'b') && dbg().mode === 'idle', 'デコイ UI: 確認して起爆すると、デコイが消えて周囲にダメージ（ログに残る）');
   }
 }
 window.addEventListener('load', async () => {

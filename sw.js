@@ -1,5 +1,5 @@
 // オフライン用のキャッシュ。ファイルを更新したら VERSION を上げる。
-const VERSION = 'ikai-v0.14.4';
+const VERSION = 'ikai-v0.15.0';
 const FILES = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/config.js', 'js/hex.js', 'js/engine.js', 'js/battle.js', 'js/ai.js', 'js/meta.js', 'js/icons.js', 'js/render.js', 'js/audio.js', 'js/screens.js', 'js/ui.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
