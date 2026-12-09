@@ -31,7 +31,7 @@
           if (t.id === flagId && side === 'blue') score *= 1.8;
           if (pv.kill) score += pv.acc * (D(t).cost || 4) * 0.5;
           if (D(t).hate) score *= D(t).hate;   // ヘイトの高い部隊（次世代電子戦車）は優先して狙われる
-          if (D(t).beam && (t.chg || 0) >= D(t).beam.charge - 1) score *= 2.2;   // もうすぐ撃てる敵は、溜めを崩すために優先して撃つ
+          if (E.chargeOf(t) && (t.chg || 0) >= E.chargeOf(t).charge - 1) score *= 2.2;   // もうすぐ撃てる敵は、溜めを崩すために優先して撃つ
           if (lv >= 2 && t.hp < t.maxhp) score *= 1 + 0.4 * (1 - t.hp / t.maxhp); // 集中攻撃: 傷ついた敵を優先
           score -= pv.acc * pv.recoil * unitVal(u) * 0.9;
           if (pv.counter && lv >= 1) score -= (pv.kill ? 1 - pv.acc : 1) * pv.counter.acc * Math.min(u.hp, pv.counter.dmg) * unitVal(u) * 0.9;
@@ -53,7 +53,7 @@
   const F = k => !(IK.AI_OFF && IK.AI_OFF[k]);   // 既定は有効。IK.AI_ON は既定で切っている機能（expo）を試すとき用
   const maxRange = u => Math.max(...E.weaponsOf(u).map(w => w.rmax));
   const isSpotter = u => D(u).vis >= 4;                                      // 索敵役（偵察車・斥候・ドローン）
-  const fragile = u => !!D(u).beam || !!D(u).jam || !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
+  const fragile = u => !!E.chargeOf(u) || !!D(u).jam || !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
   const isArty = u => maxRange(u) >= 4;
   const visFoes = (s, side) => s.units.filter(o => o.side !== side && E.canSee(s, side, o));
 
@@ -244,6 +244,19 @@
     const res = E.fire(s, u, best.dir);
     return res ? { kind: 'beam', unit: u, from, res } : null;
   }
+  // 着弾点指定（大臼砲など）: 動く前の位置から、射程内の中心のマスを全部試す。見えている敵だけを数え（中心 1・周囲 splash）、味方が入る所は撃たない。価値 2 以上で撃つ
+  function burstFire(s, u) {
+    if (!E.canBurst(s, u)) return null;
+    const side = u.side, sp = E.burstWeapon(u).splash; let best = null;
+    for (const c of E.burstCenters(s, u)) {
+      let v = 0, ally = false;
+      for (const h of E.burstHits(s, u, c.q, c.r)) { if (h.unit.side === side) { ally = true; break; } if (E.canSee(s, side, h.unit)) v += bval(h.unit) * (h.center ? 1 : sp); }
+      if (!ally && (!best || v > best.v)) best = { c, v };
+    }
+    if (!best || best.v < 2) return null;
+    const res = E.burst(s, u, best.c.q, best.c.r);
+    return res ? { kind: 'burst', unit: u, from: { q: u.q, r: u.r }, res } : null;
+  }
   // 見えている溜め中の敵の直線上にいる（撃たれる）マスか
   const beamDanger = (s, side, p) => s.units.some(f => f.side !== side && D(f).beam && (f.chg || 0) >= D(f).beam.charge - 1 && E.canSee(s, side, f) && [0, 1, 2, 3, 4, 5].some(d => E.beamCells(s, f, d).some(c => c.q === p.q && c.r === p.r)));
   AI.step = function (s) {
@@ -271,6 +284,7 @@
       }
     }
     for (const c of todo) if (D(c).beam && !c.dorm && E.canFire(s, c)) { const r = beamFire(s, c, { q: c.q, r: c.r }); if (r) return r; }   // 撃てる部隊は、まず撃てる列を探す
+    for (const c of todo) if (D(c).burst && !c.dorm && E.canBurst(s, c)) { const r = burstFire(s, c); if (r) return r; }   // 着弾点指定は動く前に撃つ（移動後は撃てない）
     if (lv >= 2 && F('best')) {   // 難しいAI: 全部隊の攻撃案を比べ、最も得な攻撃から順に実行する
       let bu = null, ba = null;
       for (const c of todo) { const a = bestAttack(s, c); if (a && a.score > -0.3 && (!ba || a.score > ba.score)) { ba = a; bu = c; } }

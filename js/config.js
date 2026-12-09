@@ -124,6 +124,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
     heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true, noBridge: true },
     rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 6, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
+    bombard:{ side: 'blue', name: '大臼砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['pistol'], ammo: 3, fuel: 12, cost: 5, front: 0, noTank: true, burst: { charge: 3, rmin: 3, rmax: 5, weapon: 'bombard' } },   // 着弾点指定のチャージ武器（v0.16）: 溜めて撃つ・移動後は撃てない・中心と周囲 1 マスに当たる（味方も）
     ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 3, front: 1, noTank: true, jam: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
     supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 3, front: 1 },
@@ -138,6 +139,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     wolf:  { side: 'red', name: '狼騎兵',   kind: 'mon',  vis: 3, hp: 18, mov: 7, armor: 0, weapons: ['fang'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     catapult:{ side: 'red', name: '投石器', kind: 'mon',  vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['stone', 'dagger'], ammo: 3, fuel: 99, cost: 4, front: 0 },
     assassin:{ side: 'red', name: '暗殺者', kind: 'foot', vis: 3, hp: 10, mov: 5, armor: 0, weapons: ['stab'], ammo: 99, fuel: 99, cost: 2, front: 3 },
+    pyro:  { side: 'red', name: '爆裂魔導士', kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, burst: { charge: 3, rmin: 3, rmax: 4, weapon: 'blastbolt' } },   // 着弾点指定のチャージ武器（難・極のみ）
     sorcerer:{ side: 'red', name: '大魔導師', kind: 'foot', vis: 3, hp: 14, mov: 2, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, beam: { len: 5, charge: 3, weapon: 'sorcbeam' } },
     illusionist:{ side: 'red', name: '幻術師', kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, weapons: ['staff'], ammo: 99, fuel: 99, cost: 3, front: 1, jam: true },
     giant: { side: 'red', name: '巨人',     kind: 'mon',  vis: 2, hp: 34, mov: 3, armor: 2, weapons: ['club', 'boulder'], ammo: 2, fuel: 99, cost: 5, front: 3, noTank: true },
@@ -189,7 +191,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
   // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種（v0.9 の大魔導師を足して 12 種）。id は 元のid + 'E'
   IK.ELITE_HP = 24; IK.ELITE_ATK = 1.6;
-  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'rail', 'ewar', 'sam', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider', 'sorcerer', 'illusionist'];   // 名前は「次世代」＋元の名前
+  IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'rail', 'ewar', 'sam', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider', 'sorcerer', 'illusionist', 'pyro', 'bombard'];   // 名前は「次世代」＋元の名前
 
   IK.ELITE_OF = {};   // 元の id → 上位の id
   IK.ELITE_BASES.forEach(b => {
@@ -201,12 +203,16 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + 1,
       ammo: base.ammo < 99 ? base.ammo + 2 : base.ammo });
     if (base.fly) IK.UNITS[id].evade = Math.round(((base.evade !== undefined ? base.evade : IK.AIR_EVADE) + 0.05) * 100) / 100;   // 上位の飛行部隊は、元の回避 +5%
-    if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { len: base.beam.len + 1 });   // チャージ武器の上位は、射程が 1 マス長い（溜めの長さは元と同じ。HP と装甲は一般の上位と同じ）
+    if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { len: base.beam.len + 1 });   // チャージ武器の上位は、射程が 1 マス長い（溜めの長さは元と同じ。HP と装甲は一般の上位と同じ）。次世代レールガン車だけは下で上書きする
     if (base.jam && base.side === 'blue') { IK.UNITS[id].jam = 3; IK.UNITS[id].hate = 1.8; }   // 連合の電子戦車の上位は、ジャミングが 1 マス広く、敵に優先して狙われる（王国の次世代幻術師は元のまま）
     if (base.mp) IK.UNITS[id].mp = base.mp + 2;
     if (base.heal) IK.UNITS[id].heal = Math.round(base.heal * 1.5);
     IK.ELITE_OF[b] = id;
   });
+  // 次世代レールガン車（v0.15.14）: 射程は元と同じ 5・溜め 2 ターン・次世代戦車砲（戦車砲改）4 発分。出撃コストは 2 倍+1（13）ではなく 16（王国の次世代大魔導師は射程 6・溜め 3 のまま）
+  IK.WEAPONS.railbeamE = Object.assign({}, IK.WEAPONS.railbeam, { name: 'レールガン改', atk: IK.WEAPONS.cannonE.atk * 4, pierce: IK.WEAPONS.cannonE.pierce, eq: '次世代戦車砲4発分' });
+  IK.UNITS.railE.beam = { len: IK.UNITS.rail.beam.len, charge: 2, weapon: 'railbeamE' };
+  IK.UNITS.railE.cost = 16;
 
   // 固定マップ（9列×11行。奇数行は右へ半マスずれる）。. 平地 f 森 m 山 w 水 c 街 F 砦（占領ミッションの拠点）H 本陣（最下行）
   IK.MAPS = {
@@ -431,7 +437,13 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.VIS_REFUND = [0, 5, 15];   // 旧・索敵強化 n 段にかけた合計（1 段 5 点、2 段 +10 点）
   // 強化した部隊の出撃コスト加算: floor((hp+atk+acc)/5) + mov
   // その強化項目が部隊に意味を持つか（弾数は弾薬を使う部隊だけ）
-  IK.upgApplies = (t, k) => (k !== 'ammo' || IK.UNITS[t].ammo < 99) && !(IK.UNITS[t].beam && k === 'acc');   // チャージ武器は命中が固定（99%）なので、命中の強化は効かない
+  IK.upgApplies = (t, k) => (k !== 'ammo' || IK.UNITS[t].ammo < 99) && !((IK.UNITS[t].beam || IK.UNITS[t].burst) && k === 'acc');   // チャージ武器は命中が固定（99%）なので、命中の強化は効かない
+  IK.WEAPONS.blastbolt = { name: '爆炎', rmin: 3, rmax: 4, atk: IK.WEAPONS.cannon.atk * 2.5, acc: 0.95, pierce: IK.WEAPONS.cannon.pierce, burst: true, splash: 0.6, eq: '戦車砲2.5発分' };   // 爆裂魔導士: 射程が短い分、威力は大臼砲より少し低い
+  IK.WEAPONS.bombard = { name: '臼砲弾', rmin: 3, rmax: 5, atk: IK.WEAPONS.cannon.atk * 3, acc: 0.95, pierce: IK.WEAPONS.cannon.pierce, burst: true, splash: 0.6, eq: '戦車砲3発分' };   // 着弾点指定: 中心は満額、周囲 1 マスは splash 倍（戦車砲 3 発分）
+  IK.WEAPONS.bombardE = Object.assign({}, IK.WEAPONS.bombard, { name: '臼砲弾改', atk: IK.WEAPONS.cannonE.atk * 3, pierce: IK.WEAPONS.cannonE.pierce, eq: '次世代戦車砲3発分' });   // 次世代大臼砲: 射程・溜めは元と同じ。弾は次世代戦車砲 3 発分（周囲 60%・命中 95% は同じ）
+  IK.UNITS.bombardE.burst = Object.assign({}, IK.UNITS.bombard.burst, { weapon: 'bombardE' });
+  IK.WEAPONS.blastboltE = Object.assign({}, IK.WEAPONS.blastbolt, { name: '爆炎改', atk: Math.round(IK.WEAPONS.blastbolt.atk * IK.ELITE_ATK), pierce: IK.WEAPONS.blastbolt.pierce + 1, eq: '次世代戦車砲2.5発分' });   // 次世代爆裂魔導士（極の敵）の弾
+  IK.UNITS.pyroE.burst = Object.assign({}, IK.UNITS.pyro.burst, { weapon: 'blastboltE' });
   IK.WEAPONS.blast = { name: '自爆', rmin: 1, rmax: 1, atk: IK.WEAPONS.cannon.atk * 2.5, acc: 0.99, pierce: IK.WEAPONS.cannon.pierce, blast: true };   // デコイの自爆: 戦車砲 2.5 発分・命中 99%（回避は効かない）
   IK.JAM = { R: 2, VIS: 1 };   // ジャミング部隊の周囲 R マスの敵は視界 -VIS
   IK.upgCost = function (u) { u = u || {}; return Math.floor(((u.hp || 0) + (u.atk || 0) + (u.acc || 0)) / 5) + (u.mov || 0); };
@@ -444,7 +456,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.META = {
     slotsStart: 5, slotsMax: 10, slotCosts: [20, 30, 45, 60, 80],
     capStart: 14, capMax: 50, capStep: 4, capCosts: [10, 14, 18, 22, 26, 30, 34, 38, 42],
-    unlock: { mech: 8, aa: 8, sam: 18, samE: 65, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, ewar: 25,
+    unlock: { mech: 8, aa: 8, sam: 18, samE: 65, supply: 12, drone: 12, heli: 16, mlrs: 20, atinf: 10, sniper: 14, mortar: 8, commando: 14, heavy: 30, rail: 40, bombard: 35, bombardE: 90, ewar: 25,
       mortarE: 50, commandoE: 60, heavyE: 120, railE: 100, ewarE: 60, mecha: 200, sniperE: 60, atinfE: 50, infE: 40, scoutE: 40, mechE: 50, aaE: 55, tankE: 80, artE: 80, mlrsE: 90, heliE: 100 },   // 上位（元の兵科の解禁が前提）
     xlNeed: 15, xlSlots: 6, xlCap: 30, xlPts: { easy: 1, normal: 3, hard: 5, extreme: 5 },   // 極大マップの解禁: 大マップの勝利で貯める（普通 3・難以上 5・易 1。15 点で解禁 ＝ 普通 5 勝か 難 3 勝）。極大のときだけ増援枠 +6・コスト +30
     sameKindMax: 99, // 同種の部隊の出撃数の上限（99=制限なし）

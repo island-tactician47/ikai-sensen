@@ -1263,11 +1263,57 @@ async function meta() {
   }
   { // 上位ユニット
     const U = IK.UNITS, W = IK.WEAPONS, bases = Object.keys(IK.ELITE_OF);
-    ok(bases.length === 34 && bases.filter(b => U[b].side === 'blue').length === 16 && bases.filter(b => U[b].side === 'red').length === 18, '上位: 連合16種（レールガン車・電子戦車・対空ミサイル車を含む）・王国18種（大魔導師・幻術師を含む）');
-    { const r = IK.UNITS.railE, b = IK.UNITS.rail, so = IK.UNITS.sorcererE; ok(r && r.elite === 'rail' && r.beam.charge === b.beam.charge && r.beam.len === b.beam.len + 1 && r.hp === b.hp + IK.ELITE_HP && r.beam.weapon === b.beam.weapon && IK.META.unlock.railE > IK.META.unlock.rail, '次世代レールガン車: 溜めは元と同じ・射程 1 長く・HP 増・解禁は元より高い'); ok(so && so.beam.charge === 3 && so.beam.len === 6, '次世代 大魔導師も同じ強化'); }
+    ok(bases.length === 36 && bases.filter(b => U[b].side === 'blue').length === 17 && bases.filter(b => U[b].side === 'red').length === 19, '上位: 連合17種（大臼砲・レールガン車・電子戦車・対空ミサイル車を含む）・王国19種（大魔導師・幻術師・爆裂魔導士を含む）');
+    { const r = IK.UNITS.railE, b = IK.UNITS.rail, so = IK.UNITS.sorcererE, rw = W.railbeamE; ok(r && r.elite === 'rail' && r.beam.charge === 2 && r.beam.len === b.beam.len && r.hp === b.hp + IK.ELITE_HP && r.beam.weapon === 'railbeamE' && r.cost === 16 && IK.META.unlock.railE > IK.META.unlock.rail, '次世代レールガン車（v0.15.14）: 溜め 2・射程は元と同じ 5・HP 増・出撃コスト 16・解禁は元より高い');
+      ok(rw && rw.atk === W.cannonE.atk * 4 && rw.pierce === W.cannonE.pierce && rw.acc === 0.99 && rw.antiAir && rw.beam && W.railbeam.atk === W.cannon.atk * 4, '次世代レールガン: 次世代戦車砲（戦車砲改）4 発分・必中の印（元のレールガンは戦車砲 4 発分のまま）');
+      ok(so && so.beam.charge === 3 && so.beam.len === 6 && so.beam.weapon === 'sorcbeam', '次世代 大魔導師は従来どおり（射程 6・溜め 3）');
+      const s = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none', size: 'S' }); s.units = []; for (const k in s.tiles) s.tiles[k] = 'plain'; s._vis = null; E.spawn(s, 'skel', 8, 0); const g = E.spawn(s, 'railE', 0, 5);
+      E.endTurn(s); E.endTurn(s); ok(g.chg === 1 && !E.canFire(s, g), '次世代レールガン: 1 ターンでは撃てない');
+      E.endTurn(s); E.endTurn(s); ok(g.chg === 2 && E.canFire(s, g), '次世代レールガン: 2 ターンしのぐと撃てる');
+      ok(E.beamCells(s, g, 0).length <= 5 && E.beamWeapon(g).atk === W.cannonE.atk * 4, '次世代レールガン: 直線は 5 マス以内・弾は次世代戦車砲 4 発分'); }
+    { // v0.16: 大臼砲（着弾点指定のチャージ武器）
+      const bd = IK.UNITS.bombard, bw = W.bombard;
+      ok(bd && bd.cost === 5 && bd.burst.charge === 3 && bd.burst.rmin === 3 && bd.burst.rmax === 5 && !bd.beam && IK.META.unlock.bombard > 0 && !IK.upgApplies('bombard', 'acc') && IK.upgApplies('bombard', 'atk') && IK.blueTypes().includes('bombard'), '大臼砲: コスト 5・溜め 3・射程 3〜5・解禁あり・命中の強化は効かない・編成の一覧に出る');
+      ok(bw.atk === W.cannon.atk * 3 && bw.splash === 0.6 && bw.burst && bw.eq === '戦車砲3発分', '臼砲弾: 戦車砲 3 発分・周囲は 60%');
+      const flat2 = () => { const s2 = IK.battle.create({ seed: 1, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }], event: 'none' }); s2.units = []; for (const k in s2.tiles) s2.tiles[k] = 'plain'; s2._vis = null; E.spawn(s2, 'skel', 8, 0); s2.side = 'blue'; s2.log = []; return s2; };
+      const s2 = flat2(), g2 = E.spawn(s2, 'bombard', 0, 6), c = { q: g2.q + 4, r: g2.r }, cen = E.spawn(s2, 'guard', c.q, c.r), rg = E.spawn(s2, 'guard', c.q + 1, c.r), al = E.spawn(s2, 'inf', c.q, c.r + 1), far = E.spawn(s2, 'skel', c.q + 2, c.r);
+      ok(!E.canBurst(s2, g2) && E.burst(s2, g2, c.q, c.r) === null, '大臼砲: 溜まるまでは撃てない'); g2.chg = 3; g2.done = false;
+      ok(E.canBurst(s2, g2) && E.burstCenters(s2, g2).every(p => H.dist(g2, p) >= 3 && H.dist(g2, p) <= 5) && E.burst(s2, g2, g2.q + 2, g2.r) === null, '大臼砲: 射程 3〜5 の外のマスは選べない');
+      g2.moved = true; ok(!E.canBurst(s2, g2) && E.burst(s2, g2, c.q, c.r) === null, '大臼砲: 移動したあとは撃てない'); g2.moved = false;
+      const hs = E.burstHits(s2, g2, c.q, c.r); ok(hs.length === 3 && hs.find(h => h.unit === cen).center && !hs.find(h => h.unit === rg).center && hs.some(h => h.unit === al) && !hs.some(h => h.unit === far), '大臼砲: 中心と周囲 1 マスの部隊に当たる（味方も・範囲の外は当たらない）');
+      const dc = E.burstDmg(s2, g2, cen, true), dr = E.burstDmg(s2, g2, rg, false); ok(dc > dr && dr === Math.max(1, Math.round(E.dmgCalc(s2, E.burstWeapon(g2), g2, g2.hp, rg) * 0.6)), '大臼砲: 周囲は中心の 60%（予想と同じ式）');
+      const ammo0 = g2.ammo, res = E.burst(s2, g2, c.q, c.r);
+      ok(res && res.hits.length === 3 && res.hits.some(h => h.ally) && g2.chg === 0 && g2.done && g2.ammo === ammo0 - 1 && s2.log.some(a => a[0] === 'k' && a[1] === g2.id && a[2] === c.q && a[3] === c.r) && !E.canBurst(s2, g2), '大臼砲: 撃つと溜めが 0・弾 -1・行動済み・ログ k に残る・味方も当たる');
+      // 再生: 同じ盤・同じ乱数で、ログから撃つと同じ結果
+      const sa = flat2(), ga = E.spawn(sa, 'bombard', 0, 6); ga.chg = 3; ga.done = false; E.spawn(sa, 'guard', c.q, c.r); E.spawn(sa, 'guard', c.q + 1, c.r); const ra = E.burst(sa, ga, c.q, c.r);
+      const sb = flat2(), gb = E.spawn(sb, 'bombard', 0, 6); gb.chg = 3; gb.done = false; E.spawn(sb, 'guard', c.q, c.r); E.spawn(sb, 'guard', c.q + 1, c.r); const rb = E.applyLog(sb, sa.log.find(a => a[0] === 'k'));
+      ok(rb && ra.hits.map(h => h.dmg + ':' + h.hit).join() === rb.hits.map(h => h.dmg + ':' + h.hit).join(), '大臼砲: ログの再生で同じ結果になる');
+      { // AI: 見えている敵が 2 体以上ならまとめて撃つ。味方が入る範囲は撃たない
+        const mk = (withAlly) => { const sx = flat2(), gx = E.spawn(sx, 'bombard', 0, 6); gx.chg = 3; gx.done = false; const sc2 = E.spawn(sx, 'scout', 1, 6); sc2.done = true; E.spawn(sx, 'guard', c.q, c.r); E.spawn(sx, 'guard', c.q + 1, c.r); if (withAlly) { E.spawn(sx, 'inf', c.q, c.r + 1); E.spawn(sx, 'inf', c.q - 1, c.r + 1); E.spawn(sx, 'inf', c.q + 1, c.r - 1); E.spawn(sx, 'inf', c.q - 1, c.r); E.spawn(sx, 'inf', c.q, c.r - 1); E.spawn(sx, 'inf', c.q + 2, c.r - 1); E.spawn(sx, 'inf', c.q + 2, c.r); } sx._vis = null; return { sx, gx }; };
+        const a = mk(false), st = IK.ai.step(a.sx); ok(st && st.kind === 'burst' && st.unit === a.gx && a.sx.log.some(x => x[0] === 'k') && a.gx.chg === 0, 'AI: 見えている敵をまとめて撃てるなら着弾点を撃つ');
+        const b = mk(true); const r2 = IK.ai.step(b.sx); ok(r2 && (r2.kind !== 'burst' || (r2.res.hits.length > 0 && r2.res.hits.every(h => !h.ally))) && b.sx.units.filter(u => u.side === 'blue' && u.type === 'bombard').length === 1 && b.sx.log.filter(x => x[0] === 'k').every(x => !(x[2] === c.q && x[3] === c.r)), 'AI: 味方が入らない範囲だけを撃つ（味方に当たる撃ち方はしない）'); }
+      { // 爆裂魔導士（王国）: 難・極の敵だけ。極は上位
+        const py = IK.UNITS.pyro, pe = IK.UNITS.pyroE, bb = W.blastbolt;
+        ok(py && py.side === 'red' && py.burst.charge === 3 && py.burst.rmin === 3 && py.burst.rmax === 4 && bb.atk === W.cannon.atk * 2.5 && bb.splash === 0.6 && pe && pe.burst.weapon === 'blastboltE' && pe.burst !== py.burst && W.blastboltE.atk === Math.round(bb.atk * IK.ELITE_ATK) && IK.ELITE_OF.pyro === 'pyroE', '爆裂魔導士: 溜め 3・射程 3〜4・戦車砲 2.5 発分・次世代は別の弾（改）');
+        const cnt = (diff, n) => { let c = 0, e = 0; for (let sd = 1; sd <= n; sd++) { const sx = IK.battle.create({ seed: sd, mission: 'annihilate', diff, deck: [{ type: 'tank', upg: {} }, { type: 'tank', upg: {} }, { type: 'tank', upg: {} }, { type: 'tank', upg: {} }, { type: 'tank', upg: {} }], event: 'none' }); for (const u of sx.units) { if (u.type === 'pyro') c++; if (u.type === 'pyroE') e++; } } return [c, e]; };
+        const ez = cnt('easy', 40), nm = cnt('normal', 40), hd = cnt('hard', 150), ex = cnt('extreme', 150);
+        ok(ez[0] + ez[1] + nm[0] + nm[1] === 0 && hd[0] > 0 && hd[1] >= 0 && ex[0] === 0 && ex[1] > 0, '爆裂魔導士: 易・普通の敵には出ない／難に出る／極は次世代だけ（' + [ez, nm, hd, ex].map(x => x.join('/')).join('・') + '）');
+        { let n = 0, bad = 0; for (const st of IK.CAMPAIGN) { if (IK.DIFF[st.diff] && (st.diff === 'hard' || st.diff === 'extreme')) { const sx = IK.battle.create({ stage: st.id, deck: M.deckList() }); n++; if (sx.units.some(u => u.type === 'pyro' || u.type === 'pyroE')) bad++; } }
+          ok(n > 50 && bad === 0, '爆裂魔導士: キャンペーンの面には出ない（難・極の ' + n + ' 面。面の敵の編成を変えない）'); }
+        const sr = flat2(); sr.side = 'red'; const pr = E.spawn(sr, 'pyro', 8, 6); pr.chg = 3; pr.done = false; const bl = E.spawn(sr, 'tank', 4, 6), bl2 = E.spawn(sr, 'tank', 5, 6); sr._vis = null;
+        ok(E.canBurst(sr, pr) && E.burstCenters(sr, pr).every(p => H.dist(pr, p) >= 3 && H.dist(pr, p) <= 4), '爆裂魔導士: 赤軍も同じ規則で撃てる（射程 3〜4）');
+        const sr2 = flat2(); const pr2 = E.spawn(sr2, 'pyro', 8, 6); pr2.chg = 3; E.endTurn(sr2); E.endTurn(sr2); ok(pr2.chg === 3 && pr2.ammo === IK.UNITS.pyro.ammo, '爆裂魔導士: 赤の自然な弾薬回復は効かない（溜めは上限 3）'); }
+      { const be = IK.UNITS.bombardE, bw2 = W.bombardE;
+        ok(be && be.elite === 'bombard' && be.hp === bd.hp + IK.ELITE_HP && be.armor === bd.armor + 2 && be.cost === bd.cost * 2 + 1 && be.burst !== bd.burst && be.burst.weapon === 'bombardE' && be.burst.charge === bd.burst.charge && be.burst.rmin === bd.burst.rmin && be.burst.rmax === bd.burst.rmax && IK.META.unlock.bombardE > IK.META.unlock.bombard && IK.blueTypes().includes('bombardE'), '次世代大臼砲: HP・装甲増・コスト 2 倍+1・溜めと射程は元と同じ・解禁は元より高い・編成の一覧に出る');
+        ok(bw2 && bw2.atk === W.cannonE.atk * 3 && bw2.pierce === W.cannonE.pierce && bw2.splash === 0.6 && bw2.acc === 0.95 && bw2.burst && W.bombard.atk === W.cannon.atk * 3 && !IK.upgApplies('bombardE', 'acc'), '臼砲弾改: 次世代戦車砲 3 発分・周囲 60%（元の臼砲弾は戦車砲 3 発分のまま）・命中の強化は効かない');
+        const sE = flat2(), gE = E.spawn(sE, 'bombardE', 0, 6); gE.chg = 3; gE.done = false; const cE = { q: gE.q + 4, r: gE.r }, tE = E.spawn(sE, 'guard', cE.q, cE.r);
+        const sB = flat2(), gB = E.spawn(sB, 'bombard', 0, 6), tB = E.spawn(sB, 'guard', cE.q, cE.r); ok(E.canBurst(sE, gE) && E.burstWeapon(gE).atk === W.cannonE.atk * 3 && E.burstDmg(sE, gE, tE, true) > E.burstDmg(sB, gB, tB, true), '次世代大臼砲: 撃てる・同じ標的への中心のダメージが元の大臼砲より大きい');
+        const r9 = E.burst(sE, gE, cE.q, cE.r); ok(r9 && r9.hits.length === 1 && gE.chg === 0 && gE.done, '次世代大臼砲: 撃つと溜めが 0・行動済み'); }
+      const sc = flat2(), gc = E.spawn(sc, 'bombard', 0, 6); gc.chg = 3; E.hurtCharge(gc); ok(gc.chg === 0 && gc.hurt === 1, '大臼砲: 攻撃を受けると溜めが 0 に戻る'); E.endTurn(sc); E.endTurn(sc); ok(gc.chg === 0, '大臼砲: 攻撃を受けたターンの次は溜まらない'); E.endTurn(sc); E.endTurn(sc); ok(gc.chg === 1, '大臼砲: そのあと攻撃を受けなければ溜まる');
+    }
     { const w = IK.UNITS.ewarE, il = IK.UNITS.illusionistE; ok(w && w.jam === 3 && w.hate > 1 && w.hp === IK.UNITS.ewar.hp + IK.ELITE_HP && IK.META.unlock.ewarE === 60 && il && il.jam === true && !il.hate, '次世代電子戦車: ジャミング範囲 3・ヘイト高め・解禁 60 点／次世代幻術師は元のまま');
       ok(E.jamR({ type: 'ewarE' }) === 3 && E.jamR({ type: 'ewar' }) === 2 && E.jamR({ type: 'illusionistE' }) === 2, 'ジャミング範囲: 次世代電子戦車 3・元の電子戦車 2・次世代幻術師 2'); }
-    ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b]; return e.elite === b && e.side === u.side && e.hp > u.hp + IK.UPG.hp.step * IK.UPG.hp.costs.length && e.armor > u.armor && e.cost === u.cost * 2 + 1; }), '上位: HPは元の最大強化（+20）を上回り、装甲も高い。コストは2倍+1');
+    ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b]; return e.elite === b && e.side === u.side && e.hp > u.hp + IK.UPG.hp.step * IK.UPG.hp.costs.length && e.armor > u.armor && (b === 'rail' ? e.cost === 16 : e.cost === u.cost * 2 + 1); }), '上位: HPは元の最大強化（+20）を上回り、装甲も高い。コストは2倍+1（次世代レールガン車だけ 16）');
     ok(bases.every(b => { const e = U[IK.ELITE_OF[b]], u = U[b], mx = 1 + IK.UPG.atk.step * IK.UPG.atk.costs.length; return e.weapons.every((w, i) => W[w].atk > W[u.weapons[i]].atk * mx && W[w].acc >= W[u.weapons[i]].acc && W[w].rmin === W[u.weapons[i]].rmin && W[w].rmax === W[u.weapons[i]].rmax); }), '上位: 武器の攻撃力は元の最大強化（×1.4）を上回る（射程は同じ）');
     const maxStep = Math.max(...Object.values(IK.UPG).map(x => Math.max(...x.costs)));
     ok(Object.keys(IK.META.unlock).filter(t => U[t].elite).every(t => IK.META.unlock[t] >= maxStep * 3), '上位: 解禁価格は強化1段の最大（' + maxStep + '）の3倍以上');
@@ -1330,6 +1376,32 @@ async function beamui() { // v0.9: チャージ武器の操作（選択 → 直�
   const rc = Object.keys(E.reach(s, g2)).map(k => k.split(',').map(Number)).find(([q, r]) => (q !== 0 || r !== 8)); tap(rc[0], rc[1]); await sleep(30);
   ok(dbg().mode === 'moved' && !!button('直線を撃つ', $('btns')) && dbg().wsel === 'beam', 'v0.9 UI: 移動のあとでも「直線を撃つ」で撃てる');
 }
+async function burstui() { // v0.16: 大臼砲の操作（選択 → 着弾点を撃つ → 中心のマス → 確認 → 発射。移動後は撃てない）
+  M.reset();
+  IK.ui.begin({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'bombard', upg: {} }], event: 'none' }, false); await sleep(100);
+  const s = dbg().s, g = s.units.find(u => u.type === 'bombard' && u.side === 'blue'); const c0 = H.fromOffset(2, 6);
+  for (const u of s.units.filter(x => x !== g && x.side === 'blue')) E.remove(s, u);
+  g.q = c0.q; g.r = c0.r; for (let k = 1; k <= 6; k++) s.tiles[H.key(c0.q + k, c0.r)] = 'plain'; s.side = 'blue'; g.chg = 1; g.done = false; g.moved = false; g.from = null; s._vis = null;
+  const en = E.spawn(s, 'skel', c0.q + 4, c0.r), al = E.spawn(s, 'inf', c0.q + 5, c0.r); s._vis = null; IK.ui.refresh();
+  tap(g.q, g.r); ok(dbg().mode === 'sel' && !/着弾点を撃つ/.test($('btns').textContent) && /チャージ 1\/3/.test($('btns').textContent), 'v0.16 UI: 溜まるまでは「チャージ 1/3」と出て、撃てない');
+  tap(g.q, g.r); g.chg = 3; IK.ui.refresh(); tap(g.q, g.r); ok(dbg().mode === 'sel' && dbg().sel === g, 'v0.16 UI: 撃てる大臼砲を選べる');
+  ok(!!button('着弾点を撃つ', $('btns')) && dbg().wsel === 'burst' && !/発射！/.test($('btns').textContent), 'v0.16 UI: 「着弾点を撃つ」で着弾点の選択になる（マスを選ぶまで「発射！」はない）');
+  tap(c0.q + 1, c0.r); ok(dbg().wsel !== 'burst' && dbg().sel === g && g.chg === 3 && g.q === c0.q, 'v0.16 UI: 射程外のマスをタップすると着弾点の選択をやめる（動かない）'); button('着弾点を撃つ', $('btns'));
+  tap(en.q, en.r); ok(dbg().targets.includes(en) && dbg().targets.includes(al) && /^-\d+ 95%/.test(dbg().forecast[en.id]) && /味方！-\d+ 95%/.test(dbg().forecast[al.id]) && /発射！/.test($('btns').textContent), 'v0.16 UI: 着弾点をタップすると、当たる敵と味方（ダメージ・命中つき）が出て「発射！」が出る');
+  // 取り消し（射程外のマス）のあとに、空きマスをタップしても例外にならず、動ける
+  button('着弾点を撃つ', $('btns')); tap(c0.q + 1, c0.r); const rcell = Object.keys(E.reach(s, g)).map(k => k.split(',').map(Number)).find(([q, r]) => (q !== c0.q || r !== c0.r) && !E.unitAt(s, q, r) && H.dist({ q, r }, c0) > 0 && !(q === c0.q + 1 && r === c0.r)); tap(rcell[0], rcell[1]); await sleep(30);
+  ok(dbg().sel === g && dbg().mode === 'moved' && (g.q !== c0.q || g.r !== c0.r), 'v0.16 UI: 着弾点の選択をやめたあと、空きマスをタップすると普通に移動できる（例外にならない）');
+  { const bq = g.q, br = g.r; IK.ui.refresh(); button('取り消し', $('btns')); await sleep(30); ok(g.q === c0.q && g.r === c0.r && bq !== undefined && br !== undefined, 'v0.16 UI: 取り消すと元の位置に戻る'); }
+  tap(g.q, g.r); await sleep(30); if (dbg().sel !== g) tap(g.q, g.r); await sleep(30); button('着弾点を撃つ', $('btns')); tap(en.q, en.r);
+  button('発射！', $('btns')); await sleep(50); ok($('ov').classList.contains('on') && /味方を巻き込みます/.test($('ovbox').textContent), 'v0.16 UI: 味方がいると確認が出る');
+  $('no').click(); await sleep(30); ok(s.units.includes(al) && al.hp === al.maxhp && g.chg === 3, 'v0.16 UI: 「やめる」なら何も起きない');
+  button('発射！', $('btns')); await sleep(50); $('yes').click(); await sleep(50);
+  ok(g.chg === 0 && g.done && dbg().mode === 'idle' && s.log.some(a => a[0] === 'k' && a[2] === en.q && a[3] === en.r) && (!s.units.includes(en) || en.hp < en.maxhp), 'v0.16 UI: 確認して撃つと、溜めが 0 に戻って行動済みになり、ログに残る');
+  // 動いたあとは撃てない
+  const g2 = E.spawn(s, 'bombard', 0, 8); g2.chg = 3; g2.done = false; s._vis = null; IK.ui.refresh(); tap(0, 8); await sleep(30);
+  const rc = Object.keys(E.reach(s, g2)).map(k => k.split(',').map(Number)).find(([q, r]) => (q !== 0 || r !== 8)); tap(rc[0], rc[1]); await sleep(30);
+  ok(dbg().mode === 'moved' && !/着弾点を撃つ/.test($('btns').textContent) && /移動後は撃てない/.test($('btns').textContent), 'v0.16 UI: 移動のあとは「着弾点を撃つ」が出ず、「移動後は撃てない」と出る');
+}
 async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍（選択 → ボタン → 跳べるマス → タップ → 取り消し）
   M.reset();
   IK.ui.begin({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'mecha', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }, false); await sleep(100);
@@ -1374,7 +1446,7 @@ async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍�
   }
 }
 window.addEventListener('load', async () => {
-  try { await ({ flow, deck, shop, watch, boss, meta, feat, big, beamui, jumpui }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
+  try { await ({ flow, deck, shop, watch, boss, meta, feat, big, beamui, burstui, jumpui }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
   done();
 });
 </script>

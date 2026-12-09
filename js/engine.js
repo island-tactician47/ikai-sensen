@@ -341,9 +341,10 @@
   // ---- チャージ武器（直線）。動いていても溜まる。攻撃を受けない自軍ターンを charge 回しのぐと撃てる（攻撃を受けると 0 に戻る）。
   // 撃つと、隣のマスから len マスの直線上の全部隊（味方も・視界外も）に、戦車砲 4 発分の弾（命中 99%）。山で止まる。弾薬 1 発で 1 回。ログ ['f', id, 方向 0..5]
   // 状態: u.chg（溜めたターン数。charge 以上で発射できる）、u.hurt（攻撃を受けた。次のターン開始に溜めが増えない）
-  E.chargeStateOf = u => { const b = D(u).beam; return !b ? 'idle' : (u.chg || 0) >= b.charge ? 'ready' : 'charging'; };
-  E.hurtCharge = function (u) { if (D(u).beam && u.hp > 0) { u.chg = 0; u.hurt = 1; } };   // 攻撃を受けると溜めが消える
-  E.canFire = (s, u) => !!(D(u).beam && u.side === s.side && !s.winner && !u.done && E.chargeStateOf(u) === 'ready' && u.ammo > 0);
+  E.chargeOf = u => D(u).beam || D(u).burst || null;   // 溜めて撃つ部隊（直線 beam・着弾点指定 burst）の溜めの定義
+  E.chargeStateOf = u => { const b = E.chargeOf(u); return !b ? 'idle' : (u.chg || 0) >= b.charge ? 'ready' : 'charging'; };
+  E.hurtCharge = function (u) { if (E.chargeOf(u) && u.hp > 0) { u.chg = 0; u.hurt = 1; } };   // 攻撃を受けると溜めが消える
+  E.canFire = (s, u) => !!(E.chargeOf(u) && u.side === s.side && !s.winner && !u.done && E.chargeStateOf(u) === 'ready' && u.ammo > 0);
   E.beamWeapon = u => Object.assign({ id: D(u).beam.weapon }, IK.WEAPONS[D(u).beam.weapon]);
   E.beamCells = function (s, u, dir) {   // 方向 dir の直線のマス（山の手前まで）
     const out = [], d = H.DIRS[dir]; let q = u.q, r = u.r;
@@ -356,7 +357,7 @@
     return out;
   };
   E.fire = function (s, u, dir) {
-    if (!E.canFire(s, u) || !(dir >= 0 && dir < 6)) return null;
+    if (!D(u).beam || !E.canFire(s, u) || !(dir >= 0 && dir < 6)) return null;
     log(s, ['f', u.id, dir]);
     const cells = E.beamCells(s, u, dir), hits = [], w = E.beamWeapon(u);
     u.ammo--; u.lit = true; u.chg = 0; u.hurt = 0;
@@ -372,6 +373,37 @@
     u.done = true; u.from = null; u.abUndo = null;
     E.checkWin(s);
     return { dir, cells, hits };
+  };
+  // ---- チャージ武器（着弾点指定 burst: { charge, rmin, rmax, weapon }）。大臼砲。溜めの規則は直線と同じ（E.chargeOf）。移動後は撃てない。
+  // 射程 [rmin,rmax] の好きなマスを選ぶと、そのマスの部隊（中心）は満額、周囲 1 マスの部隊は weapon.splash 倍（味方も・視界外も。複数マスの部隊は 1 マスでも入れば当たる）。命中は E.accOf、乱数は標的ごとに 1 回。ログ ['k', id, q, r]
+  E.canBurst = (s, u) => !!(D(u).burst && E.canFire(s, u) && !u.moved && !u.from);
+  E.burstWeapon = u => Object.assign({ id: D(u).burst.weapon }, IK.WEAPONS[D(u).burst.weapon]);
+  E.burstCenters = (s, u) => { const b = D(u).burst; return b ? H.ring(u, b.rmin, b.rmax) : []; };
+  E.burstZone = (q, r) => H.ring({ q, r }, 0, 1);
+  E.burstHits = function (s, u, q, r) {   // [{ unit, center }]（盤の順。中心のマスに 1 マスでも掛かる部隊は center）
+    const zone = E.burstZone(q, r), out = [];
+    for (const t of s.units) { if (t === u) continue; const cs = E.cells(t); if (cs.some(c => zone.some(z => z.q === c.q && z.r === c.r))) out.push({ unit: t, center: cs.some(c => c.q === q && c.r === r) }); }
+    return out;
+  };
+  E.burstDmg = function (s, u, t, center) { const w = E.burstWeapon(u), d = E.dmgCalc(s, w, u, u.hp, t); return center ? d : Math.max(1, Math.round(d * w.splash)); };   // 予想と実際が同じ値を使う
+  E.burst = function (s, u, q, r) {
+    if (!E.canBurst(s, u) || !E.burstCenters(s, u).some(c => c.q === q && c.r === r)) return null;
+    log(s, ['k', u.id, q, r]);
+    const w = E.burstWeapon(u), zone = E.burstZone(q, r), hits = [];
+    u.ammo--; u.lit = true; u.chg = 0; u.hurt = 0;
+    for (const h of E.burstHits(s, u, q, r)) {
+      const t = h.unit;
+      if (t.dorm && t.grp) E.wake(s, t.grp);
+      const hit = E.rand(s) < E.accOf(s, w, u, t), rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side, center: h.center };
+      if (hit) {
+        rec.dmg = E.burstDmg(s, u, t, h.center); t.hp -= rec.dmg;
+        if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (zone.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
+      }
+      hits.push(rec);
+    }
+    u.done = true; u.from = null; u.abUndo = null;
+    E.checkWin(s);
+    return { at: { q, r }, cells: zone, hits };
   };
   // ---- ボスの砲塔（中・大マップ）。定義の turrets: [{ cell:[dx,dy], len, charge, weapon }]。u.tur[i] = { chg, hurt, aim(方向|null), aimT(狙った手番の turn) }
   // 溜め: 赤のターン開始ごとに、攻撃を受けていなければ +1（チャージ武器と同じ）。charge で「狙う」（ログ ['t', id, 砲塔, 方向]）→ 次の赤ターンに「撃つ」（ログ ['g', id, 砲塔]）。
@@ -589,14 +621,14 @@
       const d = D(u);
       u.done = false; u.moved = false; u.from = null; u.abUndo = null;
       if (u.tur) for (const T of u.tur) { if (T.hurt) T.hurt = 0; else T.chg = Math.min(T.chg + 1, d.turrets[0].charge); }   // 砲塔の溜め
-      if (d.beam) { if (u.hurt) u.hurt = 0; else u.chg = Math.min((u.chg || 0) + 1, d.beam.charge); }   // 攻撃を受けなかったターンは、溜めが 1 増える
+      if (E.chargeOf(u)) { if (u.hurt) u.hurt = 0; else u.chg = Math.min((u.chg || 0) + 1, E.chargeOf(u).charge); }   // 攻撃を受けなかったターンは、溜めが 1 増える
       if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める
       const cs = E.cells(u), onSupply = cs.some(c => { const t = E.terrainAt(s, c.q, c.r); return t === 'city' || t === 'fort'; });
       const nearHq = side === 'blue' && E.ptDist(u, s.hq) <= IK.HQ_RESUPPLY;
       if (nearHq || onSupply || dropNow) { u.ammo = E.maxAmmo(u); u.fuel = E.maxFuel(u); if (d.mp) u.mp = d.mp; }
       else {
         if (d.mp) u.mp = Math.min(d.mp, u.mp + IK.MP_REGEN);
-        if (side === 'red' && d.ammo < 99 && !d.beam) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
+        if (side === 'red' && d.ammo < 99 && !E.chargeOf(u)) u.ammo = Math.min(E.maxAmmo(u), u.ammo + IK.RED_AMMO_REGEN);
       }
       if (onSupply) u.hp = Math.min(u.maxhp, u.hp + IK.CITY_HEAL);
     }
@@ -646,6 +678,7 @@
     else if (a[0] === 'd') E.placeDecoy(s, u, a[2], a[3]);
     else if (a[0] === 'b') return E.boom(s, u);
     else if (a[0] === 'f') return E.fire(s, u, a[2]);
+    else if (a[0] === 'k') return E.burst(s, u, a[2], a[3]);
     else if (a[0] === 't') E.turAim(s, u, a[2], a[3]);
     else if (a[0] === 'g') return E.turFire(s, u, a[2]);
     else if (a[0] === 's') { const t = a[2] === undefined ? undefined : s.units.find(x => x.id === a[2]); return a[2] !== undefined && !t ? null : E.supply(s, u, t); }

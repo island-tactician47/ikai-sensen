@@ -384,6 +384,12 @@
     c.fillStyle = k; for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(i * 0.32, 0.47, 0.09, 0, 7); c.fill(); }
     c.fillStyle = '#7fe9ff'; c.beginPath(); c.arc(0.98, -0.37, 0.14, 0, 7); c.fill();
   };
+  ICONS.bombard = (c, k) => {   // 大臼砲: 低い車体に、真上へ向けた太く短い砲身と、落ちてくる弾
+    c.fillRect(-0.85, 0.2, 1.7, 0.45); c.fillRect(-0.5, -0.05, 1.0, 0.3);
+    c.save(); c.translate(-0.05, 0.0); c.rotate(-0.95); c.fillRect(-0.16, -0.75, 0.32, 0.8); c.fillRect(-0.24, -0.82, 0.48, 0.14); c.restore();
+    c.fillStyle = k; for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(i * 0.32, 0.52, 0.09, 0, 7); c.fill(); }
+    c.fillStyle = '#ffb347'; c.beginPath(); c.arc(0.92, -0.62, 0.15, 0, 7); c.fill(); c.beginPath(); c.arc(0.92, -0.62, 0.26, 0, 7); c.strokeStyle = '#ffb347'; c.lineWidth = 0.05; c.stroke();
+  };
   ICONS.sorcerer = (c, k) => {   // 大魔導師: 大きな帽子と、直線に伸びる光の杖
     c.beginPath(); c.moveTo(-0.7, 0.0); c.lineTo(0.7, 0.0); c.lineTo(0.1, -0.95); c.closePath(); c.fill();
     c.beginPath(); c.arc(0, 0.3, 0.24, 0, 7); c.fill();
@@ -396,6 +402,13 @@
     c.fillRect(0.0, -0.55, 0.08, 0.5); c.beginPath(); c.moveTo(-0.35, -0.6); c.lineTo(0.43, -0.6); c.lineTo(0.04, -0.28); c.closePath(); c.fill();
     c.fillStyle = k; for (let i = -2; i <= 2; i++) { c.beginPath(); c.arc(i * 0.32, 0.5, 0.09, 0, 7); c.fill(); }
     c.strokeStyle = '#ffe14a'; c.lineWidth = 0.07; for (const r of [0.28, 0.5]) { c.beginPath(); c.arc(0.04, -0.62, r, -2.4, -0.75); c.stroke(); }
+  };
+  ICONS.pyro = (c, k) => {   // 爆裂魔導士: とんがり帽子と、頭上に掲げた燃える玉
+    c.beginPath(); c.moveTo(-0.6, 0.05); c.lineTo(0.6, 0.05); c.lineTo(0.0, -0.8); c.closePath(); c.fill();
+    c.beginPath(); c.arc(0, 0.3, 0.24, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(-0.38, 0.85); c.lineTo(-0.26, 0.5); c.lineTo(0.26, 0.5); c.lineTo(0.38, 0.85); c.closePath(); c.fill();
+    c.fillStyle = k; c.fillRect(-0.45, -0.05, 0.9, 0.09);
+    c.fillStyle = '#ff9a3c'; c.beginPath(); c.arc(0.62, -0.5, 0.2, 0, 7); c.fill(); c.fillStyle = '#ffe08a'; c.beginPath(); c.arc(0.62, -0.5, 0.1, 0, 7); c.fill();
   };
   ICONS.illusionist = (c, k) => {   // 幻術師: フードをかぶった姿と、渦巻く霧
     c.beginPath(); c.moveTo(-0.55, 0.85); c.lineTo(-0.35, -0.2); c.quadraticCurveTo(0, -0.95, 0.35, -0.2); c.lineTo(0.55, 0.85); c.closePath(); c.fill();

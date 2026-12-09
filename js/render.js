@@ -157,6 +157,11 @@
       const pick = view.beam.dir === dir;
       for (const c of E.beamCells(s, view.beam.from, dir)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = pick ? 'rgba(120,230,255,.45)' : 'rgba(120,230,255,.16)'; ctx.fill(); ctx.strokeStyle = pick ? '#7fe9ff' : 'rgba(120,230,255,.45)'; ctx.lineWidth = pick ? 2 : 1; ctx.stroke(); }
     }
+    if (view.burst) {   // 着弾点指定: 射程内のマスを薄く、選んだ着弾点とその周囲 1 マスを濃く（中心は太い枠）
+      const b = view.burst, pick = b.at ? E.burstZone(b.at.q, b.at.r) : [];
+      for (const c of E.burstCenters(s, b.from)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,170,60,.12)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,170,60,.4)'; ctx.lineWidth = 1; ctx.stroke(); }
+      for (const c of pick) { const p = R.center(c.q, c.r), mid = c.q === b.at.q && c.r === b.at.r; hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = mid ? 'rgba(255,140,50,.5)' : 'rgba(255,170,60,.3)'; ctx.fill(); ctx.strokeStyle = '#ffb347'; ctx.lineWidth = mid ? 3 : 1.5; ctx.stroke(); }
+    }
     if (view.boomAt) for (const c of H.ring(view.boomAt, 0, 1)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,140,50,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,160,70,.9)'; ctx.lineWidth = 2; ctx.stroke(); }   // 自爆の範囲（周囲 1 マス）
     if (view.ghost) { const g = R.center(view.ghost.q, view.ghost.r); hexPath(g.x, g.y, size * 0.9); ctx.fillStyle = 'rgba(255,214,90,.28)'; ctx.fill(); ctx.strokeStyle = '#ffd65a'; ctx.lineWidth = 2.5; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
       ctx.save(); ctx.globalAlpha = 0.7; IK.icons.draw(ctx, 'decoy', g.x, g.y, size * 0.5, IK.SIDES.blue.color); ctx.restore(); }   // デコイを置くマス（選択中）
@@ -182,9 +187,9 @@
         ctx.font = 'bold ' + (size * 0.4) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(T.aim !== null ? '狙' : T.chg + '/' + d.turrets[i].charge, p.x, p.y + size * 0.62);
         ctx.fillStyle = T.aim !== null ? '#ff8a80' : '#ffd9a0'; ctx.fillText(T.aim !== null ? '狙' : T.chg + '/' + d.turrets[i].charge, p.x, p.y + size * 0.6);
       });
-      if (d.beam) {   // チャージ: 溜め中は細い点線、発射できるときは太い水色の枠と札
-        const rdy = (u.chg || 0) >= d.beam.charge; ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.14, 0, 7); ctx.strokeStyle = '#7fe9ff'; ctx.lineWidth = rdy ? 4 : 1.5; ctx.setLineDash(rdy ? [] : [5, 3]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.font = 'bold ' + (size * 0.46) + 'px sans-serif'; ctx.textAlign = 'center'; const tx = rdy ? '発射可' : '溜' + (u.chg || 0) + '/' + d.beam.charge, tw2 = ctx.measureText(tx).width + 6;
+      if (E.chargeOf(u)) {   // チャージ: 溜め中は細い点線、発射できるときは太い水色の枠と札
+        const rdy = (u.chg || 0) >= E.chargeOf(u).charge; ctx.beginPath(); ctx.arc(ce.x, ce.y, rad + size * 0.14, 0, 7); ctx.strokeStyle = '#7fe9ff'; ctx.lineWidth = rdy ? 4 : 1.5; ctx.setLineDash(rdy ? [] : [5, 3]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = 'bold ' + (size * 0.46) + 'px sans-serif'; ctx.textAlign = 'center'; const tx = rdy ? '発射可' : '溜' + (u.chg || 0) + '/' + E.chargeOf(u).charge, tw2 = ctx.measureText(tx).width + 6;
         ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(ce.x - tw2 / 2, ce.y - rad - size * 0.6, tw2, size * 0.46); ctx.fillStyle = '#7fe9ff'; ctx.fillText(tx, ce.x, ce.y - rad - size * 0.24);
       }
       IK.icons.draw(ctx, u.type, ce.x, ce.y - size * 0.06, rad * 0.76, col);
@@ -201,12 +206,12 @@
     const ev = s.opts && s.opts.event; // 戦場イベントの色味
     if (ev === 'fog' || ev === 'storm' || ev === 'night' || ev === 'rain') { ctx.fillStyle = ev === 'fog' ? 'rgba(225,230,240,.10)' : ev === 'night' ? 'rgba(10,15,45,.30)' : ev === 'rain' ? 'rgba(40,60,100,.20)' : 'rgba(30,40,80,.16)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
     if (view.targets) for (const t of view.targets) {
-      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : (view.beam && t.side === view.beam.from.side) ? '#ff2bd6' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
+      for (const c of E.cells(t)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.95); ctx.strokeStyle = view.supplyMode ? '#3ddc84' : ((view.beam || view.burst) && t.side === (view.beam || view.burst).from.side) ? '#ff2bd6' : '#ff3b30'; ctx.lineWidth = 3; ctx.stroke(); }
       const ce = R.unitCenter(t), f = view.forecast && view.forecast[t.id];
       if (f) {
         ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; const w = ctx.measureText(f).width + 6;
         ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(ce.x - w / 2, ce.y - size * 1.12, w, size * 0.62);
-        ctx.fillStyle = view.supplyMode ? '#c8ffd9' : (view.beam && t.side === view.beam.from.side) ? '#ff9ef0' : '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
+        ctx.fillStyle = view.supplyMode ? '#c8ffd9' : ((view.beam || view.burst) && t.side === (view.beam || view.burst).from.side) ? '#ff9ef0' : '#ffd7d2'; ctx.fillText(f, ce.x, ce.y - size * 0.81);
       }
     }
     if (view.fx) for (const f of view.fx) {
