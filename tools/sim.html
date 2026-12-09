@@ -10,6 +10,11 @@
   const SZ = q.get('size')||'S', UPLV = q.get('upg')||'none', UP = t => { const o = {}; for (const k in IK.UPG) { if (!IK.upgApplies(t, k)) continue; o[k] = UPLV==='max' ? IK.UPG[k].costs.length : UPLV==='mid' ? (({hp:2,atk:2,acc:2,ammo:1})[k]||0) : 0; } return o; };
   const cap = +(q.get('cap')||IK.META.capStart), slots = +(q.get('slots')||IK.META.slotsStart);
   if (q.get('o')) q.get('o').split(',').forEach(kv => { const [k, v] = kv.split(':'); const path = k.split('.'); let o = IK; for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = +v; }); // 例 o=DMG_SCALE:0.5,ENEMY_SCALE:1.3
+  // 連合の上位だけに掛ける検査用の上書き（赤・固有の上位は動かさない）。ecm/eca: 出撃コスト = max(元+1, round(元×ecm+eca))、eam: 武器の攻撃 = round(元の武器の攻撃×eam)。例 ecm=2&eca=0&eam=1.8
+  if (q.get('ecm') != null || q.get('eca') != null || q.get('eam') != null) {
+    const SKIP = ['rail', 'bombard', 'ewar', 'sam'], cm = q.get('ecm') != null ? +q.get('ecm') : 2, ca = q.get('eca') != null ? +q.get('eca') : 1, am = q.get('eam') != null ? +q.get('eam') : IK.ELITE_ATK;
+    for (const b of IK.ELITE_BASES) { const bu = IK.UNITS[b]; if (bu.side !== 'blue' || SKIP.includes(b)) continue; const e = IK.UNITS[IK.ELITE_OF[b]]; e.cost = Math.max(bu.cost + 1, Math.round(bu.cost * cm + ca)); bu.weapons.forEach(w => { IK.WEAPONS[w + 'E'].atk = Math.round(IK.WEAPONS[w].atk * am); }); }
+  }
   if (q.get('bl') != null || q.get('rl') != null) IK.AI_LEVEL = { blue: q.get('bl') != null ? +q.get('bl') : null, red: q.get('rl') != null ? +q.get('rl') : null };   // AIの強さを両軍別に指定
   if (q.get('off')) { IK.AI_OFF = {}; q.get('off').split(',').forEach(k => IK.AI_OFF[k] = 1); }   // 難しいAIの機能を個別に切る
   const lines = []; let allErr = 0;

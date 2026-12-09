@@ -188,7 +188,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     summon: 'mage', summonMax: 3, summonEvery: 3, ward: 0.3 };
 
   // ---- 上位ユニット（各兵科の最大強化を上回る攻撃と防御）。元の部隊から生成する。
-  // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト ×2+1
+  // HP +ELITE_HP（最大強化は +20）／装甲 +2／武器は攻撃 ×ELITE_ATK（最大強化は ×1.4）・命中 +5pt・貫通 +1／弾薬・魔力 +2／回復量 ×1.5／出撃コスト 連合 ×2・王国 ×2+1（v0.16.2: 連合の上位は下級を並べるより弱かったので +1 をやめた。王国は難・極の敵の編成の抽選が変わるので据え置き）
   // 連合軍は 8 兵科（歩兵・機械化・戦車・自走砲・ロケット砲・対空・ヘリ・偵察）、王国軍は全 11 種（v0.9 の大魔導師を足して 12 種）。id は 元のid + 'E'
   IK.ELITE_HP = 24; IK.ELITE_ATK = 1.6;
   IK.ELITE_BASES = ['inf', 'mech', 'tank', 'art', 'mlrs', 'aa', 'heli', 'scout', 'skel', 'guard', 'knight', 'ranger', 'mage', 'healer', 'ballista', 'golem', 'wyvern', 'griffon', 'dragon', 'sniper', 'atinf', 'rail', 'ewar', 'sam', 'wolf', 'catapult', 'mortar', 'commando', 'heavy', 'assassin', 'giant', 'spider', 'sorcerer', 'illusionist', 'pyro', 'bombard'];   // 名前は「次世代」＋元の名前
@@ -200,7 +200,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
       if (!IK.WEAPONS[wid]) IK.WEAPONS[wid] = Object.assign({}, W, { name: W.name + '改', atk: Math.round(W.atk * IK.ELITE_ATK), acc: Math.min(0.95, Math.round((W.acc + 0.05) * 100) / 100), pierce: W.pierce >= 99 ? 99 : W.pierce + 1 });
       return wid;
     });
-    IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + 1,
+    IK.UNITS[id] = Object.assign({}, base, { name: '次世代' + base.name, elite: b, hp: base.hp + IK.ELITE_HP, armor: base.armor + 2, weapons: ws, cost: base.cost * 2 + (base.side === 'blue' ? 0 : 1),
       ammo: base.ammo < 99 ? base.ammo + 2 : base.ammo });
     if (base.fly) IK.UNITS[id].evade = Math.round(((base.evade !== undefined ? base.evade : IK.AIR_EVADE) + 0.05) * 100) / 100;   // 上位の飛行部隊は、元の回避 +5%
     if (base.beam) IK.UNITS[id].beam = Object.assign({}, base.beam, { len: base.beam.len + 1 });   // チャージ武器の上位は、射程が 1 マス長い（溜めの長さは元と同じ。HP と装甲は一般の上位と同じ）。次世代レールガン車だけは下で上書きする
