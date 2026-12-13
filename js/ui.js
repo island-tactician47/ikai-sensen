@@ -190,7 +190,7 @@
       return;
     }
     if (s.winner) { return; }
-    if (busy || player === 'none') { if (player === 'none') btn('ホームへ', '', () => { clearTimeout(timer); UI.home(); }); return; }
+    if (busy || player === 'none') { if (busy) spdBtn(); if (player === 'none') btn('ホームへ', '', () => { clearTimeout(timer); UI.home(); }); return; }   // 敵の行動中は速さだけ切り替えられる
     if (mode === 'moved' || mode === 'sel') {
       for (const w of E.weaponsOf(sel)) btn(w.name + ' 射' + rng(w) + (w.cost === 'ammo' ? ' 弾' + sel.ammo : w.cost === 'mp' ? ' 魔' + sel.mp : ''), w.id === wsel ? 'pri' : '', () => { wsel = w.id; setTargets(sel, sel, true); refresh(); }, !E.usable(sel, w));
     }
@@ -298,6 +298,10 @@
   // 敵の行動範囲（画面だけ）: タップした敵 1 体（threatOne）と、「敵の射程」ボタンでの見えている敵全部の射程（dangerAll）。行動のたびに作り直す
   let threatOne = null, dangerAll = null;
   const dangerOn = () => !!M.get().settings.danger;
+  // 敵ターンの速さ（v0.18、§9t）: AI が動く間の待ち時間と演出を 1/2・1/4 に縮める（画面だけ。結果・保存・リプレイは変わらない）
+  const aiSpd = () => { const v = M.get().settings.aiSpd; return IK.AI_SPEEDS.includes(v) ? v : 1; };
+  const fast = () => (busy && !rp ? aiSpd() : 1);   // いま縮める倍率（自分の手番・リプレイは 1）
+  function spdBtn() { btn('敵ターン 速さ x' + aiSpd(), aiSpd() > 1 ? 'sp on' : 'sp', () => { const g = M.get(), L = IK.AI_SPEEDS; g.settings.aiSpd = L[(L.indexOf(aiSpd()) + 1) % L.length]; M.put(); refresh(); }); }
   function threats() {
     threatOne = null; dangerAll = null;
     if (!s || rp || player !== 'blue' || busy || s.winner) return;
@@ -318,7 +322,7 @@
   // 移動の補間: 状態は先に更新済み。見た目だけ from から現在地へ滑らせる
   function tween(u, from) {
     if (!from || !M.get().settings.anim || (from.q === u.q && from.r === u.r)) return;
-    const a = R.center(from.q, from.r), t0 = performance.now(), dur = 180, ep = epoch;
+    const a = R.center(from.q, from.r), t0 = performance.now(), dur = 180 / fast(), ep = epoch;
     const step = () => {
       if (ep !== epoch) return;
       const k = Math.min(1, (performance.now() - t0) / dur), b = R.unitCenter(u);
@@ -331,12 +335,12 @@
   function showSupply(u, res) {
     if (!res) return;
     ring(u, '#7fd69a'); snd('select');
-    res.targets.forEach((t, i) => { setTimeout(() => { ring(t.unit, '#7fd69a'); pop(t.unit, (t.hp ? '+' + t.hp : '補給') + (t.ammo ? ' 弾' : '') + (t.fuel ? ' 燃' : ''), '#7fd69a'); }, 120 * (i + 1)); });
+    res.targets.forEach((t, i) => { setTimeout(() => { ring(t.unit, '#7fd69a'); pop(t.unit, (t.hp ? '+' + t.hp : '補給') + (t.ammo ? ' 弾' : '') + (t.fuel ? ' 燃' : ''), '#7fd69a'); }, 120 * (i + 1) / fast()); });
   }
   function showAim(u) { ring(u, '#ff3b30'); pop(u, '狙いを定めた！', '#ff6a5a'); snd('boom'); }
   function showBeam(u, res) {
     if (!res) return;
-    const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), a = res.from ? R.center(res.from.q, res.from.r) : R.unitCenter(u), last = res.cells[res.cells.length - 1];
+    const ep = epoch, f = fast(), later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms / f), a = res.from ? R.center(res.from.q, res.from.r) : R.unitCenter(u), last = res.cells[res.cells.length - 1];
     if (last) { const b = R.center(last.q, last.r); fx.push({ kind: 'line', x: a.x, y: a.y, x2: b.x, y2: b.y, color: '#7fe9ff', t0: performance.now(), dur: 450 }); animate(); }
     snd('shot');
     later(300, () => { for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#7fe9ff'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } snd('boom'); });
@@ -345,17 +349,17 @@
     if (!res) return;
     const c = R.center(res.at.q, res.at.r);
     fx.push({ kind: 'ring', x: c.x, y: c.y, color: '#ffb347', t0: performance.now(), dur: 560 }); animate(); snd('shot');
-    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; snd('boom'); for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ffb347'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 320);
+    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; snd('boom'); for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ffb347'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 320 / fast());
   }
   function showBoom(res) {
     if (!res) return;
     const c = R.center(res.at.q, res.at.r);
     fx.push({ kind: 'ring', x: c.x, y: c.y, color: '#ff9a3c', t0: performance.now(), dur: 520 }); animate(); snd('boom');
-    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ff9a3c'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 250);
+    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ff9a3c'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 250 / fast());
   }
   function showAttack(a, t, res) {
     if (!res) return;
-    const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), melee = res.w.melee;
+    const ep = epoch, f = fast(), later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms / f), melee = res.w.melee;
     const col = res.w.pierce >= 99 ? '#c58bff' : melee ? '#ffffff' : '#ffd24a';
     if (!melee) { shot(a, t, col); snd('shot'); } else snd('slash');
     later(melee ? 0 : 200, () => {
@@ -425,7 +429,7 @@
       if (!a) {
         E.endTurn(s);
         if (s.winner) { busy = false; refresh(); checkEnd(); return; }
-        if (player === 'none' || s.side !== player) { refresh(); timer = setTimeout(tick, 300); }
+        if (player === 'none' || s.side !== player) { refresh(); timer = setTimeout(tick, 300 / aiSpd()); }
         else { busy = false; refresh(); autosave(); banner(s.note ? s.note : 'あなたのターン ' + s.turn, s.note ? 1400 : 900); snd('turn'); }
         return;
       }
@@ -437,9 +441,9 @@
       else tween(a.unit, a.from);
       refresh();
       if (a.unit && visibleUnit(a.unit)) { const c = R.unitCenter(a.unit); R.focus(c.x, c.y, false); }   // 広い地図: 動いた敵が画面外ならそこへスクロール
-      timer = setTimeout(tick, a.kind === 'attack' || a.kind === 'beam' || a.kind === 'burst' || a.kind === 'turfire' ? 800 : a.kind === 'aim' ? 700 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40));
+      timer = setTimeout(tick, (a.kind === 'attack' || a.kind === 'beam' || a.kind === 'burst' || a.kind === 'turfire' ? 800 : a.kind === 'aim' ? 700 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40)) / aiSpd());
     };
-    timer = setTimeout(tick, 400);
+    timer = setTimeout(tick, 400 / aiSpd());
   }
 
   // ---- リプレイ（行動ログを新しい戦闘へ再生）

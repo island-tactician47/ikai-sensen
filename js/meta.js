@@ -13,7 +13,7 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true, danger: false }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true, danger: false, aiSpd: 1 }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov'];   // 索敵の強化は廃止（v0.8）
@@ -59,7 +59,7 @@
     for (const m in IK.MISSIONS) for (const d in IK.DIFF) { const n = num(has(tr, m + ':' + d) ? tr[m + ':' + d] : 0); if (n) tro[m + ':' + d] = n; }
     x.trophies = tro;
     const se = x.settings && typeof x.settings === 'object' ? x.settings : {};
-    x.settings = { sound: se.sound !== false, anim: se.anim !== false, music: se.music !== false, danger: se.danger === true };
+    x.settings = { sound: se.sound !== false, anim: se.anim !== false, music: se.music !== false, danger: se.danger === true, aiSpd: IK.AI_SPEEDS.includes(se.aiSpd) ? se.aiSpd : 1 };   // aiSpd: 敵ターンの速さ（v0.18、§9t）
     x.tutorial = x.tutorial === true; x.lastOpts = null;
     const flags = (src, ids) => { const o = {}, s0 = src && typeof src === 'object' ? src : {}; for (const id of ids) if (has(s0, id) && s0[id] === true) o[id] = true; return o; };
     x.camp = flags(x.camp, IK.CAMPAIGN.map(c => c.id)); x.ach = flags(x.ach, IK.ACH.map(a => a.id));

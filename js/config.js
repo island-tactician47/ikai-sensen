@@ -484,6 +484,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.COUNTER_MAX = 0.4;   // 対策を選ぶ割合の上限（選ぶ部隊のうち）
   IK.EB_FIXED = 0;   // 検査用: 0 以外にすると、敵の予算を編成のコストに依らず固定する
   IK.COUNTER = 1;   // 難・極の敵が、自軍の偏りに対策を混ぜる（0 で無効。検査で効果を測るため）
+  IK.AI_SPEEDS = [1, 2, 4];   // 敵ターンの速さ（v0.18、§9t）。設定 settings.aiSpd。画面の待ち時間と演出だけを縮め、戦闘の結果は変わらない
   IK.DIFF = {
     easy:    { name: '易',   enemy: 0.7, boss: 0, mult: 0.5, ai: 0, elite: 0, text: 'こちら有利' },
     normal:  { name: '普通', enemy: 1.0, boss: 0, mult: 1.0, ai: 1, elite: 0, text: '公平' },

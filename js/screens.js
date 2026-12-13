@@ -293,7 +293,7 @@
   S.help = function () {
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>遊び方</b></div><div class="card text">' +
       '<h3>流れ</h3><p>手持ちの部隊から出撃枠に編成して出撃します。戦闘中の生産はありません。勝つと戦勝点がもらえ、強化・解禁・枠の拡大に使います。</p>' +
-      '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。</p>' +
+      '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。敵のターン中は、下の「敵ターン 速さ」ボタンで x1・x2・x4 に切り替えられます（設定の「敵ターンの速さ」と同じ）。</p>' +
       '<h3>武器</h3><p>白兵（射程1）は強い代わりに、命中すると自分も反動を受けます。射撃は射程2〜3、榴弾砲・大弩などは2〜5（多連装弾は2〜4）。近すぎると撃てません。撃たれた側は生き残れば反撃します。</p>' +
       '<h3>索敵</h3><p>暗いマスは視界の外で、敵は見えず狙えません。見失った敵は、最後に見た位置に薄い絵と「?」が残ります（そこを見に行って、いなければ消えます）。見えている敵をタップすると、その敵が次の手番に動ける所（赤い塗り）と撃てる所（赤枠）が出ます。下の「敵の射程」ボタンを押すと、見えている敵全部が撃てるマスを赤い網で表示します（もう一度押すと消えます）。視界は味方で共有。偵察車・ドローンなどが遠くまで見えます。戦車・重戦車・自走砲・ロケット砲の視界は 2 で固定（強化できません）なので、見つけるのは偵察役に任せます。</p>' +
       '<h3>チャージ武器</h3><p>レールガン車などは、攻撃を受けずに3ターンしのぐと撃てます（動いていても溜まります。攻撃を受けると0に戻ります）。撃つと、6方向のどれかへ直線5マスの全部隊に戦車砲4発分（命中99%）。味方も、視界の外にも当たり、山で止まります。「直線を撃つ」で方向のマスをタップし、「発射！」で撃ちます。次世代レールガン車は2ターンで溜まり、次世代戦車砲4発分を撃ちます（直線は5マスのまま）。大臼砲は、射程3〜5の好きなマスに撃ち込みます（中心は戦車砲3発分、周囲1マスは60%、味方も当たる）。動いたあとは撃てません。敵の大魔導師（難・極）も同じ技を使います。溜めた敵は早めに攻撃して、溜めを崩しましょう。</p>' +
@@ -319,7 +319,8 @@
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>設定</b></div><div class="card">' +
       '<div class="row"><span>効果音</span><button id="snd">' + (g.settings.sound ? 'オン' : 'オフ') + '</button></div>' +
       '<div class="row"><span>BGM</span><button id="bgm">' + (g.settings.music ? 'オン' : 'オフ') + '</button></div>' +
-      '<div class="row"><span>移動アニメ</span><button id="anim">' + (g.settings.anim ? 'オン' : 'オフ') + '</button></div></div>' +
+      '<div class="row"><span>移動アニメ</span><button id="anim">' + (g.settings.anim ? 'オン' : 'オフ') + '</button></div>' +
+      '<div class="row"><span>敵ターンの速さ</span><button id="aispd">' + ({ 1: '普通', 2: '速い', 4: 'とても速い' })[g.settings.aiSpd] + '</button></div></div>' +
       '<div class="card"><div class="lbl">引き継ぎコード</div><textarea id="code" rows="4" spellcheck="false"></textarea>' +
       '<div class="row"><button id="exp">書き出す</button><button id="imp">読み込む</button></div><div class="mut" id="msg"></div></div>' +
       '<div class="card"><button class="warn" id="rst">データを初期化</button></div></div>');
@@ -327,6 +328,7 @@
     $('bgm').onclick = () => { g.settings.music = !g.settings.music; M.put(); if (IK.audio) { if (g.settings.music) IK.audio.musicRefresh(); else IK.audio.music('off'); } S.settings(); };
     $('snd').onclick = () => { g.settings.sound = !g.settings.sound; M.put(); S.settings(); if (g.settings.sound && IK.audio) IK.audio.play('select'); };
     $('anim').onclick = () => { g.settings.anim = !g.settings.anim; M.put(); S.settings(); };
+    $('aispd').onclick = () => { const L = IK.AI_SPEEDS; g.settings.aiSpd = L[(L.indexOf(g.settings.aiSpd) + 1) % L.length]; M.put(); S.settings(); };   // 敵ターンの速さ（§9t）。戦闘中は下のボタンでも切り替えられる
     $('exp').onclick = () => { $('code').value = M.exportCode(); $('msg').textContent = 'このコードを保存しておくと、別の端末で読み込めます。'; };
     $('imp').onclick = () => { $('msg').textContent = M.importCode($('code').value) ? '読み込みました。' : '読み込めませんでした（コードが違うか、古い形式です）。'; };
     $('rst').onclick = () => { const b = IK.ui.overlay('<h2>初期化しますか？</h2><p>戦勝点・強化・解禁がすべて消えます。</p><button class="warn" id="y">初期化する</button><button id="n">やめる</button>'); b.querySelector('#y').onclick = () => { M.reset(); IK.ui.closeOverlay(); S.home(); }; b.querySelector('#n').onclick = IK.ui.closeOverlay; };
