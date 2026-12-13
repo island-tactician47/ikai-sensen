@@ -30,7 +30,8 @@
           let score = pv.acc * dmg * unitVal(t);
           if (t.id === flagId && side === 'blue') score *= 1.8;
           if (pv.kill) score += pv.acc * (D(t).cost || 4) * 0.5;
-          if (D(t).hate) score *= D(t).hate;   // ヘイトの高い部隊（次世代電子戦車）は優先して狙われる
+          if (D(t).hate) score *= D(t).hate;
+          if (D(t).rally && E.rallyOn(s) && lv >= 1) score *= 1.3;   // 旗手（鼓舞）は先に倒す   // ヘイトの高い部隊（次世代電子戦車）は優先して狙われる
           if (E.chargeOf(t) && (t.chg || 0) >= E.chargeOf(t).charge - 1) score *= 2.2;   // もうすぐ撃てる敵は、溜めを崩すために優先して撃つ
           if (lv >= 2 && t.hp < t.maxhp) score *= 1 + 0.4 * (1 - t.hp / t.maxhp); // 集中攻撃: 傷ついた敵を優先
           score -= pv.acc * pv.recoil * unitVal(u) * 0.9;
@@ -53,7 +54,7 @@
   const F = k => !(IK.AI_OFF && IK.AI_OFF[k]);   // 既定は有効。IK.AI_ON は既定で切っている機能（expo）を試すとき用
   const maxRange = u => Math.max(...E.weaponsOf(u).map(w => w.rmax));
   const isSpotter = u => D(u).vis >= 4;                                      // 索敵役（偵察車・斥候・ドローン）
-  const fragile = u => !!E.chargeOf(u) || !!D(u).jam || !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
+  const fragile = u => !!E.chargeOf(u) || !!D(u).jam || !!D(u).rally || !!D(u).heal || !!D(u).supplier || maxRange(u) >= 3 || isSpotter(u);      // 守られるべき部隊（砲兵・魔導士・癒し手・索敵役）
   const isArty = u => maxRange(u) >= 4;
   const visFoes = (s, side) => s.units.filter(o => o.side !== side && E.canSee(s, side, o));
 
@@ -175,6 +176,7 @@
     const d = D(u), side = u.side, goal = goalFor(s, u), smart = level(s, side) >= 2, P = AI.persona(s, side);
     if (!goal) return;
     const reach = E.reach(s, u), maxR = maxRange(u);
+    const rallyFr = d.rally && E.rallyOn(s) ? s.units.filter(o => o.side === side && o !== u && !o.dorm && !D(o).decoy && (D(o).weapons || []).length) : null;
     // 難しいAIの材料: 見えている敵・記憶した敵・味方の前線・今見えている範囲
     const foes = smart ? visFoes(s, side) : [], known = smart ? foes.concat(ghosts(s, side)) : [];
     const vis0 = smart ? E.visSet(s, side) : null, friends = smart ? s.units.filter(o => o.side === side && o !== u) : [];
@@ -186,6 +188,7 @@
       const [q, r] = k.split(',').map(Number), p = { q, r };
       let score = (spotNear ? -0.15 : -1) * (P ? P.dist : 1) * H.dist(p, goal) + E.coverOf(s, u, q, r) * 0.5 * (P ? P.def : 1) + E.arand(s) * 0.05;
       if (maxR > 1 && !d.heal) score += Math.min(H.dist(p, goal), maxR + 1) === maxR ? 1 : 0; // 射程ぎりぎりを好む
+      if (rallyFr) { let n = 0; for (const o of rallyFr) if (E.unitDist(o, o, { type: u.type, q, r }) <= IK.RALLY_R) n++; score += 0.7 * Math.min(4, n) + (H.dist(p, goal) <= 1 ? -1.5 : 0); }   // 旗手: 味方の多い所（鼓舞の範囲）に立ち、敵には張り付かない
       if (smart && beamDanger(s, side, p)) score -= 4;   // 溜め中の敵の直線上は避ける
       if (smart) {
         // 実際の脅威（ZOC・占有込みの到達範囲）が大きい場所は避ける。弱った部隊・脆い部隊ほど強く

@@ -173,6 +173,11 @@
       if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
         if (view.zoc && view.zoc.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,90,80,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,130,120,.9)'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); } }
     }
+    if (E.rallyOn(s)) {   // 旗手の鼓舞（§9y）: 見えている旗手の周囲 IK.RALLY_R マスを金の点線の網で
+      const seen = new Set();
+      for (const u of s.units) if (IK.UNITS[u.type].rally && !u.dorm && !(view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u))) for (const c of H.ring(u, 0, IK.RALLY_R)) seen.add(H.key(c.q, c.r));
+      for (const k of seen) { const [q, r] = k.split(',').map(Number); if (!H.inMap(q, r) || !s.tiles[k]) continue; const ce = R.center(q, r); hexPath(ce.x, ce.y, size * 0.84); ctx.fillStyle = 'rgba(255,207,74,.07)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,207,74,.5)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]); }
+    }
     // 本陣と占領地点
     { const ce = R.center(s.hq.q, s.hq.r);
       hexPath(ce.x, ce.y, size * 0.92); ctx.lineWidth = 3; ctx.strokeStyle = '#7fb2ff'; ctx.stroke();

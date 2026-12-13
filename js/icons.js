@@ -439,6 +439,13 @@
     c.beginPath(); c.moveTo(-0.55, 0.85); c.lineTo(-0.4, -0.4); c.lineTo(0, -0.85); c.lineTo(0.4, -0.4); c.lineTo(0.55, 0.85); c.closePath(); c.fill();
     c.fillStyle = k; c.fillRect(-0.2, -0.4, 0.4, 0.14); c.beginPath(); c.moveTo(-0.8, 0.5); c.lineTo(-0.6, -0.2); c.lineTo(-0.5, 0.5); c.closePath(); c.fill(); c.beginPath(); c.moveTo(0.8, 0.5); c.lineTo(0.6, -0.2); c.lineTo(0.5, 0.5); c.closePath(); c.fill();
   };
+  ICONS.banner = (c, k) => {   // 旗手: 兵士と高い旗竿・はためく旗
+    c.beginPath(); c.arc(-0.3, -0.4, 0.2, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(-0.58, -0.15); c.lineTo(-0.02, -0.15); c.lineTo(0.05, 0.4); c.lineTo(-0.65, 0.4); c.closePath(); c.fill();
+    c.fillRect(-0.58, 0.35, 0.18, 0.52); c.fillRect(-0.24, 0.35, 0.18, 0.52);
+    c.fillRect(0.12, -0.98, 0.08, 1.85); c.beginPath(); c.moveTo(0.2, -0.95); c.quadraticCurveTo(0.55, -1.0, 0.92, -0.82); c.quadraticCurveTo(0.6, -0.62, 0.92, -0.42); c.quadraticCurveTo(0.55, -0.5, 0.2, -0.42); c.closePath(); c.fill();
+    c.fillStyle = k; c.beginPath(); c.arc(0.52, -0.68, 0.09, 0, 7); c.fill(); c.fillRect(-0.4, -0.42, 0.06, 0.05);
+  };
   ICONS.giant = (c, k) => {   // 巨人: 大きな体と棍棒
     c.beginPath(); c.arc(0, -0.5, 0.3, 0, 7); c.fill(); c.fillRect(-0.55, -0.2, 1.1, 0.8); c.fillRect(-0.4, 0.55, 0.3, 0.35); c.fillRect(0.1, 0.55, 0.3, 0.35);
     c.save(); c.translate(0.7, 0.1); c.rotate(0.4); c.fillRect(-0.12, -0.9, 0.24, 1.3); c.restore(); c.fillStyle = k; c.fillRect(-0.2, -0.55, 0.12, 0.1); c.fillRect(0.08, -0.55, 0.12, 0.1);

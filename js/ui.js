@@ -112,6 +112,8 @@
     if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
     if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
     if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
+    if (d.rally) feat.push('鼓舞：周囲' + IK.RALLY_R + 'マスの味方の攻撃・反撃+' + Math.round(d.rally * 100) + '%（重ならない）。倒すと消える');
+    if (E.rallyOf(s, u)) feat.push('<b style="color:#ffcf4a">鼓舞中：攻撃・反撃+' + Math.round(E.rallyOf(s, u) * 100) + '%</b>');
     if (d.heads) feat.push('首' + u.heads + '/' + d.heads + '本（切れた分だけ攻撃力低下。2ターンで1本再生）'); if (d.summonEvery) feat.push(d.summonEvery + 'ターンごとに召喚');
     if (d.rescue) feat.push(u.strand ? '孤立中：地上部隊が隣でターンを終えると合流（それまで動けず、敵からは見えない）' : '合流済み：本陣（周囲1マスも可）でターンを終えれば作戦成功');
     if (d.phase2) feat.push('HP半分で強化'); if (u.atkMul > 1.001) feat.push('攻撃+' + Math.round((u.atkMul - 1) * 100) + '%'); if (u.accAdd > 0.001) feat.push('命中+' + Math.round(u.accAdd * 100) + '%');
@@ -309,8 +311,8 @@
     const w = ws.find(x => x.id === wsel); targets = tw[wsel] || []; forecast = {};
     for (const t of targets) {
       const pv = E.preview(s, u, pos, t, w);
-      let txt = (pv.weak ? '弱点! ' : '') + (pv.flank ? '包囲+' + Math.round(pv.flank * IK.FLANK.per * 100) + '% ' : '') + Math.round(pv.acc * 100) + '%' + (E.spotted(s, w, u, t) ? '(観測)' : '') + ' -' + Math.min(pv.dmg, t.hp);
-      if (pv.counter) txt += ' 反撃-' + pv.counter.dmg + (pv.counter.flank ? '(包囲)' : '');
+      let txt = (pv.weak ? '弱点! ' : '') + (pv.flank ? '包囲+' + Math.round(pv.flank * IK.FLANK.per * 100) + '% ' : '') + (pv.rally ? '鼓舞+' + Math.round(pv.rally * 100) + '% ' : '') + Math.round(pv.acc * 100) + '%' + (E.spotted(s, w, u, t) ? '(観測)' : '') + ' -' + Math.min(pv.dmg, t.hp);
+      if (pv.counter) txt += ' 反撃-' + pv.counter.dmg + (pv.counter.flank ? '(包囲)' : '') + (pv.counter.rally ? '(鼓舞)' : '');
       if (pv.recoil) txt += ' 反動-' + pv.recoil;
       forecast[t.id] = txt;
     }
@@ -399,6 +401,7 @@
       pop(t, res.hit ? '-' + res.dmg : 'MISS', res.hit ? '#ffd24a' : '#cfd5e2');
       if (res.weak) pop(t, '弱点!', '#ffe14a', 28);
       if (res.flank) pop(t, '包囲!', '#ffb347', -28);
+      if (res.rally && a.side === 'red') pop(a, '鼓舞!', '#ffcf4a', -28);
     });
     if (res.recoil) later(500, () => pop(a, '反動-' + res.recoil, '#ffa84a'));
     if (res.counter) {

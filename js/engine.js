@@ -235,6 +235,13 @@
     }
     return out;
   };
+  // 鼓舞（v0.21、§9y）: a の周囲 IK.RALLY_R マス以内に、a の味方の旗手（a 自身を除く。待機中でない）がいれば、その倍率（重ならない、最大の 1 つ）。新しく始めた戦闘だけ（s.opts.rally）
+  E.rallyOn = s => !!(s.opts && s.opts.rally);
+  E.rallyOf = function (s, a) {
+    if (!a || !E.rallyOn(s)) return 0; let v = 0;
+    for (const o of s.units) if (o.side === a.side && o.id !== a.id && o.hp > 0 && !o.dorm && D(o).rally && D(o).rally > v && E.unitDist(o, o, a) <= IK.RALLY_R) v = D(o).rally;
+    return v;
+  };
   E.flankMul = (s, a, t) => 1 + (IK.FLANK ? IK.FLANK.per : 0) * E.flankers(s, a, t).length;
   // area=true: 直線・着弾点・砲塔・自爆（包囲を数えない）
   E.dmgCalc = function (s, w, a, aHp, t, area) {
@@ -251,7 +258,7 @@
       if (d >= w.rmin && d <= w.rmax) v *= td.weakMul;
     }
     for (const o of s.units) if (o !== t && o.side === t.side && D(o).ward && H.dist(o, t) <= 2) { v *= 1 - D(o).ward; break; }
-    if (!area) v *= E.flankMul(s, a, t);
+    if (!area) v *= E.flankMul(s, a, t) * (1 + E.rallyOf(s, a));
     return Math.max(1, Math.round(v));
   };
   E.weakHit = function (w, a, t) {
@@ -273,11 +280,11 @@
   };
   // 予想（乱数なし）。a は（現在地の）pos から t を w で撃つ
   E.preview = function (s, a, pos, t, w) {
-    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), flank: E.flankers(s, a, t).length, counter: null };
+    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), flank: E.flankers(s, a, t).length, rally: E.rallyOf(s, a), counter: null };
     if (!pv.kill) {
       const t2 = Object.assign({}, t, { hp: t.hp - dmg }); E.cutHeads(t2); // 被弾後の首の数・HP半分の強化を反映する
       const cw = E.counterWeapon(s, t2, a, pos, t2.hp);
-      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd), flank: E.flankers(s, t2, a).length }; }
+      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd), flank: E.flankers(s, t2, a).length, rally: E.rallyOf(s, t2) }; }
     }
     return pv;
   };
@@ -521,7 +528,7 @@
     const res = { w, hit: E.rand(s) < E.accOf(s, w, a, t), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
     spend(a, w);
     if (res.hit) {
-      res.weak = E.weakHit(w, a, t); res.flank = E.flankers(s, a, t).length;
+      res.weak = E.weakHit(w, a, t); res.flank = E.flankers(s, a, t).length; res.rally = E.rallyOf(s, a);
       res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg;
       if (t.hp > 0) E.turHitBy(w, a, t);
       res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil;
@@ -719,7 +726,7 @@
   E.serialize = s => JSON.stringify(s, (k, v) => (k === '_vis' ? undefined : v));
   E.restore = s => JSON.parse(s);
   // 行動ログを新しい戦闘へ再生する（opts は IK.battle.create の引数）
-  E.replayOpts = o => Object.assign({}, o, { flank: o && o.flank ? 1 : 0 });   // 包囲の前（v0.18 まで）の戦闘は、包囲なしで再生する
+  E.replayOpts = o => Object.assign({}, o, { flank: o && o.flank ? 1 : 0, rally: o && o.rally ? 1 : 0 });   // 包囲の前（v0.18 まで）・旗手の前（v0.20.1 まで）の戦闘は、それなしで再生する
   E.replayTo = function (log, opts, n) {
     const s = IK.battle.create(E.replayOpts(opts)); s.log = [];
     for (let i = 0; i < Math.min(n === undefined ? log.length : n, log.length); i++) E.applyLog(s, log[i]);

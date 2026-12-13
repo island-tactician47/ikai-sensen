@@ -56,6 +56,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     dronegun: { name: '小型銃',   rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     // 王国軍
     bone:     { name: '骨剣',     rmin: 1, rmax: 1, atk: 4, acc: 0.80, pierce: 0, recoil: 0.25, melee: true },
+    flagspear:{ name: '旗槍',     rmin: 1, rmax: 1, atk: 4, acc: 0.80, pierce: 0, recoil: 0.25, melee: true },
     sword:    { name: '長剣',     rmin: 1, rmax: 1, atk: 6, acc: 0.85, pierce: 0, recoil: 0.25, melee: true },
     bow:      { name: '騎射',     rmin: 2, rmax: 3, atk: 3, acc: 0.65, pierce: 1, cost: 'ammo' },
     shortbow: { name: '短弓',     rmin: 2, rmax: 3, atk: 2, acc: 0.65, pierce: 0 },
@@ -139,6 +140,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     healer:{ side: 'red', name: '癒し手',   kind: 'foot', vis: 2, hp: 14,  mov: 3, armor: 0, weapons: ['staff'], ammo: 99, fuel: 99, heal: 6, cost: 2, front: 0 },
     wolf:  { side: 'red', name: '狼騎兵',   kind: 'mon',  vis: 3, hp: 18, mov: 7, armor: 0, weapons: ['fang'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     catapult:{ side: 'red', name: '投石器', kind: 'mon',  vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['stone', 'dagger'], ammo: 3, fuel: 99, cost: 4, front: 0 },
+    banner:{ side: 'red', name: '旗手',     kind: 'foot', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['flagspear'], ammo: 99, fuel: 99, cost: 2, front: 1, rally: 0.2 },   // 鼓舞（v0.21、§9y）: 周囲 IK.RALLY_R マスの味方の通常攻撃・反撃 +rally（重ならない）
     assassin:{ side: 'red', name: '暗殺者', kind: 'foot', vis: 3, hp: 10, mov: 5, armor: 0, weapons: ['stab'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     pyro:  { side: 'red', name: '爆裂魔導士', kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, burst: { charge: 3, rmin: 3, rmax: 4, weapon: 'blastbolt' } },   // 着弾点指定のチャージ武器（難・極のみ）
     sorcerer:{ side: 'red', name: '大魔導師', kind: 'foot', vis: 3, hp: 14, mov: 2, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, beam: { len: 5, charge: 3, weapon: 'sorcbeam' } },
@@ -499,6 +501,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   // 連戦モード: 戦闘を勝ち進む。部隊は消耗したまま次へ。戦闘のあとに報酬を 3 択で選ぶ。負けるか、あきらめると終了し、勝った数に応じた戦勝点が入る
   IK.RUN = { heal: 0.4, maxStage: 30, diffs: ['easy', 'normal', 'normal', 'hard', 'hard', 'extreme'], ptsA: 4, ptsB: 0.6,
     rewards: { heal: '全軍修理', recruit: '増援', hp: '訓練', atk: '兵器改良', acc: '照準調整', revive: '復員' } };
+  IK.RALLY_R = 2;   // 旗手の鼓舞（v0.21、§9y）が届く距離。新しく始めた戦闘だけ（s.opts.rally）
   IK.FLANK = { per: 0.15, max: 2 };   // 包囲（v0.19、§9u）: 標的の隣に攻撃側以外の味方（武器を持つ部隊）が 1 体いるごとに与えるダメージ +per、max 体まで。通常の攻撃と反撃だけ（直線・着弾点・砲塔・自爆は除く）。敵味方とも。null で無効
   IK.DMG_SCALE = 1.0;      // 全ダメージの倍率（HP を2倍にして表示の刻みを細かくした。1戦の長さの調整に使う）
   IK.STAGE_ENEMY_MUL = 0.85;   // キャンペーンの敵の数の倍率（シミュで調整）
@@ -518,8 +521,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     { name: '均衡',     w: {} },
     { name: '砲兵多め', w: { ballista: 3, mage: 3, skel: 0.7 } },
     { name: '航空特化', w: { wyvern: 3, griffon: 3, dragon: 2, skel: 0.5, guard: 0.3 } },
-    { name: '物量',     w: { skel: 4, ranger: 1.5, guard: 0.5, golem: 0.2, dragon: 0.2 } },
-    { name: '重装',     w: { guard: 3, golem: 3, knight: 2, skel: 0.7, wyvern: 0.4 } },
+    { name: '物量',     w: { banner: 2, skel: 4, ranger: 1.5, guard: 0.5, golem: 0.2, dragon: 0.2 } },
+    { name: '重装',     w: { banner: 2, guard: 3, golem: 3, knight: 2, skel: 0.7, wyvern: 0.4 } },
     { name: '機動',     w: { wolf: 3, knight: 2, griffon: 2, wyvern: 2, guard: 0.3, golem: 0.2, ballista: 0.5 } },
     { name: '攻城',     w: { catapult: 3, ballista: 2.5, mage: 2, golem: 1.5, skel: 0.7, wyvern: 0.5 } },
     { name: '奇襲',     w: { assassin: 3, spider: 3, wolf: 2, ranger: 1.5, guard: 0.3, golem: 0.3 } },
