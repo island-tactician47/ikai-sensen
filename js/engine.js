@@ -40,7 +40,7 @@
   E.phase2 = u => !!(D(u).phase2 && u.hp <= u.maxhp / 2);
   // 戦場イベントの補正はここに集約する（予想・実際・AI がすべて同じ値を使う）
   const evOf = s => (s.opts && s.opts.event) || 'none';
-  E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0) - (evOf(s) === 'rain' && !D(u).fly ? 1 : 0) + (!D(u).fly ? ((cmdOf(s, u) || {}).mov || 0) : 0));
+  E.movOf = (s, u) => u.strand ? 0 : Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0) - (evOf(s) === 'rain' && !D(u).fly ? 1 : 0) + (!D(u).fly ? ((cmdOf(s, u) || {}).mov || 0) : 0));
   const cmdOf = (s, u) => (u.side === 'blue' && s.opts && s.opts.cmd && IK.COMMANDERS[s.opts.cmd]) || null;   // 指揮官（自軍だけ）
   // 観測射撃: 同じ側の観測役（spotter）の視界に標的がいるか。標的が分かるときだけ（表示用の標的なしの呼び出しでは数えない）
   E.spotted = (s, w, a, t) => {
@@ -193,6 +193,7 @@
   };
   E.canSee = function (s, side, u) {
     if (!IK.FOG || u.side === side) return true;
+    if (u.strand) return false;   // 救出: 合流するまでの孤立部隊は、敵から見えない（§9w）
     const v = E.visSet(s, side);
     let inView = false;
     for (const c of E.cells(u)) if (v.has(H.key(c.q, c.r))) { inView = true; break; }
@@ -570,13 +571,14 @@
   const onPoint = (u, p) => E.cells(u).some(c => c.q === p.q && c.r === p.r);
   E.checkWin = function (s) {
     if (s.winner) return s.winner;
-    const m = s.mission, blue = s.units.filter(u => u.side === 'blue' && !D(u).decoy), red = s.units.filter(u => u.side === 'red');
+    const m = s.mission, blue = s.units.filter(u => u.side === 'blue' && !D(u).decoy && !u.strand), red = s.units.filter(u => u.side === 'red');   // 合流前の孤立部隊は戦力に数えない
     // 反動などの相打ちでは、ミッションの達成を全滅より先に見る（最後の1体が敵の最後の1体を倒して倒れても勝ち）
     if (m.type === 'capture' && m.points.every(p => p.owner === 'blue')) finish(s, 'blue', 'mission');
     else if (m.type === 'annihilate' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
     else if (IK.MISSIONS[m.type].flag && s.flagDead) finish(s, 'blue', 'mission');
     else if (IK.MISSIONS[m.type].hold && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
     if (!s.winner && m.type === 'escort' && !E.get(s, m.convoyId)) finish(s, 'red', 'convoy');
+    if (!s.winner && m.type === 'rescue' && !E.get(s, m.survId)) finish(s, 'red', 'survivor');
     if (!s.winner && m.type === 'holdout' && m.points.every(p => p.owner === 'red')) finish(s, 'red', 'forts');
     if (!s.winner && m.type === 'escape' && blue.length + (s.escaped || 0) < m.need) finish(s, 'red', 'wipe');
     if (!s.winner && !blue.length) finish(s, 'red', 'wipe');
@@ -596,6 +598,11 @@
         for (const u of s.units.filter(x => x.side === 'blue' && !D(x).decoy && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
         if ((s.escaped || 0) >= m.need) finish(s, 'blue', 'mission');
       } else if (m.type === 'raid' && s.units.some(u => u.side === 'blue' && grounded(u) && onPoint(u, m.target))) finish(s, 'blue', 'mission');
+      else if (m.type === 'rescue') {   // 救出（§9w）: 地上部隊が隣でターンを終えると合流。合流した孤立部隊が本陣（周囲 1 マスも可）でターンを終えれば勝ち
+        const c = E.get(s, m.survId);
+        if (c && c.strand && s.units.some(u => u !== c && u.side === 'blue' && grounded(u) && !D(u).rescue && E.cells(u).some(p => H.dist(p, c) <= 1))) { c.strand = 0; m.met = s.turn; s._vis = null; }
+        else if (c && !c.strand && H.dist(c, s.hq) <= 1) finish(s, 'blue', 'mission');
+      }
     }
   };
   E.resign = function (s) { if (s.winner) return; log(s, ['r']); finish(s, 'red', 'resign'); };
@@ -611,6 +618,9 @@
     else if (IK.MISSIONS[m.type].hold) mp = Math.min(1, (s.turn - 1) / m.turns);
     else if (m.type === 'escort') { const c = E.get(s, m.convoyId); mp = c ? 1 - Math.min(...m.exit.map(p => H.dist(c, p))) / Math.max(1, H.dist(s.hq, m.exit[0])) : 0; }
     else if (m.type === 'escape') mp = Math.min(1, (s.escaped || 0) / m.need);
+    else if (m.type === 'rescue') { const c = E.get(s, m.survId), d0 = Math.max(1, m.d0 || 1);
+      if (c && c.strand) { const g = s.units.filter(u => u.side === 'blue' && grounded(u) && !D(u).rescue); mp = g.length ? 0.4 * Math.max(0, 1 - (Math.min(...g.map(u => H.dist(u, c))) - 1) / d0) : 0; }
+      else if (c) mp = 0.5 + 0.5 * Math.max(0, 1 - (H.dist(c, s.hq) - 1) / d0); }
     else if (m.type === 'raid') { const g = s.units.filter(u => u.side === 'blue' && grounded(u)); mp = g.length ? 1 - Math.min(...g.map(u => H.dist(u, m.target))) / Math.max(1, H.dist(s.hq, m.target)) : 0; }
     return Math.max(kill, mp);
   };
@@ -667,7 +677,7 @@
     for (const u of s.units) {
       if (u.side !== side) continue;
       const d = D(u);
-      u.done = false; u.moved = false; u.from = null; u.abUndo = null;
+      u.done = !!u.strand; u.moved = false; u.from = null; u.abUndo = null;   // 合流前の孤立部隊は動かない
       if (u.tur) for (const T of u.tur) { if (T.hurt) T.hurt = 0; else T.chg = Math.min(T.chg + 1, d.turrets[0].charge); }   // 砲塔の溜め
       if (E.chargeOf(u)) { if (u.hurt) u.hurt = 0; else u.chg = Math.min((u.chg || 0) + 1, E.chargeOf(u).charge); }   // 攻撃を受けなかったターンは、溜めが 1 増える
       if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める

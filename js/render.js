@@ -190,6 +190,10 @@
       const p = s.mission.target, ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.92); ctx.fillStyle = 'rgba(255,90,80,.2)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ff6a5a'; ctx.stroke();
       ctx.fillStyle = '#ff9d92'; ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('司', ce.x, ce.y + size * 0.18);
     }
+    if (s.mission.type === 'rescue') {   // 救出（§9w）: 合流したら、連れ帰る先（本陣と周囲 1 マス）を金の点線で
+      const c = E.get(s, s.mission.survId);
+      if (c && !c.strand) for (const p of H.ring(s.hq, 0, 1)) { if (!H.inMap(p.q, p.r)) continue; const ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.9); ctx.fillStyle = 'rgba(255,207,74,.14)'; ctx.fill(); ctx.lineWidth = 2; ctx.setLineDash([5, 3]); ctx.strokeStyle = '#ffcf4a'; ctx.stroke(); ctx.setLineDash([]); }
+    }
     if (view.beam) for (let dir = 0; dir < 6; dir++) {   // チャージ武器: 6 方向の直線（選んだ方向は濃く）
       const pick = view.beam.dir === dir;
       for (const c of E.beamCells(s, view.beam.from, dir)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = pick ? 'rgba(120,230,255,.45)' : 'rgba(120,230,255,.16)'; ctx.fill(); ctx.strokeStyle = pick ? '#7fe9ff' : 'rgba(120,230,255,.45)'; ctx.lineWidth = pick ? 2 : 1; ctx.stroke(); }
@@ -242,6 +246,10 @@
         ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(ce.x - tw2 / 2, ce.y - rad - size * 0.6, tw2, size * 0.46); ctx.fillStyle = '#7fe9ff'; ctx.fillText(tx, ce.x, ce.y - rad - size * 0.24);
       }
       IK.icons.draw(ctx, u.type, ce.x, ce.y - size * 0.06, rad * 0.76, col);
+      if (d.rescue) {   // 孤立部隊の札: 合流前は「救」、合流後は「帰」
+        const bx = ce.x + rad * 0.72, by = ce.y - rad * 0.72; ctx.save(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(bx, by, size * 0.28, 0, 7); ctx.fillStyle = '#ffcf4a'; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.font = 'bold ' + (size * 0.36) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#2a1d00'; ctx.fillText(u.strand ? '救' : '帰', bx, by + size * 0.13); ctx.restore();
+      }
       if (d.weak && view.sel && view.sel.side !== u.side) { const wc = R.center(u.q + d.weak[0], u.r + d.weak[1]); ctx.beginPath(); ctx.arc(wc.x, wc.y, size * 0.2, 0, 7); ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
       const frac = Math.max(0, u.hp / u.maxhp), bw = size * (big ? 1.6 : 1), by = ce.y + rad * 0.78;
       ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(ce.x - bw / 2, by, bw, size * 0.2);

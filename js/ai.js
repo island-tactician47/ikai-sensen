@@ -129,6 +129,7 @@
         const hl = s.units.filter(o => o.side === 'red' && D(o).heal && o !== u);
         if (hl.length) return nearest(hl);
       }
+      if (m.type === 'rescue') { const c = E.get(s, m.survId); if (c && !c.strand && E.canSee(s, side, c) && H.dist(u, c) <= 8) return c; }   // 救出: 合流した孤立部隊を追う
       if (m.type === 'capture' && grounded(u) && !d.boss) { // 奪われた砦を取り返す
         const lost = m.points.filter(p => p.owner === 'blue');
         if (lost.length && (!seen.length || H.dist(u, nearest(lost)) <= 4)) return nearest(lost);
@@ -149,6 +150,12 @@
       const need = s.units.filter(o => o.side === side && o !== u && !D(o).supplier && (o.hp < o.maxhp || (D(o).ammo < 99 && o.ammo < E.maxAmmo(o)) || (D(o).fuel < 99 && o.fuel < E.maxFuel(o))));
       const g = nearest(need.length ? need : s.units.filter(o => o.side === side && o !== u && !D(o).supplier));
       if (g) return g;
+    }
+    if (m.type === 'rescue') {   // 救出（§9w）: 地上部隊は孤立部隊へ。合流したら孤立部隊は本陣へ、ほかは近くの敵を払いながら付き添う
+      const c = E.get(s, m.survId);
+      if (c && u === c) return H.dist(c, s.hq) <= 1 ? null : s.hq;
+      if (c && c.strand && grounded(u)) { const f = seen.filter(o => H.dist(u, o) <= 3); return f.length ? nearest(f) : c; }
+      if (c && !c.strand) { const f = seen.filter(o => H.dist(c, o) <= 5); return f.length ? nearest(f) : (H.dist(u, c) <= 2 ? s.hq : c); }
     }
     if (m.exit && (m.type === 'escape' || d.convoy)) { const ex = m.exit.slice().sort((a, b) => H.dist(u, a) - H.dist(u, b))[0]; if (d.convoy && s.turn < 9 && seen.some(o => H.dist(u, o) <= 3)) return null; return ex; }   // 脱出は全員が出口へ。輸送隊も出口へ（近くに敵が見えるときは待つ）
     if (m.type === 'escort') { if (seen.length) return nearest(seen); const ex = m.exit.slice().sort((a, b) => H.dist(u, a) - H.dist(u, b))[0]; return H.dist(u, ex) <= 3 ? null : ex; }   // 出口の近くでは立ちふさがらない   // 護衛の部隊: 敵を払いながら出口の方へ

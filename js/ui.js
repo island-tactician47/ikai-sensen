@@ -85,6 +85,7 @@
     if (d.noTank) feat.push('山に入れない'); if (d.noBridge) feat.push('橋を渡れない（重量級）'); if (d.boss) feat.push('ボス'); if (d.flagship && !d.boss) feat.push('旗艦');
     if (d.weak) feat.push('弱点（黄点）に射程が届くと×' + d.weakMul); if (d.summon) feat.push('毎ターン' + IK.UNITS[d.summon].name + 'を呼ぶ'); if (d.ward) feat.push('周囲2マスの味方の被ダメージ-' + Math.round(d.ward * 100) + '%');
     if (d.heads) feat.push('首' + u.heads + '/' + d.heads + '本（切れた分だけ攻撃力低下。2ターンで1本再生）'); if (d.summonEvery) feat.push(d.summonEvery + 'ターンごとに召喚');
+    if (d.rescue) feat.push(u.strand ? '孤立中：地上部隊が隣でターンを終えると合流（それまで動けず、敵からは見えない）' : '合流済み：本陣（周囲1マスも可）でターンを終えれば作戦成功');
     if (d.phase2) feat.push('HP半分で強化'); if (u.atkMul > 1.001) feat.push('攻撃+' + Math.round((u.atkMul - 1) * 100) + '%'); if (u.accAdd > 0.001) feat.push('命中+' + Math.round(u.accAdd * 100) + '%');
     return '<div class="t" style="color:' + (u.side === 'blue' ? '#8db7ff' : '#ff9d92') + '">' + d.name + '</div><div>' + t.join('　') + '</div><div class="sub">移動' + E.movOf(s, u) + '　視界' + E.visOf(s, u) + '　装甲' + d.armor + (feat.length ? '　' + feat.join('・') : '') + '<br>' + E.weaponsOf(u).map(w => wDesc(w, u)).join('<br>') + '</div>';
   }
@@ -94,6 +95,7 @@
     if (m.type === 'annihilate') { const n = s.units.filter(u => u.side === 'red' && E.canSee(s, 'blue', u)).length; return '撃破 ' + s.stats.deadN.red + '（視界内の敵 ' + n + '）'; }
     if (IK.MISSIONS[m.type].flag) { const f = E.get(s, m.flagId); return f && (player === 'none' || E.canSee(s, 'blue', f)) ? '旗艦HP ' + f.hp + '/' + f.maxhp : '旗艦：未発見'; }
     if (m.type === 'escort') { const c = E.get(s, m.convoyId); return (c ? '輸送隊HP ' + c.hp + '/' + c.maxhp + '・出口まで' + Math.min(...m.exit.map(p => H.dist(c, p))) + 'マス' : '輸送隊：全滅') + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T'; }
+    if (m.type === 'rescue') { const c = E.get(s, m.survId); return (!c ? '孤立部隊：全滅' : c.strand ? '孤立部隊まで' + Math.min(99, ...s.units.filter(u => u.side === 'blue' && !D(u).fly && !D(u).rescue && !D(u).decoy).map(u => Math.max(0, H.dist(u, c) - 1))) + 'マス' : '合流！ 本陣まで' + Math.max(0, H.dist(c, s.hq) - 1) + 'マス・HP ' + c.hp + '/' + c.maxhp) + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T'; }
     if (m.type === 'escape') return '脱出 ' + (s.escaped || 0) + '/' + m.need + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
     if (m.type === 'raid') return '敵司令部まで' + Math.min(99, ...s.units.filter(u => u.side === 'blue' && !D(u).fly).map(u => H.dist(u, m.target))) + 'マス・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
     if (m.type === 'holdout') return '拠点 ' + m.points.filter(p => p.owner === 'blue').length + '/' + m.points.length + '・残り' + Math.max(0, m.turns - s.turn + 1) + 'T';
@@ -104,7 +106,7 @@
   function resultText() {
     const r = s.reason, w = s.winner === 'blue';
     if (w) return r === 'survive' ? '防衛成功' : '作戦成功';
-    return { hq: '本陣を占領された', wipe: '部隊が全滅', timeout: 'ターン切れ', resign: '投了', convoy: '輸送隊が全滅', forts: '拠点をすべて奪われた' }[r] || '敗北';
+    return { hq: '本陣を占領された', wipe: '部隊が全滅', timeout: 'ターン切れ', resign: '投了', convoy: '輸送隊が全滅', survivor: '孤立部隊が倒れた', forts: '拠点をすべて奪われた' }[r] || '敗北';
   }
   function info() {
     const el = $('info');
@@ -416,10 +418,10 @@
 
   // ---- ターン進行
   function endPlayerTurn() {
-    deselect(); const before = s.units.filter(u => u.side === 'red').length;
+    deselect(); const before = s.units.filter(u => u.side === 'red').length, sv = s.mission.type === 'rescue' ? E.get(s, s.mission.survId) : null, wasStrand = !!(sv && sv.strand);
     E.endTurn(s); refresh(); autosave();
     if (checkEnd()) return;
-    snd('turn'); banner('敵のターン', 900);
+    snd('turn'); banner(wasStrand && !sv.strand ? '孤立部隊と合流！ 本陣へ連れ帰れ' : '敵のターン', wasStrand && !sv.strand ? 1400 : 900);
     if (s.units.filter(u => u.side === 'red').length > before && IK.MISSIONS[s.mission.type].hold) banner('敵の増援！', 1200);
     aiRun();
   }

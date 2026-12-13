@@ -110,7 +110,7 @@
       }
     });
     $('go').onclick = () => {
-      const typed = homeSeed, seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), ml = IK.missionsFor(g.diff), m = g.mission === 'random' ? ml[seed % ml.length] : g.mission;
+      const typed = homeSeed, seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), ml = IK.missionsFor(g.diff, true), m = g.mission === 'random' ? ml[seed % ml.length] : g.mission;
       if (!ml.includes(m)) { IK.ui.overlay('<h2>ボス討伐は難・極のみ</h2><p>難易度を「難」か「極」にしてください。</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = IK.ui.closeOverlay; return; }
       IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckFor(g.map === 'random' ? g.size : 'S'), hc: g.hc.slice(), cmd: g.cmd !== 'none' ? g.cmd : undefined }, true);
     };
@@ -309,7 +309,7 @@
       '<h3>観測射撃</h3><p>偵察車・ドローン・特殊部隊は「観測役」。その視界の中の標的には、砲・狙撃銃・ロケットの命中が上がります（予想に「観測」と出ます）。観測役が前に出て、砲兵が後ろから撃つ使い方が活きます。</p>' +
       '<h3>戦場イベント</h3><p>濃霧：全部隊の視界が1減る。嵐：飛行部隊は命中が下がり、移動も1減る。増援：3ターン目に敵の増援が来る。</p>' +
       '<h3>日替わり・連戦</h3><p>日替わり：日付で条件（ミッション・イベント・編成）が決まる、全員同じ挑戦です。強化なしの固定編成で戦い、1日1回、初めて勝つと戦勝点がもらえます（連続日数でボーナス）。連戦：現在の編成で戦いを勝ち進みます。部隊は消耗したまま次へ進み、勝つたびに報酬を3つから選びます。負けるかあきらめると終了で、勝った数に応じた戦勝点が入ります。</p>' +
-      '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。橋は川を渡れます（重戦車は渡れません）。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
+      '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。救出：敵陣の孤立部隊（「救」の札）の隣で地上部隊がターンを終えると合流、本陣（周囲 1 マスも可）まで連れ帰る。合流までは敵から見えない。橋は川を渡れます（重戦車は渡れません）。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
       '<h3>キャンペーン・マップ・実績</h3><p>キャンペーンは全120面（10面ごとの章。第13面からは広さ・地形・敵編成・ボスが面ごとに変わる）で、前の面をクリアすると次が開きます。初回クリアで戦勝点と新部隊がもらえます。ホームでは固定マップを選べ、シードを入れると同じ地形を遊べます（戦闘後にシードが表示されます）。実績を達成すると戦勝点がもらえます。</p>' +
       '<button id="tut">チュートリアルをもう一度</button></div></div>');
     $('back').onclick = S.home; $('tut').onclick = () => { S.home(); IK.ui.tutorial(); };

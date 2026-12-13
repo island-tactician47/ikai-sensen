@@ -175,7 +175,7 @@
     boss_slayer: (g, s) => s && Object.keys(s.stats.killed).some(t => IK.UNITS[t] && IK.UNITS[t].boss),
     boss_all: g => BOSSES().every(t => g.bossKilled[t]),
     defender: (g, s) => s && s.winner === 'blue' && s.mission.type === 'defense',
-    all_missions: g => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
+    all_missions: g => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss && !IK.MISSIONS[m].extra).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
     extreme_win: (g, s) => s && s.winner === 'blue' && s.opts.diff === 'extreme',
     collector: g => IK.blueTypes().filter(t => !IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     elite_first: g => g.owned.some(t => IK.UNITS[t] && IK.UNITS[t].elite),
@@ -333,7 +333,7 @@
     if (!b.waves.every(w => isObj(w) && Array.isArray(w.types) && w.types.every(t => typeof t === 'string' && hasOwn(IK.UNITS, t)))) return false;
     const mm = b.mission, cellOk = c => isObj(c) && Number.isFinite(c.q) && Number.isFinite(c.r);   // 新しいミッションの追加項目
     if (((mm.type === 'capture' || mm.type === 'holdout') && !(Array.isArray(mm.points) && mm.points.length && mm.points.every(cellOk))) ||
-      ((mm.type === 'escort' || mm.type === 'escape') && !(Array.isArray(mm.exit) && mm.exit.length && mm.exit.every(cellOk))) || (mm.type === 'raid' && !cellOk(mm.target)) || (mm.type === 'escape' && !Number.isFinite(mm.need)) || (mm.type === 'escort' && !Number.isFinite(mm.convoyId))) return false;
+      ((mm.type === 'escort' || mm.type === 'escape') && !(Array.isArray(mm.exit) && mm.exit.length && mm.exit.every(cellOk))) || (mm.type === 'raid' && !cellOk(mm.target)) || (mm.type === 'escape' && !Number.isFinite(mm.need)) || (mm.type === 'escort' && !Number.isFinite(mm.convoyId)) || (mm.type === 'rescue' && !Number.isFinite(mm.survId))) return false;
     if ((o.cmd !== undefined && !(typeof o.cmd === 'string' && hasOwn(IK.COMMANDERS, o.cmd))) || (o.hc !== undefined && !(Array.isArray(o.hc) && o.hc.every(k => typeof k === 'string' && hasOwn(IK.HANDICAPS, k)))) || (o.persona !== undefined && !Number.isFinite(o.persona)) || (o.run !== undefined && o.run !== true) || (o.run === true && !(Number.isFinite(o.runN) && Number.isFinite(o.runId))) || (o.daily !== undefined && !(typeof o.daily === 'string' && DATE_RE.test(o.daily)))) return false;
     if (!evOk || (o.size !== undefined && !hasOwn(IK.SIZES, o.size)) || (o.stage && !IK.CAMPAIGN.some(c => c.id === o.stage)) || (o.map && !hasOwn(IK.MAPS, o.map)) || !Number.isFinite(b.mission.turns) || !b.stats) return false;
     return b.units.every(u => isObj(u) && typeof u.type === 'string' && hasOwn(IK.UNITS, u.type) && (u.side === 'blue' || u.side === 'red') && [u.hp, u.maxhp, u.q, u.r, u.ammo, u.fuel].every(Number.isFinite) && (u.abil === undefined || Number.isFinite(u.abil)) && (u.cd === undefined || Number.isFinite(u.cd)) && (u.buf === undefined || u.buf === null || (isObj(u.buf) && Object.keys(u.buf).every(k => k === 'kind' ? (u.buf.kind === 'att' || u.buf.kind === 'def') : Number.isFinite(u.buf[k]))))) && hasOwn(IK.MISSIONS, b.mission.type) && hasOwn(IK.DIFF, o.diff);

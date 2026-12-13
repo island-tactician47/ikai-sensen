@@ -128,6 +128,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 3, front: 1, noTank: true, jam: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
     supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 3, front: 1 },
+    survivor:{ side: 'blue', name: '孤立部隊', kind: 'foot', vis: 2, hp: 20, mov: 3, armor: 1, weapons: [], ammo: 99, fuel: 99, rescue: true, noDeck: true, cost: 3, front: 0 },   // 救出（v0.20、§9w）: 敵陣に取り残された味方。合流するまで動けず、敵からは見えない
     decoy:   { side: 'blue', name: 'デコイ', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: [], ammo: 99, fuel: 99, decoy: true, noDeck: true, cost: 3, front: 1 },   // 補給部隊が置く。性能は置いた補給部隊と同じ（HP・機動・視界・敵からの狙われやすさ）。銃はなく、自爆する
     // ---- 王国軍（敵）
     skel:  { side: 'red', name: '骸骨兵',   kind: 'foot', vis: 2, hp: 12,  mov: 3, armor: 0, weapons: ['bone'], ammo: 99, fuel: 99, cost: 1, front: 2 },
@@ -419,7 +420,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.EVENT_CHANCE = 0.4; IK.EVENT_CHANCE2 = 0.2; IK.STORM_ACC = 0.8; IK.RAIN_ACC = 0.9;   // EVENT_CHANCE2: 新しいイベント（豪雨・補給投下・空襲・崩落）の追加の確率（従来の seed の旧イベントは変わらない）
 
   // 初期の手持ち（連合）と出撃の初期編成
-  IK.missionsFor = diff => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss || (IK.DIFF[diff] && IK.DIFF[diff].boss >= IK.MISSIONS[m].minBoss));   // 難易度で出せるミッション（ボス討伐は難以上）
+  IK.missionsFor = (diff, all) => Object.keys(IK.MISSIONS).filter(m => (all || !IK.MISSIONS[m].extra) && (!IK.MISSIONS[m].minBoss || (IK.DIFF[diff] && IK.DIFF[diff].boss >= IK.MISSIONS[m].minBoss)));   // 難易度で出せるミッション（ボス討伐は難以上）
   IK.blueTypes = () => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && !IK.UNITS[t].noDeck);   // 編成・解禁の対象（輸送隊などは除く）
   IK.START_OWNED = ['inf', 'scout', 'tank', 'art'];
   IK.START_DECK = ['inf', 'inf', 'tank', 'art', 'scout'];
@@ -474,6 +475,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     escape:    { name: '脱出',     base: 14, turns: 14, enemyMul: 0.85, text: '部隊の半数以上を、敵陣側の出口（金色のマス）から脱出させる。出口に着いてターンを終えた部隊が脱出する' },
     holdout:   { name: '拠点防衛', base: 14, turns: 10, enemyMul: 1.15, hold: true, text: '最初は自軍の拠点（砦）を、ターン終了まで半数以上守る。全部奪われたら負け' },
     raid:      { name: '強襲',     base: 12, turns: 12, enemyMul: 1.05, text: '敵の司令部（赤いマス）を占領する。地上部隊がそのマスでターンを終えれば勝ち' },
+    // extra: 後から足したミッション。日替わり・連戦・追加のキャンペーンの割り当てと実績「八つの戦場」には入れない（既存の日付・連戦・面の中身を変えないため）。ホームでは選べ、ランダムにも出る
+    rescue:    { name: '救出',     base: 14, turns: 16, enemyMul: 0.85, extra: true, text: '敵陣に取り残された孤立部隊（金の札「救」）の隣で地上部隊がターンを終えると合流する。合流したら本陣（周囲 1 マスも可）まで連れ帰る。孤立部隊が倒れたら負け' },
   };
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
   // 観測射撃: 味方の観測役（spotter）の視界に標的がいると、spot の武器（砲・狙撃銃・ロケット）の命中が上がる。命中の計算は E.accOf だけ

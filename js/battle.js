@@ -365,6 +365,16 @@
       for (const o of s.units.filter(u => u.side === 'red' && H.dist(u, p) === 0)) if (s.units.filter(x => x.side === 'red').length > 1) s.units.splice(s.units.indexOf(o), 1);
     }
     if (m.type === 'holdout') for (const p of m.points) p.owner = 'blue';
+    if (m.type === 'rescue') {   // 孤立部隊（§9w）: 敵側（上の約 4 割の行）の、本陣から陸路で行けるあいているマス。なるべく敵の隣を避け、本陣から遠め
+      const rows = Math.max(3, Math.floor(IK.H * 0.4)), reds = s.units.filter(u => u.side === 'red');
+      const near = p => reds.some(u => E.cells(u).some(c => H.dist(c, p) <= 1));
+      let cand = []; for (let row = 1; row < rows; row++) for (let c = 0; c < IK.W; c++) { const p = H.fromOffset(c, row); if (reach.has(H.key(p.q, p.r)) && free(p) && s.tiles[H.key(p.q, p.r)] !== 'bridge') cand.push(p); }
+      const calm = cand.filter(p => !near(p)); if (calm.length) cand = calm;
+      const far = cand.filter(p => H.dist(p, s.hq) >= Math.max(4, Math.round(IK.H * 0.55))); if (far.length) cand = far;
+      let p = cand.length ? cand[Math.floor(E.rand(s) * cand.length)] : null;
+      if (!p) { const all = []; for (let row = 1; row < IK.H; row++) for (let c = 0; c < IK.W; c++) { const q = H.fromOffset(c, row); if (reach.has(H.key(q.q, q.r)) && free(q) && H.dist(q, s.hq) >= 2) all.push(q); } p = all[0] || H.ring(s.hq, 1, 4).find(q => H.inMap(q.q, q.r) && free(q)); }   // 念のための退避（ふつうは通らない）
+      const c = E.spawn(s, 'survivor', p.q, p.r); c.strand = 1; m.survId = c.id; m.d0 = H.dist(c, s.hq);
+    }
   }
   // キャンペーン: 面で決めた敵・増援・旗艦・ボスをそのまま置く
   function stageEnemies(s, stage, diff) {
@@ -381,7 +391,7 @@
   function finish(s) {
     s.stats.enemyCost = s.units.filter(u => u.side === 'red').reduce((a, u) => a + (D(u.type).cost || 1), 0) +
       s.waves.reduce((a, w) => a + w.types.reduce((b, t) => b + (D(t).cost || 1), 0), 0);
-    for (const u of s.units) u.done = u.side !== s.side;
+    for (const u of s.units) u.done = u.side !== s.side || !!u.strand;
     const flag = s.flagUnit;
     s.intel = { groups: (s.groups || []).length, tendency: (s.tend || { name: '固定' }).name, theme: B.THEMES[s.theme] ? B.THEMES[s.theme].name : IK.MAPS[s.theme].name, boss: !!(s.bossId || s.waves.some(w => w.boss) || (flag && D(flag.type).boss)),
       seen: s.units.filter(u => u.side === 'red').map(u => u.type).sort().slice(0, 3) };

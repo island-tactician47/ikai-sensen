@@ -458,6 +458,13 @@
     c.fillStyle = k; c.fillRect(0.45, 0.0, 0.3, 0.15); c.beginPath(); c.arc(-0.5, 0.45, 0.17, 0, 7); c.arc(0.55, 0.45, 0.17, 0, 7); c.fill();
     c.strokeStyle = '#fff'; c.lineWidth = 0.08; c.beginPath(); c.arc(-0.5, 0.45, 0.17, 0, 7); c.arc(0.55, 0.45, 0.17, 0, 7); c.stroke();
   };
+  ICONS.survivor = (c, k) => {   // 孤立部隊（救出）: 旗を振る兵士
+    c.beginPath(); c.arc(-0.25, -0.45, 0.2, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(-0.5, -0.2); c.lineTo(0.0, -0.2); c.lineTo(0.05, 0.35); c.lineTo(-0.55, 0.35); c.closePath(); c.fill();
+    c.fillRect(-0.5, 0.3, 0.18, 0.5); c.fillRect(-0.18, 0.3, 0.18, 0.5);
+    c.save(); c.translate(-0.05, -0.15); c.rotate(-0.6); c.fillRect(0, -0.06, 0.55, 0.12); c.restore();
+    c.fillRect(0.38, -0.95, 0.07, 0.75); c.beginPath(); c.moveTo(0.45, -0.95); c.lineTo(0.9, -0.8); c.lineTo(0.45, -0.62); c.closePath(); c.fill();
+  };
   // 車両は円の中で小さく見えるので、少し大きく・上へ寄せる
   [['mechE', 1.15, -0.14], ['tankE', 1.15, -0.14], ['artE', 1.15, -0.14], ['mlrsE', 1.15, -0.14], ['aaE', 1.0, -0.02], ['scoutE', 1.0, 0.02]].forEach(([id, sc, dy]) => { const f = ICONS[id]; ICONS[id] = (c, k) => { c.save(); c.translate(0, dy); c.scale(sc, sc); f(c, k); c.restore(); }; });
   // c: Canvas 2D, (x,y) 中心, r 半径, k: 陣営色（くり抜き部分の色）。未定義の種類は頭文字のラベルで代替（例外を出さない）
