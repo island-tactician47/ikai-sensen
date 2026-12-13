@@ -224,7 +224,19 @@
     if (td.kind === 'foot' && attacker && isVeh(D(attacker))) return def * IK.COVER_FOOT;
     return def;
   };
-  E.dmgCalc = function (s, w, a, aHp, t) {
+  // 包囲（v0.19、§9u）: 標的 t の隣に、a の味方（a 自身と t を除く。武器を持ち、待機中でない。デコイ・輸送隊は数えない）が何体いるか（最大 IK.FLANK.max）。新しく始めた戦闘だけ（s.opts.flank）
+  E.flankOn = s => !!(IK.FLANK && s.opts && s.opts.flank);
+  E.flankers = function (s, a, t) {
+    const out = []; if (!E.flankOn(s) || !a || !t || a.side === t.side) return out;
+    for (const o of s.units) {
+      if (o.side !== a.side || o.id === a.id || o.id === t.id || o.hp <= 0 || o.dorm || D(o).decoy || !D(o).weapons.length) continue;
+      if (E.unitDist(o, o, t) === 1) { out.push(o); if (out.length >= IK.FLANK.max) break; }
+    }
+    return out;
+  };
+  E.flankMul = (s, a, t) => 1 + (IK.FLANK ? IK.FLANK.per : 0) * E.flankers(s, a, t).length;
+  // area=true: 直線・着弾点・砲塔・自爆（包囲を数えない）
+  E.dmgCalc = function (s, w, a, aHp, t, area) {
     const ad = D(a), td = D(t);
     let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * ((a.buf && a.buf.atk) || 1) * (0.4 + 0.6 * aHp / a.maxhp);
     v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor + ((t.buf && t.buf.armor) || 0) - w.pierce));
@@ -238,6 +250,7 @@
       if (d >= w.rmin && d <= w.rmax) v *= td.weakMul;
     }
     for (const o of s.units) if (o !== t && o.side === t.side && D(o).ward && H.dist(o, t) <= 2) { v *= 1 - D(o).ward; break; }
+    if (!area) v *= E.flankMul(s, a, t);
     return Math.max(1, Math.round(v));
   };
   E.weakHit = function (w, a, t) {
@@ -259,11 +272,11 @@
   };
   // 予想（乱数なし）。a は（現在地の）pos から t を w で撃つ
   E.preview = function (s, a, pos, t, w) {
-    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), counter: null };
+    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), flank: E.flankers(s, a, t).length, counter: null };
     if (!pv.kill) {
       const t2 = Object.assign({}, t, { hp: t.hp - dmg }); E.cutHeads(t2); // 被弾後の首の数・HP半分の強化を反映する
       const cw = E.counterWeapon(s, t2, a, pos, t2.hp);
-      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd) }; }
+      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd), flank: E.flankers(s, t2, a).length }; }
     }
     return pv;
   };
@@ -355,7 +368,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
-        rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t); t.hp -= rec.dmg;   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
+        rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t, true); t.hp -= rec.dmg;   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (zone.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -400,7 +413,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
-        rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg;
+        rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg;
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (cells.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -420,7 +433,7 @@
     for (const t of s.units) { if (t === u) continue; const cs = E.cells(t); if (cs.some(c => zone.some(z => z.q === c.q && z.r === c.r))) out.push({ unit: t, center: cs.some(c => c.q === q && c.r === r) }); }
     return out;
   };
-  E.burstDmg = function (s, u, t, center) { const w = E.burstWeapon(u), d = E.dmgCalc(s, w, u, u.hp, t); return center ? d : Math.max(1, Math.round(d * w.splash)); };   // 予想と実際が同じ値を使う
+  E.burstDmg = function (s, u, t, center) { const w = E.burstWeapon(u), d = E.dmgCalc(s, w, u, u.hp, t, true); return center ? d : Math.max(1, Math.round(d * w.splash)); };   // 予想と実際が同じ値を使う
   E.burst = function (s, u, q, r) {
     if (!E.canBurst(s, u) || !E.burstCenters(s, u).some(c => c.q === q && c.r === r)) return null;
     log(s, ['k', u.id, q, r]);
@@ -468,7 +481,7 @@
     for (const t of E.turHits(s, u, i, dir)) {
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
-      if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
+      if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
       hits.push(rec);
     }
     E.checkWin(s);
@@ -507,7 +520,7 @@
     const res = { w, hit: E.rand(s) < E.accOf(s, w, a, t), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
     spend(a, w);
     if (res.hit) {
-      res.weak = E.weakHit(w, a, t);
+      res.weak = E.weakHit(w, a, t); res.flank = E.flankers(s, a, t).length;
       res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg;
       if (t.hp > 0) E.turHitBy(w, a, t);
       res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil;
@@ -696,8 +709,9 @@
   E.serialize = s => JSON.stringify(s, (k, v) => (k === '_vis' ? undefined : v));
   E.restore = s => JSON.parse(s);
   // 行動ログを新しい戦闘へ再生する（opts は IK.battle.create の引数）
+  E.replayOpts = o => Object.assign({}, o, { flank: o && o.flank ? 1 : 0 });   // 包囲の前（v0.18 まで）の戦闘は、包囲なしで再生する
   E.replayTo = function (log, opts, n) {
-    const s = IK.battle.create(opts); s.log = [];
+    const s = IK.battle.create(E.replayOpts(opts)); s.log = [];
     for (let i = 0; i < Math.min(n === undefined ? log.length : n, log.length); i++) E.applyLog(s, log[i]);
     return s;
   };

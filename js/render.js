@@ -62,26 +62,61 @@
     }
   }
 
-  // 倍率: 0=全体（広い地図は盤に収まる大きさ）、1〜4=大きさ 14／22（標準＝今までの大きさ）／32／44。小さい地図は標準が最小
-  const ZP = [0, 14, 22, 32, 44], ZSMALL = [1, 1, 1, 1.45, 2];
-  R.zi = 2;
-  R.zoomMin = () => (IK.W > 9 || IK.H > 11) ? 0 : 2;
-  R.zoomName = () => ['全体', '小', '標準', '大', '特大'][R.zi];
+  // 倍率（v0.19 で連続に）: マスの大きさ size を直接持つ。標準＝今までの大きさ（小さい地図は盤に収まる大きさ、広い地図は 22）。
+  // 全体＝地図全部が盤に収まる大きさ。縮小は min(全体, 標準)×0.6 まで、拡大は max(44, 標準×2) まで。ボタン・2本指のピンチ・Ctrl＋ホイールで変える
+  const ZP = [0, 14, 22, 32, 44], ZSMALL = [1, 1, 1, 1.45, 2], STEP = 1.25;
+  let zs = null;   // null＝標準
+  const bigMap = () => IK.W > 9 || IK.H > 11;
+  function fitSize() {   // 地図全部が盤に収まる大きさ
+    const b = cv && cv.parentElement, w = Math.min((b && b.clientWidth) || 390, 560), ah = b ? b.clientHeight : 0;
+    let f = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
+    if (ah > 120) f = Math.min(f, Math.floor((ah - pad * 2) / (1.5 * (IK.H - 1) + 2) * 10) / 10);
+    return Math.max(4, f);
+  }
+  R.zoomFit = fitSize;
+  R.zoomStd = () => bigMap() ? Math.max(ZP[2], fitSize()) : fitSize();
+  R.zoomLo = () => Math.max(4, Math.round(Math.min(fitSize(), R.zoomStd()) * 0.6 * 10) / 10);
+  R.zoomHi = () => Math.max(ZP[4], Math.round(R.zoomStd() * 2 * 10) / 10);
+  R.zoomSize = () => zs === null ? R.zoomStd() : Math.max(R.zoomLo(), Math.min(R.zoomHi(), zs));
+  R.zoomName = () => { const v = R.zoomSize(), f = fitSize(), sd = R.zoomStd(); if (zs === null || Math.abs(v - sd) < 0.05) return '標準'; if (bigMap() && Math.abs(v - f) < 0.05) return '全体'; return Math.round(v / sd * 100) + '%'; };
+  R.zoomAtLo = () => R.zoomSize() <= R.zoomLo() + 0.05;
+  R.zoomAtHi = () => R.zoomSize() >= R.zoomHi() - 0.05;
+  R.zoomIsStd = () => zs === null || Math.abs(R.zoomSize() - R.zoomStd()) < 0.05;
+  R.resetZoom = () => { zs = null; };
+  // 盤の見えている範囲の点 (ax, ay)（省略時は真ん中）が、地図のどこ（0〜1 の割合）にあたるか
+  R.zoomFrac = function (ax, ay) {
+    const b = cv.parentElement; if (!b) return { x: 0.5, y: 0.5, ax: 0, ay: 0 };
+    const cx = ax === undefined ? b.clientWidth / 2 : ax, cy = ay === undefined ? b.clientHeight / 2 : ay;
+    return { x: W ? (cx - cv.offsetLeft + b.scrollLeft) / W : 0.5, y: Hh ? (cy - cv.offsetTop + b.scrollTop) / Hh : 0.5, ax: cx, ay: cy };
+  };
+  // 大きさを v にして、地図の割合 f の所を盤の点 (ax, ay) に合わせる（ピンチは指の動きで盤も動かす）
+  R.zoomPin = function (v, f, ax, ay) {
+    v = Math.max(R.zoomLo(), Math.min(R.zoomHi(), v));
+    if (Math.abs(v - R.zoomSize()) >= 0.01) { zs = Math.abs(v - R.zoomStd()) < 0.05 ? null : v; R.layout(); }
+    const b = cv.parentElement; if (b) { b.scrollLeft = Math.max(0, cv.offsetLeft + f.x * W - ax); b.scrollTop = Math.max(0, cv.offsetTop + f.y * Hh - ay); }
+  };
+  // 大きさを v にする。ax, ay は保つ点（盤の見えている範囲の中の座標。省略時は真ん中）。変わったら true
+  R.zoomTo = function (v, ax, ay) {
+    v = Math.max(R.zoomLo(), Math.min(R.zoomHi(), v)); if (Math.abs(v - R.zoomSize()) < 0.01) return false;
+    const f = R.zoomFrac(ax, ay); R.zoomPin(v, f, f.ax, f.ay); return true;
+  };
+  // ボタンの 1 段: ×1.25（全体・標準をまたぐときはそこで止まる）
+  R.zoomStep = function (dir) {
+    const v = R.zoomSize(), marks = [R.zoomStd()].concat(bigMap() ? [fitSize()] : []);
+    let nv = dir > 0 ? v * STEP : v / STEP;
+    for (const m of marks) if (dir > 0 ? (v < m - 0.05 && nv > m * 0.92) : (v > m + 0.05 && nv < m * 1.08)) nv = m;   // 近くまで来たら全体・標準にそろえる
+    return R.zoomTo(Math.round(nv * 10) / 10);
+  };
+  // 旧来の段（撮影用 ?zoom=0〜4）: 0=全体、1〜4=14／22（標準）／32／44（小さい地図は標準×1／1／1.45／2）
   R.setZoom = function (zi) {
-    zi = Math.max(R.zoomMin(), Math.min(4, zi)); if (zi === R.zi) return false;
-    const b = cv.parentElement, fx = b ? (b.scrollLeft + b.clientWidth / 2) / W : 0.5, fy = b ? (b.scrollTop + b.clientHeight / 2) / Hh : 0.5;   // いま画面の真ん中にある所を保つ
-    R.zi = zi; R.layout();
-    if (b) { b.scrollLeft = Math.max(0, fx * W - b.clientWidth / 2); b.scrollTop = Math.max(0, fy * Hh - b.clientHeight / 2); }
-    return true;
+    zi = Math.max(0, Math.min(4, zi | 0));
+    const v = zi === 0 ? fitSize() : bigMap() ? ZP[zi] : fitSize() * ZSMALL[Math.max(2, zi)];
+    return R.zoomTo(v);
   };
   R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); R.layout(); };
   R.layout = function () {
-    const w = Math.min(cv.parentElement.clientWidth || 390, 560), ah = cv.parentElement.clientHeight;   // 盤の高さは画面から決まる（ボタンが画面の外に出ない）
-    size = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
-    if (ah > 120) size = Math.min(size, Math.floor((ah - pad * 2) / (1.5 * (IK.H - 1) + 2) * 10) / 10);
-    const big = IK.W > 9 || IK.H > 11;   // 広い地図: 「拡大」は小さい地図と同じ大きさで描いて盤をスクロール、「全体」は全部が入る大きさ（最小 8）
-    if (big) size = R.zi === 0 ? Math.max(6, size) : ZP[R.zi]; else size = Math.floor(size * ZSMALL[Math.max(2, R.zi)] * 10) / 10;
-    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', big || R.zi > 2);
+    size = R.zoomSize();   // 盤の高さは画面から決まる（ボタンが画面の外に出ない）。大きさは倍率（R.zoomTo）
+    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', size > fitSize() + 0.05);
     W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
     Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
     dpr = Math.min(window.devicePixelRatio || 1, 2);

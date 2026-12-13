@@ -33,7 +33,7 @@
       box.querySelector('#yes').onclick = () => { UI.closeOverlay(); M.runQuit(); UI.begin(opts, brief, true); };
       box.querySelector('#no').onclick = UI.closeOverlay; return;
     }
-    reset(); R.zi = 2;
+    reset(); R.resetZoom();
     try { s = IK.battle.create(opts); } catch (e) { s = null; UI.home(); UI.overlay('<h2>戦闘を始められません</h2><p>' + String(e.message || e).replace(/[<>&]/g, '') + '</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = UI.closeOverlay; return; }
     player = 'blue';
     const g = M.get(); g.lastOpts = { mission: s.opts.mission, diff: s.opts.diff, seed: s.opts.seed }; M.put();
@@ -233,13 +233,14 @@
     zoomBtn();
     btn('投了', 'tiny', askResign);   // 押し間違えないよう、小さく端に置く
   }
-  // 倍率: 「－ 標準 ＋」。広い地図は全体まで縮小でき、小さい地図は標準から拡大できる。いま画面の真ん中にある所を保つ
+  // 倍率: 「－ 標準 ＋」。どの地図も縮小・拡大できる（v0.19）。真ん中の札は、標準なら（広い地図は）全体へ、それ以外は標準に戻す。いま画面の真ん中にある所を保つ
+  // ほかに、2 本指のピンチ（スマホ）・Ctrl＋ホイールやトラックパッドのピンチ・キーの ＋／－／0（PC）・マウスで盤をつかんで動かす（PC）
   const bigMap = () => IK.W > 9 || IK.H > 11;
   function zoomBtn() {
-    const lo = R.zoomMin();
-    btn('－', 'zm', () => { R.setZoom(R.zi - 1); refresh(); }, R.zi <= lo);
-    btn(R.zoomName(), 'zl', () => { R.setZoom(2); refresh(); }, R.zi === 2);   // 押すと標準に戻る
-    btn('＋', 'zm', () => { R.setZoom(R.zi + 1); refresh(); }, R.zi >= 4);
+    const std = R.zoomIsStd(), toFit = std && bigMap() && R.zoomFit() < R.zoomStd() - 0.05;
+    btn('－', 'zm', () => { R.zoomStep(-1); refresh(); }, R.zoomAtLo());
+    btn(R.zoomName(), 'zl', () => { if (toFit) R.zoomTo(R.zoomFit()); else R.zoomTo(R.zoomStd()); refresh(); }, std && !toFit);
+    btn('＋', 'zm', () => { R.zoomStep(1); refresh(); }, R.zoomAtHi());
   }
   function deselect() { beamDir = null; burstAt = null; decoyAt = null; mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
   const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
@@ -247,7 +248,7 @@
   function setTargets(u, pos, keep) {
     if (wsel === 'boom' && D(u).decoy) {   // 自爆: 周囲 1 マスに当たる部隊（視界外の敵は出さない）
       targets = []; forecast = {};
-      for (const t of E.boomTargets(s, u)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, E.boomWeapon(), u, u.maxhp, t), t.hp) + ' 99%'; }
+      for (const t of E.boomTargets(s, u)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, E.boomWeapon(), u, u.maxhp, t, true), t.hp) + ' 99%'; }
       return;
     }
     if (wsel === 'burst' && D(u).burst) {   // 着弾点指定: 選んだマスの範囲に当たる部隊（視界外の敵は出さない）。中心は満額、周囲は割合
@@ -257,7 +258,7 @@
     }
     if (wsel === 'beam' && D(u).beam) {   // チャージ武器: 選んだ方向の直線に当たる部隊（視界外の敵は出さない）
       targets = []; forecast = {};
-      if (beamDir !== null) { const bw = E.beamWeapon(u); for (const t of E.beamHits(s, u, beamDir)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, bw, u, u.hp, t), t.hp) + ' ' + Math.round((bw.antiAir && D(t).fly ? 1 : bw.acc) * 100) + '%'; } }
+      if (beamDir !== null) { const bw = E.beamWeapon(u); for (const t of E.beamHits(s, u, beamDir)) { if (t.side !== player && !E.canSee(s, player, t)) continue; targets.push(t); forecast[t.id] = (t.side === u.side ? '味方！' : '') + '-' + Math.min(E.dmgCalc(s, bw, u, u.hp, t, true), t.hp) + ' ' + Math.round((bw.antiAir && D(t).fly ? 1 : bw.acc) * 100) + '%'; } }
       return;
     }
     const ws = E.weaponsOf(u), wasSup = wsel === 'supply'; tw = {};
@@ -277,8 +278,8 @@
     const w = ws.find(x => x.id === wsel); targets = tw[wsel] || []; forecast = {};
     for (const t of targets) {
       const pv = E.preview(s, u, pos, t, w);
-      let txt = (pv.weak ? '弱点! ' : '') + Math.round(pv.acc * 100) + '%' + (E.spotted(s, w, u, t) ? '(観測)' : '') + ' -' + Math.min(pv.dmg, t.hp);
-      if (pv.counter) txt += ' 反撃-' + pv.counter.dmg;
+      let txt = (pv.weak ? '弱点! ' : '') + (pv.flank ? '包囲+' + Math.round(pv.flank * IK.FLANK.per * 100) + '% ' : '') + Math.round(pv.acc * 100) + '%' + (E.spotted(s, w, u, t) ? '(観測)' : '') + ' -' + Math.min(pv.dmg, t.hp);
+      if (pv.counter) txt += ' 反撃-' + pv.counter.dmg + (pv.counter.flank ? '(包囲)' : '');
       if (pv.recoil) txt += ' 反動-' + pv.recoil;
       forecast[t.id] = txt;
     }
@@ -366,6 +367,7 @@
       if (res.hit) { ring(t, col); snd(res.killed ? 'boom' : 'hit'); } else snd('miss');
       pop(t, res.hit ? '-' + res.dmg : 'MISS', res.hit ? '#ffd24a' : '#cfd5e2');
       if (res.weak) pop(t, '弱点!', '#ffe14a', 28);
+      if (res.flank) pop(t, '包囲!', '#ffb347', -28);
     });
     if (res.recoil) later(500, () => pop(a, '反動-' + res.recoil, '#ffa84a'));
     if (res.counter) {
@@ -449,7 +451,7 @@
   // ---- リプレイ（行動ログを新しい戦闘へ再生）
   UI.replay = function (src) {
     reset(); const o = src.opts, log = src.log.slice();
-    s = IK.battle.create(o); s.log = []; player = 'none';
+    s = IK.battle.create(E.replayOpts(o)); s.log = []; player = 'none';
     rp = { src, log, n: 0, playing: true, speed: 1 }; UI.show('battle'); R.layout(); refresh(); focusStart(); rpTick();
   };
   function rpTick() {
@@ -471,6 +473,7 @@
 
   // ---- 入力
   function onTap(ev) {
+    if (gest.pinched || gest.panned) { gest.panned = false; return; }   // ピンチ・盤をつかんで動かした直後は、タップにしない
     if (!s || busy || s.winner || player === 'none' || rp) return;
     const p = R.pick(ev.clientX, ev.clientY); if (!p) return;
     let at = E.unitAt(s, p.q, p.r); const k = H.key(p.q, p.r);
@@ -514,9 +517,53 @@
   }
   function select(u) { sel = u; wsel = null; beamDir = null; burstAt = null; decoyAt = null; inspect = null; inspectHq = false; inspectCell = null; mode = 'sel'; reach = E.reach(s, u); setTargets(u, u); refresh(); snd('select'); const c = R.unitCenter(u); R.focus(c.x, c.y, false); }
 
+  // 倍率の操作（画面だけ。戦闘の状態には入れない）
+  const gest = { pinch: null, pinched: false, drag: null, panned: false, wheelT: 0 };
+  function zoomed(final) { if (!s) return; if (final) refresh(); else draw(); }
+  function zoomGestures(board) {
+    const pt = (x, y) => { const r = board.getBoundingClientRect(); return { x: x - r.left - board.clientLeft, y: y - r.top - board.clientTop }; };
+    const two = e => { const a = e.touches[0], b = e.touches[1]; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, m: pt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2) }; };
+    // スマホ: 2 本指でつまむと拡大・縮小、そのまま動かすと盤も動く。指を全部離すまでタップにしない
+    board.addEventListener('touchstart', e => {
+      if (e.touches.length !== 2 || !s) return;
+      e.preventDefault(); const g = two(e); gest.pinch = { d: g.d, v: R.zoomSize(), f: R.zoomFrac(g.m.x, g.m.y) }; gest.pinched = true;
+    }, { passive: false });
+    board.addEventListener('touchmove', e => {
+      if (!gest.pinch || e.touches.length !== 2) return;
+      e.preventDefault(); const g = two(e); R.zoomPin(gest.pinch.v * g.d / gest.pinch.d, gest.pinch.f, g.m.x, g.m.y); zoomed(false);
+    }, { passive: false });
+    const lift = e => { if (gest.pinch && e.touches.length < 2) { gest.pinch = null; zoomed(true); } if (!e.touches.length && gest.pinched) setTimeout(() => { gest.pinched = false; }, 120); };
+    board.addEventListener('touchend', lift); board.addEventListener('touchcancel', lift);
+    board.addEventListener('gesturestart', e => e.preventDefault());   // iOS の画面全体の拡大を止める
+    // PC: Ctrl＋ホイール（トラックパッドのピンチも同じ）でマウスの位置を中心に拡大・縮小。ふつうのホイールは今までどおり盤のスクロール
+    board.addEventListener('wheel', e => {
+      if (!(e.ctrlKey || e.metaKey) || !s) return;
+      e.preventDefault(); const p = pt(e.clientX, e.clientY), dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      if (R.zoomTo(R.zoomSize() * Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.004), p.x, p.y)) zoomed(false);
+      clearTimeout(gest.wheelT); gest.wheelT = setTimeout(() => zoomed(true), 150);
+    }, { passive: false });
+    // PC: マウスで盤をつかんで動かす（6px 以上動かしたら、タップにしない）
+    board.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) gest.drag = { x: e.clientX, y: e.clientY, l: board.scrollLeft, t: board.scrollTop, on: false }; });
+    window.addEventListener('pointermove', e => {
+      const d = gest.drag; if (!d || e.pointerType !== 'mouse') return;
+      if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      if (!d.on && board.scrollWidth <= board.clientWidth + 1 && board.scrollHeight <= board.clientHeight + 1) return;   // 動かす所がない
+      d.on = true; gest.panned = true; board.scrollLeft = d.l - (e.clientX - d.x); board.scrollTop = d.t - (e.clientY - d.y);
+    });
+    window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && gest.drag) { const was = gest.drag.on; gest.drag = null; if (was) setTimeout(() => { gest.panned = false; }, 0); } });
+    // PC: キーの ＋／－ で 1 段、0 で標準（戦闘画面で、ウィンドウが開いていないとき）
+    document.addEventListener('keydown', e => {
+      if (!s || e.ctrlKey || e.metaKey || e.altKey || $('battle').style.display === 'none' || document.getElementById('ov').classList.contains('on')) return;
+      const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      if (e.key === '+' || e.key === ';' || e.key === '=') { R.zoomStep(1); zoomed(true); }
+      else if (e.key === '-') { R.zoomStep(-1); zoomed(true); }
+      else if (e.key === '0') { R.zoomTo(R.zoomStd()); zoomed(true); }
+    });
+  }
   document.addEventListener('DOMContentLoaded', () => {
     R.init($('cv'));
     $('cv').addEventListener('pointerup', onTap);
+    zoomGestures($('board'));
     window.addEventListener('resize', () => { const k = innerWidth + 'x' + innerHeight; if (k === sizeKey) return; sizeKey = k; R.layout(); if (s) draw(); });
     sizeKey = innerWidth + 'x' + innerHeight;
     if (P.get('screen') && IK.screens && IK.screens[P.get('screen')]) { const g = IK.meta.get(); if (P.get('slots')) { g.slots = +P.get('slots'); g.owned = IK.blueTypes().slice(0, 20); IK.meta.setDeck(IK.battle.autoDeck({ aseed: 3 }, g.owned, 99, g.slots, g.upg).map(x => x.type)); } IK.screens[P.get('screen')](); if (P.get('scroll')) setTimeout(() => window.scrollTo(0, +P.get('scroll')), 100); return; }   // 撮影用: ?screen=deck|shop&slots=10&scroll=400
