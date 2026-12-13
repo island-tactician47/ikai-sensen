@@ -224,9 +224,18 @@
     if (td.kind === 'foot' && attacker && isVeh(D(attacker))) return def * IK.COVER_FOOT;
     return def;
   };
+  // 戦功（v0.17、§9t）: 敵を倒した部隊に★が付き、その戦闘の間だけ攻撃力が上がる。新しく始めた戦闘だけ（s.opts.vet）。保存・リプレイは撃破数 u.kills から再現される
+  E.vetOn = s => !!(IK.VET && s.opts && s.opts.vet);
+  E.vetOf = (s, u) => { if (!u || !u.kills || !E.vetOn(s)) return 0; let n = 0; for (const k of IK.VET.at) if (u.kills >= k) n++; return n; };
+  E.vetMul = (s, u) => 1 + (IK.VET ? IK.VET.atk : 0) * E.vetOf(s, u);
+  // k が v を倒した功績を数える。★が増えたら true
+  E.credit = function (s, k, v) {
+    if (!E.vetOn(s) || !k || !v || k === v || k.side === v.side || v.by || D(k).boss || D(k).decoy || k.hp <= 0 || !s.units.includes(k)) return false;
+    const b = E.vetOf(s, k); k.kills = (k.kills || 0) + 1; return E.vetOf(s, k) > b;
+  };
   E.dmgCalc = function (s, w, a, aHp, t) {
     const ad = D(a), td = D(t);
-    let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * ((a.buf && a.buf.atk) || 1) * (0.4 + 0.6 * aHp / a.maxhp);
+    let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.vetMul(s, a) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * ((a.buf && a.buf.atk) || 1) * (0.4 + 0.6 * aHp / a.maxhp);
     v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor + ((t.buf && t.buf.armor) || 0) - w.pierce));
     v *= ((t.buf && t.buf.take) || 1) * ((cmdOf(s, t) || {}).take || 1);
     if (!td.fly) v *= 1 - E.coverOf(s, t, t.q, t.r, a);
@@ -405,9 +414,10 @@
       }
       hits.push(rec);
     }
+    let promo = false; for (const h of hits) if (h.killed && E.credit(s, u, h.unit)) promo = true;
     u.done = true; u.from = null; u.abUndo = null;
     E.checkWin(s);
-    return { dir, cells, hits };
+    return { dir, cells, hits, promo };
   };
   // ---- チャージ武器（着弾点指定 burst: { charge, rmin, rmax, weapon }）。大臼砲。溜めの規則は直線と同じ（E.chargeOf）。移動後は撃てない。
   // 射程 [rmin,rmax] の好きなマスを選ぶと、そのマスの部隊（中心）は満額、周囲 1 マスの部隊は weapon.splash 倍（味方も・視界外も。複数マスの部隊は 1 マスでも入れば当たる）。命中は E.accOf、乱数は標的ごとに 1 回。ログ ['k', id, q, r]
@@ -436,9 +446,10 @@
       }
       hits.push(rec);
     }
+    let promo = false; for (const h of hits) if (h.killed && E.credit(s, u, h.unit)) promo = true;
     u.done = true; u.from = null; u.abUndo = null;
     E.checkWin(s);
-    return { at: { q, r }, cells: zone, hits };
+    return { at: { q, r }, cells: zone, hits, promo };
   };
   // ---- ボスの砲塔（中・大マップ）。定義の turrets: [{ cell:[dx,dy], len, charge, weapon }]。u.tur[i] = { chg, hurt, aim(方向|null), aimT(狙った手番の turn) }
   // 溜め: 赤のターン開始ごとに、攻撃を受けていなければ +1（チャージ武器と同じ）。charge で「狙う」（ログ ['t', id, 砲塔, 方向]）→ 次の赤ターンに「撃つ」（ログ ['g', id, 砲塔]）。
@@ -532,6 +543,8 @@
     for (const x of [a, t]) if (x.hp > 0 && s.units.includes(x)) { const n = E.cutHeads(x); if (x === t) res.cut = Math.max(res.cut, n); }
     if (a.hp < hpA) E.hurtCharge(a);
     if (t.hp < hpT) E.hurtCharge(t);   // 攻撃を受けた（反撃・反動を含む）部隊は溜めが消える
+    if (res.killed) res.promo = E.credit(s, a, t);   // 戦功（反撃で倒した側も数える）
+    if (res.counterKilled) res.counterPromo = E.credit(s, t, a);
     E.checkWin(s);
     return res;
   };
@@ -696,8 +709,9 @@
   E.serialize = s => JSON.stringify(s, (k, v) => (k === '_vis' ? undefined : v));
   E.restore = s => JSON.parse(s);
   // 行動ログを新しい戦闘へ再生する（opts は IK.battle.create の引数）
+  E.replayOpts = o => Object.assign({}, o, { vet: o && o.vet ? 1 : 0 });   // 戦功の前（v0.16 まで）の戦闘は、戦功なしで再生する
   E.replayTo = function (log, opts, n) {
-    const s = IK.battle.create(opts); s.log = [];
+    const s = IK.battle.create(E.replayOpts(opts)); s.log = [];
     for (let i = 0; i < Math.min(n === undefined ? log.length : n, log.length); i++) E.applyLog(s, log[i]);
     return s;
   };

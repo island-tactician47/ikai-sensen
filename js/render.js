@@ -211,6 +211,8 @@
       const frac = Math.max(0, u.hp / u.maxhp), bw = size * (big ? 1.6 : 1), by = ce.y + rad * 0.78;
       ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(ce.x - bw / 2, by, bw, size * 0.2);
       ctx.fillStyle = frac > 0.5 ? '#6fd36f' : frac > 0.25 ? '#e6c84a' : '#e66a4a'; ctx.fillRect(ce.x - bw / 2, by, bw * frac, size * 0.2);
+      const vt = E.vetOf(s, u);   // 戦功の★（左上に小さく）
+      if (vt) { const tx = '★'.repeat(vt); ctx.font = 'bold ' + (size * 0.42) + 'px sans-serif'; ctx.textAlign = 'left'; const vx = ce.x - rad * 1.05, vy = ce.y - rad * 0.5; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(tx, vx, vy); ctx.fillStyle = '#ffcf4a'; ctx.fillText(tx, vx, vy); ctx.textAlign = 'center'; }
       if (d.heads) { // ヒュドラの首の数
         ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; const tx = '首' + u.heads + '/' + d.heads, tw = ctx.measureText(tx).width + 6;
         ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(ce.x - tw / 2, ce.y - rad - size * 0.55, tw, size * 0.5); ctx.fillStyle = u.heads < d.heads ? '#ffb199' : '#fff'; ctx.fillText(tx, ce.x, ce.y - rad - size * 0.16);

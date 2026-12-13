@@ -75,6 +75,8 @@
     if (u.tur) t.push('砲塔 ' + u.tur.map(T => T.aim !== null ? '<b style="color:#ff6a5a">狙い済み</b>' : T.chg + '/' + d.turrets[0].charge).join(' '));
     if (E.chargeOf(u)) t.push(E.chargeStateOf(u) === 'ready' ? '<b style="color:#7fe9ff">発射できる</b>' : 'チャージ ' + (u.chg || 0) + '/' + E.chargeOf(u).charge);
     if (d.ability && u.side === 'blue') t.push('特殊「' + IK.ABILITIES[d.ability].name + '」残' + (u.abil || 0) + (u.cd > 0 ? '（あと' + u.cd + 'ターン）' : '') + (u.buf ? '　<b style="color:#ffcf4a">発動中</b>' : ''));
+    if (E.vetOf(s, u)) t.push('<b style="color:#ffcf4a">' + '★'.repeat(E.vetOf(s, u)) + ' 戦功（撃破' + u.kills + '・攻撃+' + Math.round((E.vetMul(s, u) - 1) * 100) + '%）</b>');
+    else if (E.vetOn(s) && !d.boss && !d.decoy) t.push('<span style="color:#8e97ab">戦功なし（敵を倒すと★）</span>');
     const feat = [];
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.decoy) feat.push('デコイ：銃はない。自爆すると周囲 1 マスの敵味方すべてに戦車砲 2.5 発分（命中 99%）。置いたターンは動けない');
@@ -147,7 +149,7 @@
   }
   // 特殊能力。行動済みになる能力は取り消せないので確認を出す。それ以外は「取り消し」で、移動と一緒に使用回数ごと戻せる
   function doBurst() {
-    const go = () => { UI.closeOverlay(); const a = sel, res = E.burst(s, a, burstAt.q, burstAt.r); showBurst(res); deselect(); refresh(); autosave(); checkEnd(); };
+    const go = () => { UI.closeOverlay(); const a = sel, res = E.burst(s, a, burstAt.q, burstAt.r); showBurst(res, a); deselect(); refresh(); autosave(); checkEnd(); };
     const ally = E.burstHits(s, sel, burstAt.q, burstAt.r).filter(h => h.unit.side === sel.side).length;
     if (!ally) { go(); return; }
     const box = UI.overlay('<h2>味方を巻き込みます</h2><p>この範囲には味方が' + ally + '体います。撃つと味方にもダメージが入ります。</p><button class="warn" id="yes">それでも撃つ</button><button class="pri" id="no">やめる</button>');
@@ -339,13 +341,13 @@
     const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), a = res.from ? R.center(res.from.q, res.from.r) : R.unitCenter(u), last = res.cells[res.cells.length - 1];
     if (last) { const b = R.center(last.q, last.r); fx.push({ kind: 'line', x: a.x, y: a.y, x2: b.x, y2: b.y, color: '#7fe9ff', t0: performance.now(), dur: 450 }); animate(); }
     snd('shot');
-    later(300, () => { for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#7fe9ff'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } snd('boom'); });
+    later(300, () => { for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#7fe9ff'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } snd('boom'); if (res.promo) promoPop(u); });
   }
-  function showBurst(res) {   // 着弾点指定の演出（リプレイ・AI も同じ）
+  function showBurst(res, u) {   // 着弾点指定の演出（リプレイ・AI も同じ）
     if (!res) return;
     const c = R.center(res.at.q, res.at.r);
     fx.push({ kind: 'ring', x: c.x, y: c.y, color: '#ffb347', t0: performance.now(), dur: 560 }); animate(); snd('shot');
-    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; snd('boom'); for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ffb347'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 320);
+    const ep = epoch; setTimeout(() => { if (ep !== epoch) return; snd('boom'); for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ffb347'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } if (res.promo && u) promoPop(u); }, 320);
   }
   function showBoom(res) {
     if (!res) return;
@@ -353,6 +355,7 @@
     fx.push({ kind: 'ring', x: c.x, y: c.y, color: '#ff9a3c', t0: performance.now(), dur: 520 }); animate(); snd('boom');
     const ep = epoch; setTimeout(() => { if (ep !== epoch) return; for (const h of res.hits) { if (h.hit) ring(h.unit, h.ally ? '#ff2bd6' : '#ff9a3c'); pop(h.unit, h.hit ? '-' + h.dmg : 'MISS', h.ally ? '#ff7de9' : h.hit ? '#ffd24a' : '#cfd5e2'); } }, 250);
   }
+  function promoPop(u) { if (!s.units.includes(u)) return; ring(u, '#ffcf4a'); pop(u, '★' + E.vetOf(s, u) + ' 昇格', '#ffcf4a', -14); }   // 戦功の★が増えた
   function showAttack(a, t, res) {
     if (!res) return;
     const ep = epoch, later = (ms, fn) => setTimeout(() => { if (ep === epoch) fn(); }, ms), melee = res.w.melee;
@@ -364,6 +367,8 @@
       if (res.weak) pop(t, '弱点!', '#ffe14a', 28);
     });
     if (res.recoil) later(500, () => pop(a, '反動-' + res.recoil, '#ffa84a'));
+    if (res.promo) later(650, () => promoPop(a));
+    if (res.counterPromo) later(1100, () => promoPop(t));
     if (res.counter) {
       later(700, () => { if (!res.counter.w.melee) shot(t, a, '#ff9a8a'); if (res.counter.hit) { ring(a, '#ff7a6a'); snd('hit'); } pop(a, res.counter.hit ? '-' + res.counter.dmg : 'MISS', res.counter.hit ? '#ff7a6a' : '#cfd5e2'); });
       if (res.counter.recoil) later(950, () => pop(t, '反動-' + res.counter.recoil, '#ffa84a'));
@@ -432,7 +437,7 @@
       if (a.kind === 'attack') { tween(a.unit, a.from); showAttack(a.unit, a.target, a.res); }
       else if (a.kind === 'supply') { tween(a.unit, a.from); showSupply(a.unit, a.res); }
       else if (a.kind === 'beam' || a.kind === 'turfire') { tween(a.unit, a.from); showBeam(a.unit, a.res); }
-      else if (a.kind === 'burst') { showBurst(a.res); }
+      else if (a.kind === 'burst') { showBurst(a.res, a.unit); }
       else if (a.kind === 'aim') { tween(a.unit, a.from); showAim(a.unit); }
       else tween(a.unit, a.from);
       refresh();
@@ -445,7 +450,7 @@
   // ---- リプレイ（行動ログを新しい戦闘へ再生）
   UI.replay = function (src) {
     reset(); const o = src.opts, log = src.log.slice();
-    s = IK.battle.create(o); s.log = []; player = 'none';
+    s = IK.battle.create(E.replayOpts(o)); s.log = []; player = 'none';
     rp = { src, log, n: 0, playing: true, speed: 1 }; UI.show('battle'); R.layout(); refresh(); focusStart(); rpTick();
   };
   function rpTick() {
@@ -459,7 +464,7 @@
     if (a[0] === 's' && res && u) showSupply(u, res);
     if ((a[0] === 'f' || a[0] === 'g') && res && u) showBeam(u, res);
     if (a[0] === 'b' && res) showBoom(res);
-    if (a[0] === 'k' && res) showBurst(res);
+    if (a[0] === 'k' && res) showBurst(res, u);
     if (a[0] === 't' && u) showAim(u);
     if (a[0] === 'a' && res && u && t) showAttack(u, t, res);   // 弾道・命中・ダメージの演出もリプレイで出す
     timer = setTimeout(rpTick, 450 / rp.speed);
