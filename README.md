@@ -13,6 +13,7 @@
 ## 開発
 - 検査（Python と Edge が必要）: `python tools/dev.py gate`（総合。`python tools/dev.py help` で一覧）、個別は `python tools/sim.py 100 5000 all all`（AI 同士の勝率）、`python tools/uitest.py all`（疑似タップ）
 - 数値は `js/config.js` に集約しています。
+- 公開: `.github/workflows/pages-preview.yml` が gh-pages ブランチを組み立てます。本番は main の中身、`/preview/` は改善ブランチ `loop/improve` の中身（試作版。保存データは本番と別、初回だけ本番の保存を写す）。Pages の公開元は「gh-pages ブランチ / (root)」。
 
 ## 注意
 元ネタの名前・部隊・絵は使っていません。実機での操作感は未確認です。
