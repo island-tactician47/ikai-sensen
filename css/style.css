@@ -30,6 +30,9 @@ button.tiny{flex:0 0 auto;min-width:0;min-height:30px;padding:2px 10px;font-size
 #banner.on{animation:bn 1.2s ease-out}
 @keyframes bn{0%{opacity:0;transform:scale(.8)}15%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 #hud .obj{color:#ffe9a0;font-weight:700}
+#hud{cursor:pointer}
+#hud .ib{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:#3a4560;color:#cfe0ff;text-align:center;line-height:20px;font-size:12px;font-weight:700;font-style:italic}
+#ov p.intel{margin:4px 0 8px}
 #ov h2{margin:0 0 6px;font-size:20px}
 #ov .warn{background:#8a3b34}#ov .pri{background:#2f7d4f}
 .home h1{margin:10px 0 0;font-size:26px}.home h1 small{font-size:13px;color:#8e97ab}

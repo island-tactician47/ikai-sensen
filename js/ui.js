@@ -43,8 +43,36 @@
     if (brief === false) { UI.closeOverlay(); return; }
     const m = IK.MISSIONS[s.opts.mission], df = IK.DIFF[s.opts.diff], it = s.intel, st = s.opts.stage ? M.stage(s.opts.stage) : null, ev = s.opts.event !== 'none' ? IK.EVENTS[s.opts.event] : null, turns = s.mission.turns;
     const box = UI.overlay('<h2>' + (st ? '第' + (IK.CAMPAIGN.indexOf(st) + 1) + '面 ' + st.name : m.name + '（' + df.name + '）') + '</h2>' + (st ? '<p class="story">' + st.story + '</p>' : '') + (ev ? '<p class="evtline"><b>戦場イベント：' + ev.name + '</b>　' + ev.text + '</p>' : '') + (s.units.some(u => u.side === 'blue' && IK.UNITS[u.type].noBridge) && Object.keys(s.tiles).some(k => s.tiles[k] === 'bridge') ? '<p class="evtline"><b>注意</b>　この地図には橋があります。重戦車は橋を渡れません（橋でしか渡れない川の向こうへは行けません）。</p>' : '') + '<p>' + (st ? m.name + '（' + df.name + '）　' : '') + m.text + (s.opts.mission === 'defense' ? '（' + turns + 'ターン）' : '（' + turns + 'ターン以内）') + '<br>敗北条件：本陣を敵の地上部隊に占領される／全滅<br>' +
-      '地形：' + it.theme + (s.opts.size && s.opts.size !== 'S' ? '（' + IK.SIZES[s.opts.size].name + '・' + IK.W + '×' + IK.H + '）' : '') + '　敵の傾向：' + it.tendency + (IK.ai.persona(s, 'red') ? '<br>敵の指揮官：<b>' + IK.ai.persona(s, 'red').name + '</b>（' + IK.ai.persona(s, 'red').text + '）' : '') + (s.counter ? '<br>敵は自軍の偏り（' + ({ armor: '装甲', air: '航空', foot: '歩兵', arty: '砲兵・軽車両' })[s.counter] + '）への対策を混ぜている' : '') + (it.groups ? '<br>敵は' + it.groups + 'つの塊に分かれて待ち構えている（近づく・攻撃すると動き出す）' : '') + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + it.seen.map(t => IK.UNITS[t].name).join('・') + ' など' + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
+      intelText() + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p><button class="pri" id="go">出撃</button>');
     box.querySelector('#go').onclick = () => { go(); if (!M.get().tutorial) tutorial(); };
+  };
+  // 作戦説明の偵察情報（地形・敵の傾向・指揮官・対策・塊・ボス・偵察）。戦闘中の「作戦情報」（HUD をタップ）でも同じ文を出す（v0.20.1）
+  function intelText() {
+    const it = s.intel || {}, P = IK.ai.persona(s, 'red');
+    return '地形：' + (it.theme || themeName()) + (s.opts.size && s.opts.size !== 'S' ? '（' + IK.SIZES[s.opts.size].name + '・' + IK.W + '×' + IK.H + '）' : '') + '　敵の傾向：' + (it.tendency || '固定') + (P ? '<br>敵の指揮官：<b>' + P.name + '</b>（' + P.text + '）' : '') + (s.counter ? '<br>敵は自軍の偏り（' + ({ armor: '装甲', air: '航空', foot: '歩兵', arty: '砲兵・軽車両' })[s.counter] + '）への対策を混ぜている' : '') + (it.groups ? '<br>敵は' + it.groups + 'つの塊に分かれて待ち構えている（近づく・攻撃すると動き出す）' : '') + (it.boss ? '<br><b style="color:#ffcf4a">ボス級の敵がいる</b>' : '') + '<br>偵察情報：' + (it.seen || []).filter(t => IK.UNITS[t]).map(t => IK.UNITS[t].name).join('・') + ' など';
+  }
+  // 傾向で多めに出る敵（重みが 1 より大きい種類。重い順）。固定の編成（キャンペーン）は出さない
+  function tendFoes() {
+    const T = IK.TENDENCY.find(x => x.name === (s.intel && s.intel.tendency));
+    if (!T) return '';
+    const ks = Object.keys(T.w).filter(k => T.w[k] > 1 && IK.UNITS[k]).sort((a, b) => T.w[b] - T.w[a]);
+    return ks.length ? ks.map(k => IK.UNITS[k].name).join('・') : '';
+  }
+  const countBy = types => { const m = {}; for (const t of types) if (IK.UNITS[t]) m[t] = (m[t] || 0) + 1; return Object.keys(m).sort((a, b) => m[b] - m[a] || (a < b ? -1 : 1)).map(t => IK.UNITS[t].name + (m[t] > 1 ? '×' + m[t] : '')).join('・'); };
+  // 戦闘中の作戦情報（画面だけ。戦闘の状態・保存・リプレイは変えない）。見えていない敵の数や種類は出さない
+  UI.intel = function () {
+    if (!s || $('ov').classList.contains('on')) return;
+    const m = IK.MISSIONS[s.mission.type], df = IK.DIFF[s.opts.diff], st = s.opts.stage ? M.stage(s.opts.stage) : null, ev = s.opts.event && s.opts.event !== 'none' ? IK.EVENTS[s.opts.event] : null, turns = s.mission.turns;
+    const fog = IK.FOG && player === 'blue' && !rp;
+    const vis = s.units.filter(u => u.side === 'red' && u.hp > 0 && (!fog || E.canSee(s, 'blue', u))).map(u => u.type);
+    const killed = []; for (const t in s.stats.killed || {}) if (IK.UNITS[t] && IK.UNITS[t].side === 'red') for (let i = 0; i < Math.min(99, s.stats.killed[t] | 0); i++) killed.push(t);
+    const blue = s.units.filter(u => u.side === 'blue' && u.hp > 0 && !D(u).noDeck), pend = blue.filter(u => !u.done && !u.dorm).length;
+    const tf = tendFoes();
+    const box = UI.overlay('<h2>作戦情報</h2><p class="intel">' + (st ? '第' + (IK.CAMPAIGN.indexOf(st) + 1) + '面 ' + st.name + '　' : '') + '<b>' + m.name + '（' + df.name + '）</b>　第' + Math.min(s.turn, turns) + '/' + turns + 'ターン<br>' + m.text + '<br>いまの状況：<b style="color:#ffe9a0">' + objective() + '</b><br>敗北条件：本陣を敵の地上部隊に占領される／全滅' + (ev ? '<br>戦場イベント：<b>' + ev.name + '</b>　' + ev.text : '') + '</p>' +
+      '<p class="intel">' + intelText() + (tf ? '<br>この傾向で多めに出る敵：' + tf : '') + '</p>' +
+      '<p class="intel">' + (fog ? '視界内の敵：' : '盤上の敵：') + (vis.length ? countBy(vis) : 'なし') + '<br>撃破した敵：' + (killed.length ? countBy(killed) : 'まだなし') + '（' + s.stats.deadN.red + '体）<br>自軍：残り ' + blue.length + ' 部隊' + (s.side === 'blue' && player === 'blue' && !rp ? '（未行動 ' + pend + '）' : '') + '・損失 ' + s.stats.deadN.blue + '</p>' +
+      (seedTag() ? '<p class="intel" style="color:#8e97ab">' + seedTag() + '</p>' : '') + '<button id="ok">閉じる</button>');
+    box.querySelector('#ok').onclick = UI.closeOverlay;
   };
   UI.resume = function () {
     const st = M.loadBattle(); if (!st) return false;
@@ -142,7 +170,8 @@
   const themeName = () => IK.battle.THEMES[s.theme] ? IK.battle.THEMES[s.theme].name : (IK.MAPS[s.theme] ? IK.MAPS[s.theme].name : '');
   function hud() {
     const c = IK.SIDES[s.side], m = IK.MISSIONS[s.mission.type], df = IK.DIFF[s.opts.diff];
-    $('hud').innerHTML = '<span><b>' + Math.min(s.turn, s.mission.turns) + '</b>/' + s.mission.turns + 'T</span><span class="chip" style="background:' + c.color + '">' + (rp ? 'リプレイ' : c.name) + '</span><span>' + m.name + '・' + df.name + '</span><span class="chip" style="background:' + R.tileColor(s.theme, 'plain') + ';color:#10161f">' + themeName() + '</span>' + (s.opts.event && s.opts.event !== 'none' ? '<span class="evt">' + IK.EVENTS[s.opts.event].name + '</span>' : '') + '<span class="obj">' + objective() + '</span>';
+    $('hud').innerHTML = '<span><b>' + Math.min(s.turn, s.mission.turns) + '</b>/' + s.mission.turns + 'T</span><span class="chip" style="background:' + c.color + '">' + (rp ? 'リプレイ' : c.name) + '</span><span>' + m.name + '・' + df.name + '</span><span class="chip" style="background:' + R.tileColor(s.theme, 'plain') + ';color:#10161f">' + themeName() + '</span>' + (s.opts.event && s.opts.event !== 'none' ? '<span class="evt">' + IK.EVENTS[s.opts.event].name + '</span>' : '') + '<span class="obj">' + objective() + '</span><span class="ib" title="作戦情報">i</span>';
+    $('hud').onclick = UI.intel;   // HUD をタップすると作戦情報（v0.20.1）
   }
   function btn(label, cls, fn, dis) {
     const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.disabled = !!dis; b.onclick = fn; $('btns').appendChild(b);
