@@ -38,7 +38,7 @@
     player = 'blue';
     const g = M.get(); g.lastOpts = { mission: s.opts.mission, diff: s.opts.diff, seed: s.opts.seed }; M.put();
     if (s.opts.run) M.runBegin(s);   // 連戦: 出撃した（途中で捨てると敗北扱い）
-    UI.show('battle'); R.layout(); refresh(); focusStart(); M.saveBattle(s);
+    UI.show('battle'); R.layout(); refresh(); focusStart(); M.saveBattle(s); M.saveSeen(s, lastSeen);
     const go = () => { UI.closeOverlay(); banner('作戦開始', 900); snd('start'); };
     if (brief === false) { UI.closeOverlay(); return; }
     const m = IK.MISSIONS[s.opts.mission], df = IK.DIFF[s.opts.diff], it = s.intel, st = s.opts.stage ? M.stage(s.opts.stage) : null, ev = s.opts.event !== 'none' ? IK.EVENTS[s.opts.event] : null, turns = s.mission.turns;
@@ -48,7 +48,7 @@
   };
   UI.resume = function () {
     const st = M.loadBattle(); if (!st) return false;
-    reset(); s = st; s.log = s.log || []; player = 'blue'; UI.show('battle'); R.layout(); refresh(); focusStart(); UI.closeOverlay();
+    reset(); s = st; s.log = s.log || []; player = 'blue'; lastSeen = M.loadSeen(s); UI.show('battle'); R.layout(); refresh(); focusStart(); UI.closeOverlay();
     if (s.side !== 'blue') aiRun();
     return true;
   };
@@ -243,7 +243,7 @@
     btn('＋', 'zm', () => { R.zoomStep(1); refresh(); }, R.zoomAtHi());
   }
   function deselect() { beamDir = null; burstAt = null; decoyAt = null; mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; }
-  const autosave = () => { if (player === 'blue' && s && !s.winner) M.saveBattle(s); };
+  const autosave = () => { if (player === 'blue' && s && !s.winner) { M.saveBattle(s); M.saveSeen(s, lastSeen); } };   // 見失った敵の記録も一緒に（§9r）
   // keep=true: プレイヤーが選んだ武器を、標的がなくてもそのまま使う
   function setTargets(u, pos, keep) {
     if (wsel === 'boom' && D(u).decoy) {   // 自爆: 周囲 1 マスに当たる部隊（視界外の敵は出さない）
@@ -287,7 +287,7 @@
   let decoyAt = null;   // デコイ設置: 選んだマス（画面だけの状態）
   let burstAt = null;   // 着弾点指定: 選んだ中心のマス（画面だけの状態）
   let beamDir = null;   // チャージ武器: 選んだ発射方向（画面だけの状態）
-  let lastSeen = {};   // 画面だけの記録。見失った敵の最後の位置（E.trackSeen が更新する。戦闘の状態・保存・リプレイには入れない）
+  let lastSeen = {};   // 画面だけの記録。見失った敵の最後の位置（E.trackSeen が更新する。戦闘の状態・リプレイには入れず、途中再開用に M.saveSeen で別に保存する）
   let bossSeen = null;   // 画面だけの記録。ボスが初めて見えたとき、一度だけ知らせる（戦闘の状態・保存・リプレイには入れない）
   function bossAlert() {
     if (!s || rp || player !== 'blue') return;

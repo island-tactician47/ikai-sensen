@@ -350,7 +350,28 @@
     return b;
   };
   M.hasBattle = () => !!M.loadBattle();
-  M.clearBattle = () => store.del(BKEY);
+  M.clearBattle = () => { store.del(BKEY); store.del(SKEY); };
+  // 見失った敵の記録（ui.js の lastSeen）も戦闘の保存と一緒に残す（v0.19.1、§9r）。戦闘の状態とは別の場所に置き、リプレイ・AI には入れない
+  const SKEY = 'ikai.seen.v1';
+  const seenTag = s => [s.opts.seed, s.opts.mission, s.opts.map || '', s.opts.size || 'S', s.opts.stage || '', s.opts.daily || '', s.opts.runId || '', s.opts.runN || '', s.opts.diff || ''].join('|');
+  M.saveSeen = function (s, memo) {
+    if (!s || s.winner || !memo) return; const m = {};
+    for (const id of Object.keys(memo)) { const g = memo[id]; if (g) m[id] = { side: g.side, type: g.type, q: g.q, r: g.r, turn: g.turn }; }
+    store.set(SKEY, JSON.stringify({ tag: seenTag(s), memo: m }));
+  };
+  M.loadSeen = function (s) {
+    const out = {};
+    try {
+      const x = JSON.parse(store.get(SKEY) || 'null');
+      if (!x || x.tag !== seenTag(s) || !x.memo || typeof x.memo !== 'object') return out;
+      for (const id of Object.keys(x.memo)) {
+        const g = x.memo[id];
+        if (!/^\d+$/.test(id) || !g || (g.side !== 'red' && g.side !== 'blue') || typeof g.type !== 'string' || !hasOwn(IK.UNITS, g.type) || ![g.q, g.r, g.turn].every(Number.isFinite) || g.turn > s.turn || !IK.hex.inMap(g.q, g.r)) continue;
+        out[id] = { side: g.side, type: g.type, q: g.q, r: g.r, turn: g.turn };
+      }
+    } catch (e) { /* 壊れた記録は捨てる */ }
+    return out;
+  };
 
   // ---- 引き継ぎコード
   M.exportCode = () => btoa(unescape(encodeURIComponent(JSON.stringify(M.get()))));
