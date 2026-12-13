@@ -50,7 +50,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     pistol:   { name: '拳銃',     rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     rocket:   { name: 'ロケット', spot: true, rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
     gun:      { name: '機関砲',   rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
-    barrage:  { name: '多連装弾', spot: true, rmin: 2, rmax: 4, atk: 7, acc: 0.60, pierce: 2, cost: 'ammo', moveFire: false },
+    barrage:  { name: '多連装弾', spot: true, rmin: 2, rmax: 4, atk: 9, acc: 0.75, pierce: 3, cost: 'ammo', moveFire: false },
     aamsl:    { name: '対空ミサイル', spot: false, rmin: 3, rmax: 5, atk: 8, acc: 0.85, pierce: 3, cost: 'ammo', moveFire: false, vsFly: 2.0, airOnly: true, antiAir: true },   // 飛行だけに撃てる（地上には撃てない）。飛行に必中
     aagun:    { name: '対空砲',   rmin: 1, rmax: 3, atk: 6, acc: 0.80, pierce: 1, vsFly: 1.8, vsGround: 0.5, antiAir: true },   // antiAir: 飛行の回避を無視して必中（命中 100%）
     dronegun: { name: '小型銃',   rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
@@ -112,23 +112,23 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     mech:  { side: 'blue', name: '機械化歩兵', kind: 'veh',  vis: 3, hp: 24, mov: 5, armor: 2, ability: 'charge', weapons: ['gun', 'rifle'], ammo: 99, fuel: 14, cost: 2, front: 2, noTank: true },
     tank:  { side: 'blue', name: '戦車',     kind: 'veh',  vis: 2, hp: 28, mov: 4, armor: 4, ability: 'charge', weapons: ['cannon', 'mg'], ammo: 6,  fuel: 16, cost: 3, front: 3, noTank: true },
     art:   { side: 'blue', name: '自走砲',   kind: 'veh',  vis: 2, hp: 16,  mov: 2, armor: 1, ability: 'barrage', weapons: ['howitzer', 'pistol'], ammo: 5,  fuel: 12, cost: 3, front: 0, noTank: true },
-    mlrs:  { side: 'blue', name: 'ロケット砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 0, ability: 'barrage', weapons: ['barrage', 'pistol'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true },
-    sam:   { side: 'blue', name: '対空ミサイル車', kind: 'veh', vis: 2, hp: 14, mov: 4, armor: 1, weapons: ['aamsl', 'mg'], ammo: 6, fuel: 14, cost: 4, front: 1, noTank: true },   // 主武器は飛行専用。車体の機銃（射程1）は地上にも撃てる
+    mlrs:  { side: 'blue', name: 'ロケット砲', kind: 'veh', vis: 2, hp: 16, mov: 2, armor: 1, ability: 'barrage', weapons: ['barrage', 'pistol'], ammo: 4, fuel: 12, cost: 3, front: 0, noTank: true },
+    sam:   { side: 'blue', name: '対空ミサイル車', kind: 'veh', vis: 2, hp: 18, mov: 4, armor: 1, weapons: ['aamsl', 'mg'], ammo: 6, fuel: 14, cost: 3, front: 1, noTank: true },   // 主武器は飛行専用。車体の機銃（射程1）は地上にも撃てる
     aa:    { side: 'blue', name: '対空車',   kind: 'veh',  vis: 3, hp: 18,  mov: 4, armor: 2, weapons: ['aagun', 'mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true },
-    heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 6,  fuel: 14, fly: true, cost: 3, front: 1 },
+    heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 6,  fuel: 14, fly: true, cost: 2, front: 1 },
     scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, spotter: true, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
-    drone: { side: 'blue', name: 'ドローン', evade: 0.3, kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
-    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 3, front: 0 },
+    drone: { side: 'blue', name: 'ドローン', evade: 0.3, kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 1, front: 1 },
+    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 2, front: 0 },
     atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, ability: 'dig', weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
-    mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
+    mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 1, front: 0 },
     mecha: { side: 'blue', name: '次世代人型ロボ', kind: 'foot', vis: 3, hp: 36, mov: 3, armor: 3, ability: 'jump', weapons: ['beamrifle', 'mechblade', 'shouldermsl'], ammo: 8, fuel: 99, cost: 12, front: 1, elite: 'tank', native: true },   // 上位だけの部隊（戦車の解禁が前提）。歩兵と同じ移動規則で山・森・都市・橋に入れる
-    commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
-    heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true, noBridge: true },
-    rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 6, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
-    bombard:{ side: 'blue', name: '大臼砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['pistol'], ammo: 3, fuel: 12, cost: 5, front: 0, noTank: true, burst: { charge: 3, rmin: 3, rmax: 5, weapon: 'bombard' } },   // 着弾点指定のチャージ武器（v0.16）: 溜めて撃つ・移動後は撃てない・中心と周囲 1 マスに当たる（味方も）
-    ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 3, front: 1, noTank: true, jam: true },
+    commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 2, front: 1 },
+    heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 5, front: 3, noTank: true, noBridge: true },
+    rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
+    bombard:{ side: 'blue', name: '大臼砲', kind: 'veh', vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['pistol'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true, burst: { charge: 3, rmin: 3, rmax: 5, weapon: 'bombard' } },   // 着弾点指定のチャージ武器（v0.16）: 溜めて撃つ・移動後は撃てない・中心と周囲 1 マスに当たる（味方も）
+    ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true, jam: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
-    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 3, front: 1 },
+    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 2, front: 1 },
     survivor:{ side: 'blue', name: '孤立部隊', kind: 'foot', vis: 2, hp: 20, mov: 3, armor: 1, weapons: [], ammo: 99, fuel: 99, rescue: true, noDeck: true, cost: 3, front: 0 },   // 救出（v0.20、§9w）: 敵陣に取り残された味方。合流するまで動けず、敵からは見えない
     decoy:   { side: 'blue', name: 'デコイ', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: [], ammo: 99, fuel: 99, decoy: true, noDeck: true, cost: 3, front: 1 },   // 補給部隊が置く。性能は置いた補給部隊と同じ（HP・機動・視界・敵からの狙われやすさ）。銃はなく、自爆する
     // ---- 王国軍（敵）

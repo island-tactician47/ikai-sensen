@@ -83,6 +83,7 @@
     if (d.heads) u.heads = d.heads;
     if (d.turrets && (IK.W > 9 || IK.H > 11)) u.tur = d.turrets.map(() => ({ chg: 0, hurt: 0, aim: null, aimT: 0 }));   // 砲塔は中・大マップだけ
     if (d.ability) { u.abil = IK.ABILITIES[d.ability].uses; u.cd = 0; }
+    if (d.side === 'blue' && (d.beam || d.burst)) u.chg = (d.beam || d.burst).charge;   // 連合のチャージ武器（レールガン車・大臼砲）は溜まった状態で出撃する（v0.21.1）。王国の大魔導師・爆裂魔導士は 0 から
     if (extra && extra.by) u.by = extra.by;
     s.units.push(u); return u;
   };
