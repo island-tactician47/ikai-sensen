@@ -112,7 +112,7 @@
     if (s.winner) { el.innerHTML = '<div class="t">' + resultText() + '</div>'; return; }
     if (busy) { el.innerHTML = '<div class="t">' + IK.SIDES[s.side].name + 'の行動中…</div>'; return; }
     const u = sel || inspect;
-    if (u && s.units.includes(u)) { el.innerHTML = unitInfo(u); return; }
+    if (u && s.units.includes(u)) { el.innerHTML = unitInfo(u) + (u === inspect && threatOne ? '<div class="sub" style="color:#ffb3a8">盤の赤：濃いマス＝次の手番に動ける所、赤枠＝撃てる所' + (u.dorm ? '（いまは待機中。近づくか撃つと動き出す）' : '') + '。対空専用・チャージ武器は含まない。</div>' : ''); return; }
     if (inspectCell && !inspectHq) { el.innerHTML = cellInfo(inspectCell); return; }
     if (inspectHq) { el.innerHTML = '<div class="t">本陣</div><div class="sub">敵の地上部隊がここでターンを終えると占領され、敗北。自軍の部隊が立っていれば占領されない。周囲1マスは補給（弾薬・燃料）。</div>'; return; }
     el.innerHTML = '<div class="t">' + IK.SIDES[s.side].name + 'のターン</div><div class="sub">光っている部隊をタップ → 青いマスへ移動 → 武器を選び、赤枠の敵をタップして攻撃。<br>補給：本陣の周囲・街・砦で弾薬燃料魔力が満タン、街と砦では体力も回復。暗いマスは視界の外で、敵は見えず狙えない。</div>';
@@ -228,6 +228,7 @@
         btn('次の未行動 ' + pend.length, '', () => { const i = sel ? pend.indexOf(sel) : -1; select(pend[(i + 1) % pend.length]); });
         btn('全員待機', '', () => { const b = UI.overlay('<h2>残り ' + pend.length + ' 部隊を待機させますか？</h2><p>動かさずに、その場で行動を終えます。</p><button class="warn" id="yes">全員待機</button><button id="no">戻る</button>'); b.querySelector('#yes').onclick = () => { UI.closeOverlay(); for (const x of pend) if (!x.done) E.wait(s, x); deselect(); refresh(); autosave(); }; b.querySelector('#no').onclick = UI.closeOverlay; });
       } }
+    btn(dangerOn() ? '敵の射程：表示中' : '敵の射程', dangerOn() ? 'dz on' : 'dz', () => { const g = M.get(); g.settings.danger = !g.settings.danger; M.put(); refresh(); });   // 見えている敵が次の手番に撃てるマスを赤く塗る（切り替えは保存）
     btn('ターン終了', 'pri', endPlayerTurn);
     zoomBtn();
     btn('投了', 'tiny', askResign);   // 押し間違えないよう、小さく端に置く
@@ -294,11 +295,21 @@
     const b = s.units.find(u => u.side === 'red' && IK.UNITS[u.type].boss && !u.dorm && E.canSee(s, 'blue', u));
     if (b) { bossSeen = key; banner('ボス出現：' + IK.UNITS[b.type].name, 1500); if (IK.audio) { IK.audio.play('boom'); IK.audio.music('boss'); } }
   }
-  function refresh() { if (!s) return; hud(); info(); buttons(); draw(); bossAlert(); }
+  // 敵の行動範囲（画面だけ）: タップした敵 1 体（threatOne）と、「敵の射程」ボタンでの見えている敵全部の射程（dangerAll）。行動のたびに作り直す
+  let threatOne = null, dangerAll = null;
+  const dangerOn = () => !!M.get().settings.danger;
+  function threats() {
+    threatOne = null; dangerAll = null;
+    if (!s || rp || player !== 'blue' || busy || s.winner) return;
+    const foes = s.units.filter(u => u.side !== player && u.hp > 0 && E.canSee(s, player, u));
+    if (inspect && foes.includes(inspect)) threatOne = E.threat(s, inspect, player);
+    if (dangerOn()) { dangerAll = new Set(); for (const f of foes) for (const k of E.threat(s, f, player).hit) dangerAll.add(k); }
+  }
+  function refresh() { if (!s) return; threats(); hud(); info(); buttons(); draw(); bossAlert(); }
   UI.refresh = refresh;
   function lostFoes() { return fogOf() ? E.trackSeen(s, player, lastSeen) : null; }
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
-  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, burst: wsel === 'burst' && sel && mode !== 'idle' ? { from: sel, at: burstAt } : null, ghost: wsel === 'decoy' && sel && mode !== 'idle' ? decoyAt : null, boomAt: wsel === 'boom' && sel && mode !== 'idle' ? sel : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim, lost: lostFoes() }); }
+  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, burst: wsel === 'burst' && sel && mode !== 'idle' ? { from: sel, at: burstAt } : null, ghost: wsel === 'decoy' && sel && mode !== 'idle' ? decoyAt : null, boomAt: wsel === 'boom' && sel && mode !== 'idle' ? sel : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim, lost: lostFoes(), threat: threatOne, danger: dangerAll }); }
   function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
   function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
   function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }

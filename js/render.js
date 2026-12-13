@@ -133,6 +133,8 @@
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
       terrainArt(t, ce.x, ce.y, size * 0.62, s, p);
       if (view.vis && !view.vis.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(8,12,22,.5)'; ctx.fill(); }
+      if (view.danger && view.danger.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,70,40,.20)'; ctx.fill(); hexPath(ce.x, ce.y, size * 0.8); ctx.strokeStyle = 'rgba(255,120,95,.55)'; ctx.lineWidth = 1; ctx.stroke(); }   // 敵の射程（ボタン）
+      if (view.threat && (view.threat.move.has(k) || view.threat.hit.has(k))) { const mv = view.threat.move.has(k); hexPath(ce.x, ce.y, size * 0.9); if (mv) { ctx.fillStyle = 'rgba(255,90,70,.32)'; ctx.fill(); } ctx.strokeStyle = mv ? 'rgba(255,150,130,.8)' : 'rgba(255,80,60,.9)'; ctx.lineWidth = mv ? 1 : 2; ctx.stroke(); }   // タップした敵：動ける所（塗り）と撃てる所（枠）
       if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
         if (view.zoc && view.zoc.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,90,80,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,130,120,.9)'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); } }
     }

@@ -125,3 +125,5 @@ details.tro .card{background:none;border:0;padding:0;margin:0}
 /* 倍率ボタン（－ 標準 ＋） */
 #btns button.zm{flex:0 0 auto;min-width:44px;padding:0 10px;font-size:18px;font-weight:700}
 #btns button.zl{flex:0 0 auto;min-width:56px;padding:0 8px;font-size:13px;font-weight:400;color:#b9c1d4}
+#btns button.dz{flex:0 0 auto;min-width:0;padding:0 10px;font-size:13px;font-weight:400;color:#ffb3a8}
+#btns button.dz.on{background:#5a2a26;color:#ffd7d2}

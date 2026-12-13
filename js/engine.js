@@ -101,8 +101,9 @@
   };
   // real=true のときは、視界に関係なく実際の敵の位置で計算する（E.move の解決用）。通常は視界外の敵を「いない」ものとして扱い、
   // 移動範囲の欠けから見えない敵の位置が漏れないようにする（実際に敵がいて行けなかったときは E.move が敵の手前で止める）
-  E.reach = function (s, u, real) {
-    const hid = o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o);
+  // viewSide を渡すと、その陣営から見えている部隊だけで計算する（画面用の敵の行動範囲。見えない部隊で範囲が欠けて位置が漏れないように）
+  E.reach = function (s, u, real, viewSide) {
+    const hid = viewSide ? (o => IK.FOG && o !== u && o.side !== viewSide && !E.canSee(s, viewSide, o)) : (o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o));
     const budget = Math.min(E.movOf(s, u), u.fuel), zoc = E.zocSet(s, u.side);
     const inZoc = (q, r) => E.cellsAt(u.type, q, r).some(c => zoc.has(H.key(c.q, c.r)));
     const best = { [H.key(u.q, u.r)]: 0 }, open = [{ q: u.q, r: u.r, c: 0 }];
@@ -127,6 +128,25 @@
       if (free) out[k] = best[k];
     }
     return out;
+  };
+
+  // 画面用: 敵の部隊 u が次の手番に「動ける所（move）」と「撃てる所（hit）」。viewSide から見えている部隊だけで数える（戦闘の状態は変えない）。
+  // 通常の武器だけ（対空専用・チャージ武器・ボスの砲塔は含まない。それぞれ専用の印がある）。移動後に撃てない武器は今の位置からだけ
+  E.threat = function (s, u, viewSide) {
+    const move = new Set(Object.keys(E.reach(s, u, false, viewSide))), hit = new Set(), ws = E.weaponsOf(u).filter(w => !w.airOnly && !w.beam);
+    const k0 = H.key(u.q, u.r); move.add(k0);
+    for (const k of move) {
+      const [q, r] = k.split(',').map(Number), cs = E.cellsAt(u.type, q, r);
+      for (const w of ws) {
+        if (!E.usable(u, w, k !== k0)) continue;
+        for (const c of cs) for (const p of H.ring(c, 0, w.rmax)) {
+          const pk = H.key(p.q, p.r); if (hit.has(pk)) continue;
+          let m = 99; for (const x of cs) { const d = H.dist(x, p); if (d < m) m = d; }
+          if (m >= w.rmin && m <= w.rmax) hit.add(pk);
+        }
+      }
+    }
+    return { move, hit };
   };
 
   // ---- 武器
