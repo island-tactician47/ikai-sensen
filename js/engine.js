@@ -156,6 +156,21 @@
     }
     s._vis[side] = { sig, set }; return set;
   };
+  // 画面用: 見失った敵の最後の位置（人のプレイヤーに見せる印）。memo = { id: { side, type, q, r, turn } } は呼ぶ側（UI）が持ち、戦闘の状態・保存・リプレイには入れない。
+  // 見えている敵は位置を書き直す。見えていない敵は、記録した位置が今見えるマスなのに（森で隠れる規則も含め）そこにいなければ消す。返り値は今見えていない記録の一覧
+  E.trackSeen = function (s, side, memo) {
+    if (!IK.FOG) return [];
+    const live = {};
+    for (const u of s.units) if (u.side !== side && u.hp > 0) { live[u.id] = u; if (E.canSee(s, side, u)) memo[u.id] = { side: u.side, type: u.type, q: u.q, r: u.r, turn: s.turn }; }
+    const out = [];
+    for (const id of Object.keys(memo)) {
+      const g = memo[id], u = live[id];
+      if (u && E.canSee(s, side, u)) continue;
+      if (!IK.UNITS[g.type] || E.canSee(s, side, { side: g.side, type: g.type, q: g.q, r: g.r })) { delete memo[id]; continue; }
+      out.push({ id: +id, side: g.side, type: g.type, q: g.q, r: g.r, turn: g.turn });
+    }
+    return out;
+  };
   E.canSee = function (s, side, u) {
     if (!IK.FOG || u.side === side) return true;
     const v = E.visSet(s, side);

@@ -120,7 +120,7 @@
     ctx.closePath();
   }
 
-  // view: { sel, reach:{key:1}, targets:[unit], forecast:{id:text}, fx:[...], now, vis, viewSide, pos:{id:{x,y}}, hidden:{id:1}, tint }
+  // view: { sel, reach:{key:1}, targets:[unit], forecast:{id:text}, fx:[...], now, vis, viewSide, pos:{id:{x,y}}, hidden:{id:1}, tint, lost:[見失った敵の最後の位置] }
   R.draw = function (s, view) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, Hh);
@@ -169,6 +169,18 @@
       if (T.aim === null) return;
       for (const c of E.turCells(s, u, i, T.aim)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,60,50,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,90,80,.9)'; ctx.lineWidth = 2; ctx.stroke(); }
     });
+    if (view.lost) for (const g of view.lost) {   // 見失った敵の最後の位置: 薄い絵・点線の輪・「?」（古いほど薄く）
+      const cs = E.cellsAt(g.type, g.q, g.r), big = cs.length > 1, rad = size * (big ? 0.95 : 0.66), col = IK.SIDES[g.side].color;
+      let x = 0, y = 0; for (const c of cs) { const p = R.center(c.q, c.r); x += p.x; y += p.y; } x /= cs.length; y /= cs.length;
+      const old = s.turn - g.turn >= 2;
+      ctx.save(); ctx.globalAlpha = old ? 0.28 : 0.42;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fillStyle = col; ctx.fill();
+      IK.icons.draw(ctx, g.type, x, y - size * 0.06, rad * 0.76, col);
+      ctx.globalAlpha = old ? 0.55 : 0.85; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#ffd7d2'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+      const bx = x + rad * 0.72, by = y - rad * 0.72; ctx.beginPath(); ctx.arc(bx, by, size * 0.26, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fill();
+      ctx.font = 'bold ' + (size * 0.4) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd7d2'; ctx.fillText('?', bx, by + size * 0.02);
+      ctx.restore();
+    }
     for (const u of s.units) {
       if (view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u)) continue; // 視界の外の敵は描かない
       if (view.hidden && view.hidden[u.id]) continue;

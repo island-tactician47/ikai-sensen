@@ -21,7 +21,7 @@
 
   // ---- 戦闘の開始・再開
   function reset() {
-    bossSeen = null; epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; inspectCell = null; busy = false; fx = []; anim = {}; rp = null;
+    bossSeen = null; lastSeen = {}; epoch++; clearTimeout(timer); clearTimeout(resultTimer); mode = 'idle'; sel = null; reach = null; targets = []; forecast = {}; inspect = null; inspectHq = false; inspectCell = null; busy = false; fx = []; anim = {}; rp = null;
   }
   // 広い地図は、本陣（自軍の配置）が見える位置から始める
   function focusStart() { if (!s || !bigMap()) return; const c = R.center(s.hq.q, s.hq.r); R.focus(c.x, c.y, true); }
@@ -134,6 +134,7 @@
     for (const pt of s.mission.points || []) if (pt.q === p.q && pt.r === p.r) extra += '<br><b>占領地点</b>（' + (pt.owner === 'blue' ? '自軍が占領' : pt.owner === 'red' ? '敵が占領' : '未占領') + '）。地上部隊がターンの終わりまでいると占領できる。';
     for (const pt of s.mission.exit || []) if (pt.q === p.q && pt.r === p.r) extra += '<br><b>出口</b>。ここへ着いた部隊が脱出・護衛の対象になる。';
     if (s.mission.target && s.mission.target.q === p.q && s.mission.target.r === p.r) extra += '<br><b>敵の司令部</b>。ここを占領すると勝ち。';
+    for (const g of lostFoes() || []) if (E.cellsAt(g.type, g.q, g.r).some(c => c.q === p.q && c.r === p.r)) extra += '<br><b>見失った敵</b>：' + IK.UNITS[g.type].name + '（第' + g.turn + 'ターンにここで見た）。今もいるとは限らない。'; 
     return '<div class="t">' + T.name + '</div><div class="sub">' + eff[0] + '<br>' + eff[1] + extra + '</div>';
   }
   const themeName = () => IK.battle.THEMES[s.theme] ? IK.battle.THEMES[s.theme].name : (IK.MAPS[s.theme] ? IK.MAPS[s.theme].name : '');
@@ -284,6 +285,7 @@
   let decoyAt = null;   // デコイ設置: 選んだマス（画面だけの状態）
   let burstAt = null;   // 着弾点指定: 選んだ中心のマス（画面だけの状態）
   let beamDir = null;   // チャージ武器: 選んだ発射方向（画面だけの状態）
+  let lastSeen = {};   // 画面だけの記録。見失った敵の最後の位置（E.trackSeen が更新する。戦闘の状態・保存・リプレイには入れない）
   let bossSeen = null;   // 画面だけの記録。ボスが初めて見えたとき、一度だけ知らせる（戦闘の状態・保存・リプレイには入れない）
   function bossAlert() {
     if (!s || rp || player !== 'blue') return;
@@ -294,8 +296,9 @@
   }
   function refresh() { if (!s) return; hud(); info(); buttons(); draw(); bossAlert(); }
   UI.refresh = refresh;
+  function lostFoes() { return fogOf() ? E.trackSeen(s, player, lastSeen) : null; }
   function fogOf() { return IK.FOG && player === 'blue' && !rp ? E.visSet(s, 'blue') : null; }
-  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, burst: wsel === 'burst' && sel && mode !== 'idle' ? { from: sel, at: burstAt } : null, ghost: wsel === 'decoy' && sel && mode !== 'idle' ? decoyAt : null, boomAt: wsel === 'boom' && sel && mode !== 'idle' ? sel : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim }); }
+  function draw() { if (s) R.draw(s, { sel, reach, zoc: reach && sel ? E.zocSet(s, sel.side) : null, targets, forecast, supplyMode: wsel === 'supply' && mode !== 'idle', beam: wsel === 'beam' && sel && mode !== 'idle' ? { from: sel, dir: beamDir } : null, burst: wsel === 'burst' && sel && mode !== 'idle' ? { from: sel, at: burstAt } : null, ghost: wsel === 'decoy' && sel && mode !== 'idle' ? decoyAt : null, boomAt: wsel === 'boom' && sel && mode !== 'idle' ? sel : null, fx, now: performance.now(), vis: fogOf(), viewSide: player, pos: anim, lost: lostFoes() }); }
   function animate() { if (loop) return; const f = () => { draw(); if (fx.some(x => performance.now() - x.t0 < (x.dur || 900)) || Object.keys(anim).length) loop = requestAnimationFrame(f); else { loop = 0; fx = []; draw(); } }; loop = requestAnimationFrame(f); }
   function visibleUnit(u) { const v = fogOf(); return !(v && u.side !== player && !E.canSee(s, player, u)); }
   function pop(u, text, color, dx) { if (!visibleUnit(u)) return; const c = R.unitCenter(u); fx.push({ kind: 'text', x: c.x + (dx || 0), y: c.y, text, color, t0: performance.now() }); animate(); }
