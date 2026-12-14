@@ -109,6 +109,35 @@ async function deck() {
   button('空にする', $('screen')); await sleep(30); ok(g.deck.length === 0, '空にする');
   button('← ホーム', $('screen')); await sleep(30);
   ok($('go').disabled, '空の編成では出撃できない');
+  { // v0.21.3: 保存した編成（3 つ）。保存 → 空にする → 1 タップで呼び出し。上書きは確認。合わなくなった保存は外して呼ぶ。壊れた保存は捨てる
+    M.reset(); let g2 = M.get(); IK.screens.deck(); await sleep(50); button('おまかせ', $('screen')); await sleep(50);
+    const d0 = g2.deck.slice(), pl = i => document.querySelector('[data-pl="' + i + '"]'), ps = i => document.querySelector('[data-ps="' + i + '"]'), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    ok(!!pl(0) && !!pl(1) && !!pl(2) && pl(0).disabled && pl(1).disabled && pl(2).disabled && same(g2.presets, [null, null, null]), '保存した編成: 最初は 3 つとも空で、呼び出せない');
+    ok([0, 1, 2].every(i => pl(i).getBoundingClientRect().height >= 40 && ps(i).getBoundingClientRect().height >= 40), '保存した編成: ボタンは指で押せる大きさ（高さ 40px 以上）');
+    ps(1).click(); await sleep(30);
+    ok(same(g2.presets[1], d0) && g2.presets[0] === null && g2.presets[2] === null, '保存した編成: 押した枠だけに今の編成が入る');
+    ok(!pl(1).disabled && /部隊/.test(pl(1).textContent) && pl(0).disabled, '保存した編成: 保存した枠は呼び出せる（部隊数・コストが出る）');
+    button('空にする', $('screen')); await sleep(30); ok(g2.deck.length === 0, '保存した編成: 空にする');
+    pl(1).click(); await sleep(30);
+    ok(same(g2.deck, d0) && document.querySelectorAll('.stick2 .slot').length === d0.length && !$('ov').classList.contains('on'), '保存した編成: 呼び出しは 1 タップで編成に戻る（確認は出ない）');
+    g2.deck = ['inf']; M.put(); IK.screens.deck(); await sleep(30);
+    ps(1).click(); await sleep(30);
+    ok($('ov').classList.contains('on') && /上書き/.test($('ovbox').textContent) && same(g2.presets[1], d0), '保存した編成: 違う編成を重ねると、確認が出て、まだ変わらない');
+    $('ovbox').querySelector('#no').click(); await sleep(20); ok(same(g2.presets[1], d0) && !$('ov').classList.contains('on'), '保存した編成: 「やめる」で保存は変わらない');
+    ps(1).click(); await sleep(30); $('ovbox').querySelector('#yes').click(); await sleep(30); ok(same(g2.presets[1], ['inf']), '保存した編成: 「上書きする」で入れ替わる');
+    g2.presets[2] = ['inf', 'inf', 'inf', 'inf', 'inf', 'inf', 'tank', 'tank']; IK.screens.deck(); await sleep(30); pl(2).click(); await sleep(30);
+    v = M.validateDeck(g2.deck); ok(v.ok && g2.deck.length >= 1 && g2.deck.length <= g2.slots && /外しました/.test($('screen').textContent), '保存した編成: 枠・コスト上限に合わないときは、後ろから外して呼び出し、外したことを知らせる (' + g2.deck.join(',') + ')');
+    g2.presets[0] = ['heli']; IK.screens.deck(); await sleep(30); const before = g2.deck.slice(); pl(0).click(); await sleep(30);
+    ok(same(g2.deck, before) && /呼び出せません/.test($('screen').textContent), '保存した編成: 持っていない部隊だけの保存は呼び出せず、今の編成は変わらない');
+    // 保存の検査: 壊れた保存を捨てる・古いセーブ（presets なし）・書き出しと読み込み
+    const mkc = f => { const raw = JSON.parse(JSON.stringify(M.get())); f(raw); return btoa(unescape(encodeURIComponent(JSON.stringify(raw)))); };
+    ok(M.importCode(mkc(r => { r.presets = [['inf', 'nonexistent', 5, 'heli', null, { a: 1 }], 'x', Array(30).fill('inf')]; })), '保存した編成: 壊れた保存を含むコードでも読み込める');
+    let p = M.get().presets; ok(Array.isArray(p) && p.length === 3 && same(p[0], ['inf']) && p[1] === null && p[2].length === IK.META.slotsMax && p[2].every(t => t === 'inf'), '保存した編成: 不正な種類・未所持・文字・数を捨て、枠の最大までにそろえる (' + JSON.stringify(p).slice(0, 80) + ')');
+    ok(M.importCode(mkc(r => { delete r.presets; })) && same(M.get().presets, [null, null, null]), '保存した編成: 古いセーブ（presets なし）は 3 つとも空で読み込める');
+    ok(M.importCode(mkc(r => { r.presets = 7; })) && same(M.get().presets, [null, null, null]), '保存した編成: 配列でない値は空にする');
+    M.get().presets = [['inf', 'tank'], null, ['art']]; M.put(); const code = M.exportCode(); M.reset(); ok(M.importCode(code) && same(M.get().presets, [['inf', 'tank'], null, ['art']]), '保存した編成: 書き出して読み込むと同じ');
+    M.reset(); IK.ui.home(); await sleep(20);
+  }
 }
 async function shop() {
   M.reset(); const g = M.get(); g.points = 100; M.put(); IK.ui.home();

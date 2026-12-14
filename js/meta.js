@@ -13,7 +13,7 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true, danger: false, aiSpd: 1 }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], presets: [null, null, null], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov'];   // 索敵の強化は廃止（v0.8）
@@ -59,7 +59,7 @@
     for (const m in IK.MISSIONS) for (const d in IK.DIFF) { const n = num(has(tr, m + ':' + d) ? tr[m + ':' + d] : 0); if (n) tro[m + ':' + d] = n; }
     x.trophies = tro;
     const se = x.settings && typeof x.settings === 'object' ? x.settings : {};
-    x.settings = { sound: se.sound !== false, anim: se.anim !== false, music: se.music !== false };
+    x.settings = { sound: se.sound !== false, anim: se.anim !== false, music: se.music !== false, danger: se.danger === true, aiSpd: IK.AI_SPEEDS.includes(se.aiSpd) ? se.aiSpd : 1 };   // aiSpd: 敵ターンの速さ（v0.18、§9t）
     x.tutorial = x.tutorial === true; x.lastOpts = null;
     const flags = (src, ids) => { const o = {}, s0 = src && typeof src === 'object' ? src : {}; for (const id of ids) if (has(s0, id) && s0[id] === true) o[id] = true; return o; };
     x.camp = flags(x.camp, IK.CAMPAIGN.map(c => c.id)); x.ach = flags(x.ach, IK.ACH.map(a => a.id));
@@ -90,6 +90,8 @@
     x.xlProg = Math.min(IK.META.xlNeed * 4, num(x.xlProg));
     if (x.size === 'XL' && x.xlProg < IK.META.xlNeed) x.size = 'L';   // 極大は解禁してから
     { const xd = (Array.isArray(x.xdeck) ? x.xdeck : []).filter(t => typeof t === 'string' && x.owned.includes(t)).slice(0, IK.META.xlSlots); let cc = 0; x.xdeck = xd.filter(t => (cc += IK.battle.unitCost(t)) <= IK.META.xlCap); }   // 増援枠: 持っている部隊だけ・枠とコストの上限内
+    // 保存した編成（v0.21.3）: 3 つまで。それぞれ「持っている連合の部隊の種類」の並び（なければ null）。枠の数まで
+    { const src = Array.isArray(x.presets) ? x.presets : []; x.presets = [0, 1, 2].map(i => { const a = src[i]; if (!Array.isArray(a)) return null; const t = a.filter(k => typeof k === 'string' && has(IK.UNITS, k) && IK.UNITS[k].side === 'blue' && !IK.UNITS[k].noDeck && x.owned.includes(k)).slice(0, IK.META.slotsMax); return t.length ? t : null; }); }
     return x;
   }
   M.get = function () {
@@ -119,6 +121,22 @@
   M.setXDeck = function (types) { const v = M.validateXDeck(types); if (!v.ok) return v; M.get().xdeck = types.slice(); M.put(); return v; };
   M.deckFor = size => M.deckList().concat(size === 'XL' ? M.get().xdeck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)) })) : []);
   M.setDeck = function (types) { const v = M.validateDeck(types); if (!v.ok) return v; M.get().deck = types.slice(); M.put(); return v; };
+  // ---- 保存した編成（3 つ）。保存は今の編成の種類の並びだけ（強化は部隊の種類ごとなので、呼び出すと今の強化が効く）
+  // 呼び出しは 1 回で済ませる：今の枠・コスト上限・所持に合わなくなっていたら、後ろから入らない部隊を外す（M.fitDeck。外した部隊は dropped に返す）
+  M.fitDeck = function (types) {
+    const g = M.get(), cap = M.cap(), out = [], dropped = []; let c = 0;
+    for (const t of types) { const k = M.unitCost(t); if (g.owned.includes(t) && out.length < g.slots && c + k <= cap) { out.push(t); c += k; } else dropped.push(t); }
+    return { deck: out, dropped };
+  };
+  M.savePreset = function (i) {
+    const g = M.get(); i = i | 0; if (i < 0 || i > 2 || !g.deck.length) return false;
+    g.presets[i] = g.deck.slice(0, IK.META.slotsMax); M.put(); return true;
+  };
+  M.loadPreset = function (i) {
+    const g = M.get(); i = i | 0; if (i < 0 || i > 2 || !g.presets[i]) return { ok: false, dropped: [] };
+    const f = M.fitDeck(g.presets[i]); if (!f.deck.length) return { ok: false, dropped: f.dropped };
+    const v = M.setDeck(f.deck); return { ok: v.ok, dropped: f.dropped, deck: f.deck };
+  };
   // 出撃用: [{type, upg}]
   M.deckList = () => M.get().deck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)) }));
 
@@ -175,7 +193,7 @@
     boss_slayer: (g, s) => s && Object.keys(s.stats.killed).some(t => IK.UNITS[t] && IK.UNITS[t].boss),
     boss_all: g => BOSSES().every(t => g.bossKilled[t]),
     defender: (g, s) => s && s.winner === 'blue' && s.mission.type === 'defense',
-    all_missions: g => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
+    all_missions: g => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss && !IK.MISSIONS[m].extra).every(m => Object.keys(IK.DIFF).some(d => g.trophies[m + ':' + d])),
     extreme_win: (g, s) => s && s.winner === 'blue' && s.opts.diff === 'extreme',
     collector: g => IK.blueTypes().filter(t => !IK.UNITS[t].elite).every(t => g.owned.includes(t)),
     elite_first: g => g.owned.some(t => IK.UNITS[t] && IK.UNITS[t].elite),
@@ -333,7 +351,7 @@
     if (!b.waves.every(w => isObj(w) && Array.isArray(w.types) && w.types.every(t => typeof t === 'string' && hasOwn(IK.UNITS, t)))) return false;
     const mm = b.mission, cellOk = c => isObj(c) && Number.isFinite(c.q) && Number.isFinite(c.r);   // 新しいミッションの追加項目
     if (((mm.type === 'capture' || mm.type === 'holdout') && !(Array.isArray(mm.points) && mm.points.length && mm.points.every(cellOk))) ||
-      ((mm.type === 'escort' || mm.type === 'escape') && !(Array.isArray(mm.exit) && mm.exit.length && mm.exit.every(cellOk))) || (mm.type === 'raid' && !cellOk(mm.target)) || (mm.type === 'escape' && !Number.isFinite(mm.need)) || (mm.type === 'escort' && !Number.isFinite(mm.convoyId))) return false;
+      ((mm.type === 'escort' || mm.type === 'escape') && !(Array.isArray(mm.exit) && mm.exit.length && mm.exit.every(cellOk))) || (mm.type === 'raid' && !cellOk(mm.target)) || (mm.type === 'escape' && !Number.isFinite(mm.need)) || (mm.type === 'escort' && !Number.isFinite(mm.convoyId)) || (mm.type === 'rescue' && !Number.isFinite(mm.survId))) return false;
     if ((o.cmd !== undefined && !(typeof o.cmd === 'string' && hasOwn(IK.COMMANDERS, o.cmd))) || (o.hc !== undefined && !(Array.isArray(o.hc) && o.hc.every(k => typeof k === 'string' && hasOwn(IK.HANDICAPS, k)))) || (o.persona !== undefined && !Number.isFinite(o.persona)) || (o.run !== undefined && o.run !== true) || (o.run === true && !(Number.isFinite(o.runN) && Number.isFinite(o.runId))) || (o.daily !== undefined && !(typeof o.daily === 'string' && DATE_RE.test(o.daily)))) return false;
     if (!evOk || (o.size !== undefined && !hasOwn(IK.SIZES, o.size)) || (o.stage && !IK.CAMPAIGN.some(c => c.id === o.stage)) || (o.map && !hasOwn(IK.MAPS, o.map)) || !Number.isFinite(b.mission.turns) || !b.stats) return false;
     return b.units.every(u => isObj(u) && typeof u.type === 'string' && hasOwn(IK.UNITS, u.type) && (u.side === 'blue' || u.side === 'red') && [u.hp, u.maxhp, u.q, u.r, u.ammo, u.fuel].every(Number.isFinite) && (u.abil === undefined || Number.isFinite(u.abil)) && (u.cd === undefined || Number.isFinite(u.cd)) && (u.buf === undefined || u.buf === null || (isObj(u.buf) && Object.keys(u.buf).every(k => k === 'kind' ? (u.buf.kind === 'att' || u.buf.kind === 'def') : Number.isFinite(u.buf[k]))))) && hasOwn(IK.MISSIONS, b.mission.type) && hasOwn(IK.DIFF, o.diff);
@@ -350,7 +368,28 @@
     return b;
   };
   M.hasBattle = () => !!M.loadBattle();
-  M.clearBattle = () => store.del(BKEY);
+  M.clearBattle = () => { store.del(BKEY); store.del(SKEY); };
+  // 見失った敵の記録（ui.js の lastSeen）も戦闘の保存と一緒に残す（v0.19.1、§9r）。戦闘の状態とは別の場所に置き、リプレイ・AI には入れない
+  const SKEY = 'ikai.seen.v1';
+  const seenTag = s => [s.opts.seed, s.opts.mission, s.opts.map || '', s.opts.size || 'S', s.opts.stage || '', s.opts.daily || '', s.opts.runId || '', s.opts.runN || '', s.opts.diff || ''].join('|');
+  M.saveSeen = function (s, memo) {
+    if (!s || s.winner || !memo) return; const m = {};
+    for (const id of Object.keys(memo)) { const g = memo[id]; if (g) m[id] = { side: g.side, type: g.type, q: g.q, r: g.r, turn: g.turn }; }
+    store.set(SKEY, JSON.stringify({ tag: seenTag(s), memo: m }));
+  };
+  M.loadSeen = function (s) {
+    const out = {};
+    try {
+      const x = JSON.parse(store.get(SKEY) || 'null');
+      if (!x || x.tag !== seenTag(s) || !x.memo || typeof x.memo !== 'object') return out;
+      for (const id of Object.keys(x.memo)) {
+        const g = x.memo[id];
+        if (!/^\d+$/.test(id) || !g || (g.side !== 'red' && g.side !== 'blue') || typeof g.type !== 'string' || !hasOwn(IK.UNITS, g.type) || ![g.q, g.r, g.turn].every(Number.isFinite) || g.turn > s.turn || !IK.hex.inMap(g.q, g.r)) continue;
+        out[id] = { side: g.side, type: g.type, q: g.q, r: g.r, turn: g.turn };
+      }
+    } catch (e) { /* 壊れた記録は捨てる */ }
+    return out;
+  };
 
   // ---- 引き継ぎコード
   M.exportCode = () => btoa(unescape(encodeURIComponent(JSON.stringify(M.get()))));

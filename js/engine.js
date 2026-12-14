@@ -40,7 +40,7 @@
   E.phase2 = u => !!(D(u).phase2 && u.hp <= u.maxhp / 2);
   // 戦場イベントの補正はここに集約する（予想・実際・AI がすべて同じ値を使う）
   const evOf = s => (s.opts && s.opts.event) || 'none';
-  E.movOf = (s, u) => Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0) - (evOf(s) === 'rain' && !D(u).fly ? 1 : 0) + (!D(u).fly ? ((cmdOf(s, u) || {}).mov || 0) : 0));
+  E.movOf = (s, u) => u.strand ? 0 : Math.max(D(u).mov > 0 ? 1 : 0, u.mov + (E.phase2(u) ? D(u).phase2.mov : 0) - (evOf(s) === 'storm' && D(u).fly ? 1 : 0) - (evOf(s) === 'rain' && !D(u).fly ? 1 : 0) + (!D(u).fly ? ((cmdOf(s, u) || {}).mov || 0) : 0));
   const cmdOf = (s, u) => (u.side === 'blue' && s.opts && s.opts.cmd && IK.COMMANDERS[s.opts.cmd]) || null;   // 指揮官（自軍だけ）
   // 観測射撃: 同じ側の観測役（spotter）の視界に標的がいるか。標的が分かるときだけ（表示用の標的なしの呼び出しでは数えない）
   E.spotted = (s, w, a, t) => {
@@ -83,6 +83,7 @@
     if (d.heads) u.heads = d.heads;
     if (d.turrets && (IK.W > 9 || IK.H > 11)) u.tur = d.turrets.map(() => ({ chg: 0, hurt: 0, aim: null, aimT: 0 }));   // 砲塔は中・大マップだけ
     if (d.ability) { u.abil = IK.ABILITIES[d.ability].uses; u.cd = 0; }
+    if (d.side === 'blue' && (d.beam || d.burst)) u.chg = (d.beam || d.burst).charge;   // 連合のチャージ武器（レールガン車・大臼砲）は溜まった状態で出撃する（v0.21.1）。王国の大魔導師・爆裂魔導士は 0 から
     if (extra && extra.by) u.by = extra.by;
     s.units.push(u); return u;
   };
@@ -101,8 +102,17 @@
   };
   // real=true のときは、視界に関係なく実際の敵の位置で計算する（E.move の解決用）。通常は視界外の敵を「いない」ものとして扱い、
   // 移動範囲の欠けから見えない敵の位置が漏れないようにする（実際に敵がいて行けなかったときは E.move が敵の手前で止める）
-  E.reach = function (s, u, real) {
-    const hid = o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o);
+  // viewSide を渡すと、その陣営から見えている部隊だけで計算する（画面用の敵の行動範囲。見えない部隊で範囲が欠けて位置が漏れないように）
+  E.reach = function (s, u, real, viewSide) {
+    const hid0 = viewSide ? (o => IK.FOG && o !== u && o.side !== viewSide && !E.canSee(s, viewSide, o)) : (o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o));
+    // 速さ（v0.21.2）: 占有マスの表と「見えない部隊か」の答えを、この呼び出しの間だけ覚える（部隊は動かないので結果は同じ。表は s.units の順で先に出た部隊を優先し、E.unitAt と同じ）
+    const occ = new Map(), hidMemo = new Map();
+    for (const o of s.units) {
+      const k0 = H.key(o.q, o.r); if (!occ.has(k0)) occ.set(k0, o);
+      const cs = D(o).cells; if (cs) for (const c of cs) { const k = H.key(o.q + c[0], o.r + c[1]); if (!occ.has(k)) occ.set(k, o); }
+    }
+    const at = (q, r) => occ.get(H.key(q, r)) || null;
+    const hid = o => { let v = hidMemo.get(o); if (v === undefined) { v = !!hid0(o); hidMemo.set(o, v); } return v; };
     const budget = Math.min(E.movOf(s, u), u.fuel), zoc = E.zocSet(s, u.side);
     const inZoc = (q, r) => E.cellsAt(u.type, q, r).some(c => zoc.has(H.key(c.q, c.r)));
     const best = { [H.key(u.q, u.r)]: 0 }, open = [{ q: u.q, r: u.r, c: 0 }];
@@ -114,7 +124,7 @@
       for (const n of H.neighbors(p.q, p.r)) {
         if (!H.inMap(n.q, n.r) || !E.fits(s, u.type, n.q, n.r)) continue;
         let blocked = false;
-        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && o.side !== u.side && !hid(o)) { blocked = true; break; } }
+        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = at(cell.q, cell.r); if (o && o !== u && o.side !== u.side && !hid(o)) { blocked = true; break; } }
         if (blocked) continue;
         const c = p.c + stepCost(u.type, E.terrainAt(s, n.q, n.r)), k = H.key(n.q, n.r);
         if (c <= budget && (best[k] === undefined || c < best[k])) { best[k] = c; open.push({ q: n.q, r: n.r, c }); }
@@ -123,10 +133,29 @@
     const out = {};
     for (const k in best) {
       const [q, r] = k.split(',').map(Number); let free = true;
-      for (const cell of E.cellsAt(u.type, q, r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && !hid(o)) { free = false; break; } }
+      for (const cell of E.cellsAt(u.type, q, r)) { const o = at(cell.q, cell.r); if (o && o !== u && !hid(o)) { free = false; break; } }
       if (free) out[k] = best[k];
     }
     return out;
+  };
+
+  // 画面用: 敵の部隊 u が次の手番に「動ける所（move）」と「撃てる所（hit）」。viewSide から見えている部隊だけで数える（戦闘の状態は変えない）。
+  // 通常の武器だけ（対空専用・チャージ武器・ボスの砲塔は含まない。それぞれ専用の印がある）。移動後に撃てない武器は今の位置からだけ
+  E.threat = function (s, u, viewSide) {
+    const move = new Set(Object.keys(E.reach(s, u, false, viewSide))), hit = new Set(), ws = E.weaponsOf(u).filter(w => !w.airOnly && !w.beam);
+    const k0 = H.key(u.q, u.r); move.add(k0);
+    for (const k of move) {
+      const [q, r] = k.split(',').map(Number), cs = E.cellsAt(u.type, q, r);
+      for (const w of ws) {
+        if (!E.usable(u, w, k !== k0)) continue;
+        for (const c of cs) for (const p of H.ring(c, 0, w.rmax)) {
+          const pk = H.key(p.q, p.r); if (hit.has(pk)) continue;
+          let m = 99; for (const x of cs) { const d = H.dist(x, p); if (d < m) m = d; }
+          if (m >= w.rmin && m <= w.rmax) hit.add(pk);
+        }
+      }
+    }
+    return { move, hit };
   };
 
   // ---- 武器
@@ -145,19 +174,46 @@
   E.jammed = (s, u) => IK.JAM && s.units.some(o => o.side !== u.side && o.hp > 0 && D(o).jam && E.unitDist(o, o, u) <= E.jamR(o));   // 敵のジャミング部隊の周囲
   E.visOf = (s, u) => Math.max(1, u.vis - (E.jammed(s, u) ? IK.JAM.VIS : 0) + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0) - (u.side === 'blue' && hcOf(s, 'vis') ? 1 : 0) + ((cmdOf(s, u) || {}).vis || 0));
   E.visSet = function (s, side) {
-    const own = s.units.filter(u => u.side === side);
     const vp = u => u.from || u;   // 移動が未確定の間は、元の位置から見る（動かして覗き、取り消す偵察を防ぐ）
-    const sig = own.map(u => u.id + ':' + vp(u).q + ',' + vp(u).r).join('|') + '#' + s.units.filter(o => o.side !== side && D(o).jam).map(o => o.id + ':' + o.q + ',' + o.r).join('|');   // ジャミング部隊の位置も、視界の計算に効く
     s._vis = s._vis || {};
-    if (s._vis[side] && s._vis[side].sig === sig) return s._vis[side].set;
+    // 署名＝自軍の部隊の（id・位置）の並びと、ジャミング部隊の（id・位置）の並び。前回と同じなら前回の視界を返す。
+    // v0.21.2: 毎回文字列を作らず、前回の並びと数だけを見比べる（同じ・違うの判定は文字列のときと同じ）
+    const c = s._vis[side];
+    if (c) {
+      let i = 0, j = 0, same = true;
+      for (const u of s.units) {
+        if (u.side === side) { const p = vp(u); if (c.o[i] !== u.id || c.o[i + 1] !== p.q || c.o[i + 2] !== p.r) { same = false; break; } i += 3; }
+        else if (D(u).jam) { if (c.j[j] !== u.id || c.j[j + 1] !== u.q || c.j[j + 2] !== u.r) { same = false; break; } j += 3; }
+      }
+      if (same && i === c.o.length && j === c.j.length) return c.set;
+    }
+    const own = s.units.filter(u => u.side === side), o = [], j = [];
+    for (const u of own) { const p = vp(u); o.push(u.id, p.q, p.r); }
+    for (const u of s.units) if (u.side !== side && D(u).jam) j.push(u.id, u.q, u.r);   // ジャミング部隊の位置も、視界の計算に効く
     const set = new Set();
     for (const u of own) {
       for (const p of H.ring(vp(u), 0, E.visOf(s, u))) set.add(H.key(p.q, p.r));
     }
-    s._vis[side] = { sig, set }; return set;
+    s._vis[side] = { o, j, set }; return set;
+  };
+  // 画面用: 見失った敵の最後の位置（人のプレイヤーに見せる印）。memo = { id: { side, type, q, r, turn } } は呼ぶ側（UI）が持ち、戦闘の状態・保存・リプレイには入れない。
+  // 見えている敵は位置を書き直す。見えていない敵は、記録した位置が今見えるマスなのに（森で隠れる規則も含め）そこにいなければ消す。返り値は今見えていない記録の一覧
+  E.trackSeen = function (s, side, memo) {
+    if (!IK.FOG) return [];
+    const live = {};
+    for (const u of s.units) if (u.side !== side && u.hp > 0) { live[u.id] = u; if (E.canSee(s, side, u)) memo[u.id] = { side: u.side, type: u.type, q: u.q, r: u.r, turn: s.turn }; }
+    const out = [];
+    for (const id of Object.keys(memo)) {
+      const g = memo[id], u = live[id];
+      if (u && E.canSee(s, side, u)) continue;
+      if (!IK.UNITS[g.type] || E.canSee(s, side, { side: g.side, type: g.type, q: g.q, r: g.r })) { delete memo[id]; continue; }
+      out.push({ id: +id, side: g.side, type: g.type, q: g.q, r: g.r, turn: g.turn });
+    }
+    return out;
   };
   E.canSee = function (s, side, u) {
     if (!IK.FOG || u.side === side) return true;
+    if (u.strand) return false;   // 救出: 合流するまでの孤立部隊は、敵から見えない（§9w）
     const v = E.visSet(s, side);
     let inView = false;
     for (const c of E.cells(u)) if (v.has(H.key(c.q, c.r))) { inView = true; break; }
@@ -189,7 +245,26 @@
     if (td.kind === 'foot' && attacker && isVeh(D(attacker))) return def * IK.COVER_FOOT;
     return def;
   };
-  E.dmgCalc = function (s, w, a, aHp, t) {
+  // 包囲（v0.19、§9u）: 標的 t の隣に、a の味方（a 自身と t を除く。武器を持ち、待機中でない。デコイ・輸送隊は数えない）が何体いるか（最大 IK.FLANK.max）。新しく始めた戦闘だけ（s.opts.flank）
+  E.flankOn = s => !!(IK.FLANK && s.opts && s.opts.flank);
+  E.flankers = function (s, a, t) {
+    const out = []; if (!E.flankOn(s) || !a || !t || a.side === t.side) return out;
+    for (const o of s.units) {
+      if (o.side !== a.side || o.id === a.id || o.id === t.id || o.hp <= 0 || o.dorm || D(o).decoy || !D(o).weapons.length) continue;
+      if (E.unitDist(o, o, t) === 1) { out.push(o); if (out.length >= IK.FLANK.max) break; }
+    }
+    return out;
+  };
+  // 鼓舞（v0.21、§9y）: a の周囲 IK.RALLY_R マス以内に、a の味方の旗手（a 自身を除く。待機中でない）がいれば、その倍率（重ならない、最大の 1 つ）。新しく始めた戦闘だけ（s.opts.rally）
+  E.rallyOn = s => !!(s.opts && s.opts.rally);
+  E.rallyOf = function (s, a) {
+    if (!a || !E.rallyOn(s)) return 0; let v = 0;
+    for (const o of s.units) if (o.side === a.side && o.id !== a.id && o.hp > 0 && !o.dorm && D(o).rally && D(o).rally > v && E.unitDist(o, o, a) <= IK.RALLY_R) v = D(o).rally;
+    return v;
+  };
+  E.flankMul = (s, a, t) => 1 + (IK.FLANK ? IK.FLANK.per : 0) * E.flankers(s, a, t).length;
+  // area=true: 直線・着弾点・砲塔・自爆（包囲を数えない）
+  E.dmgCalc = function (s, w, a, aHp, t, area) {
     const ad = D(a), td = D(t);
     let v = (IK.DMG_SCALE || 1) * w.atk * (a.atkMul || 1) * E.headsMul(a) * (E.phase2(a) ? ad.phase2.atk : 1) * ((a.buf && a.buf.atk) || 1) * (0.4 + 0.6 * aHp / a.maxhp);
     v *= Math.max(0.3, 1 - 0.1 * Math.max(0, td.armor + ((t.buf && t.buf.armor) || 0) - w.pierce));
@@ -203,6 +278,7 @@
       if (d >= w.rmin && d <= w.rmax) v *= td.weakMul;
     }
     for (const o of s.units) if (o !== t && o.side === t.side && D(o).ward && H.dist(o, t) <= 2) { v *= 1 - D(o).ward; break; }
+    if (!area) v *= E.flankMul(s, a, t) * (1 + E.rallyOf(s, a));
     return Math.max(1, Math.round(v));
   };
   E.weakHit = function (w, a, t) {
@@ -224,11 +300,11 @@
   };
   // 予想（乱数なし）。a は（現在地の）pos から t を w で撃つ
   E.preview = function (s, a, pos, t, w) {
-    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), counter: null };
+    const dmg = E.dmgCalc(s, w, a, a.hp, t), pv = { w, acc: E.accOf(s, w, a, t), dmg, recoil: recoilOf(w, dmg), kill: dmg >= t.hp, weak: E.weakHit(w, a, t), flank: E.flankers(s, a, t).length, rally: E.rallyOf(s, a), counter: null };
     if (!pv.kill) {
       const t2 = Object.assign({}, t, { hp: t.hp - dmg }); E.cutHeads(t2); // 被弾後の首の数・HP半分の強化を反映する
       const cw = E.counterWeapon(s, t2, a, pos, t2.hp);
-      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd) }; }
+      if (cw) { const cd = E.dmgCalc(s, cw, t2, t2.hp, a); pv.counter = { w: cw, acc: E.accOf(s, cw, t, a), dmg: cd, recoil: recoilOf(cw, cd), flank: E.flankers(s, t2, a).length, rally: E.rallyOf(s, t2) }; }
     }
     return pv;
   };
@@ -320,7 +396,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
-        rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t); t.hp -= rec.dmg;   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
+        rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t, true); t.hp -= rec.dmg;   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (zone.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -365,7 +441,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
-        rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg;
+        rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg;
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (cells.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -385,7 +461,7 @@
     for (const t of s.units) { if (t === u) continue; const cs = E.cells(t); if (cs.some(c => zone.some(z => z.q === c.q && z.r === c.r))) out.push({ unit: t, center: cs.some(c => c.q === q && c.r === r) }); }
     return out;
   };
-  E.burstDmg = function (s, u, t, center) { const w = E.burstWeapon(u), d = E.dmgCalc(s, w, u, u.hp, t); return center ? d : Math.max(1, Math.round(d * w.splash)); };   // 予想と実際が同じ値を使う
+  E.burstDmg = function (s, u, t, center) { const w = E.burstWeapon(u), d = E.dmgCalc(s, w, u, u.hp, t, true); return center ? d : Math.max(1, Math.round(d * w.splash)); };   // 予想と実際が同じ値を使う
   E.burst = function (s, u, q, r) {
     if (!E.canBurst(s, u) || !E.burstCenters(s, u).some(c => c.q === q && c.r === r)) return null;
     log(s, ['k', u.id, q, r]);
@@ -433,7 +509,7 @@
     for (const t of E.turHits(s, u, i, dir)) {
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
-      if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
+      if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
       hits.push(rec);
     }
     E.checkWin(s);
@@ -472,7 +548,7 @@
     const res = { w, hit: E.rand(s) < E.accOf(s, w, a, t), dmg: 0, recoil: 0, weak: false, cut: 0, killed: false, selfKilled: false, counter: null, counterKilled: false };
     spend(a, w);
     if (res.hit) {
-      res.weak = E.weakHit(w, a, t);
+      res.weak = E.weakHit(w, a, t); res.flank = E.flankers(s, a, t).length; res.rally = E.rallyOf(s, a);
       res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg;
       if (t.hp > 0) E.turHitBy(w, a, t);
       res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil;
@@ -522,13 +598,14 @@
   const onPoint = (u, p) => E.cells(u).some(c => c.q === p.q && c.r === p.r);
   E.checkWin = function (s) {
     if (s.winner) return s.winner;
-    const m = s.mission, blue = s.units.filter(u => u.side === 'blue' && !D(u).decoy), red = s.units.filter(u => u.side === 'red');
+    const m = s.mission, blue = s.units.filter(u => u.side === 'blue' && !D(u).decoy && !u.strand), red = s.units.filter(u => u.side === 'red');   // 合流前の孤立部隊は戦力に数えない
     // 反動などの相打ちでは、ミッションの達成を全滅より先に見る（最後の1体が敵の最後の1体を倒して倒れても勝ち）
     if (m.type === 'capture' && m.points.every(p => p.owner === 'blue')) finish(s, 'blue', 'mission');
     else if (m.type === 'annihilate' && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
     else if (IK.MISSIONS[m.type].flag && s.flagDead) finish(s, 'blue', 'mission');
     else if (IK.MISSIONS[m.type].hold && !red.length && !s.waves.length) finish(s, 'blue', 'mission');
     if (!s.winner && m.type === 'escort' && !E.get(s, m.convoyId)) finish(s, 'red', 'convoy');
+    if (!s.winner && m.type === 'rescue' && !E.get(s, m.survId)) finish(s, 'red', 'survivor');
     if (!s.winner && m.type === 'holdout' && m.points.every(p => p.owner === 'red')) finish(s, 'red', 'forts');
     if (!s.winner && m.type === 'escape' && blue.length + (s.escaped || 0) < m.need) finish(s, 'red', 'wipe');
     if (!s.winner && !blue.length) finish(s, 'red', 'wipe');
@@ -548,6 +625,11 @@
         for (const u of s.units.filter(x => x.side === 'blue' && !D(x).decoy && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
         if ((s.escaped || 0) >= m.need) finish(s, 'blue', 'mission');
       } else if (m.type === 'raid' && s.units.some(u => u.side === 'blue' && grounded(u) && onPoint(u, m.target))) finish(s, 'blue', 'mission');
+      else if (m.type === 'rescue') {   // 救出（§9w）: 地上部隊が隣でターンを終えると合流。合流した孤立部隊が本陣（周囲 1 マスも可）でターンを終えれば勝ち
+        const c = E.get(s, m.survId);
+        if (c && c.strand && s.units.some(u => u !== c && u.side === 'blue' && grounded(u) && !D(u).rescue && E.cells(u).some(p => H.dist(p, c) <= 1))) { c.strand = 0; m.met = s.turn; s._vis = null; }
+        else if (c && !c.strand && H.dist(c, s.hq) <= 1) finish(s, 'blue', 'mission');
+      }
     }
   };
   E.resign = function (s) { if (s.winner) return; log(s, ['r']); finish(s, 'red', 'resign'); };
@@ -563,6 +645,9 @@
     else if (IK.MISSIONS[m.type].hold) mp = Math.min(1, (s.turn - 1) / m.turns);
     else if (m.type === 'escort') { const c = E.get(s, m.convoyId); mp = c ? 1 - Math.min(...m.exit.map(p => H.dist(c, p))) / Math.max(1, H.dist(s.hq, m.exit[0])) : 0; }
     else if (m.type === 'escape') mp = Math.min(1, (s.escaped || 0) / m.need);
+    else if (m.type === 'rescue') { const c = E.get(s, m.survId), d0 = Math.max(1, m.d0 || 1);
+      if (c && c.strand) { const g = s.units.filter(u => u.side === 'blue' && grounded(u) && !D(u).rescue); mp = g.length ? 0.4 * Math.max(0, 1 - (Math.min(...g.map(u => H.dist(u, c))) - 1) / d0) : 0; }
+      else if (c) mp = 0.5 + 0.5 * Math.max(0, 1 - (H.dist(c, s.hq) - 1) / d0); }
     else if (m.type === 'raid') { const g = s.units.filter(u => u.side === 'blue' && grounded(u)); mp = g.length ? 1 - Math.min(...g.map(u => H.dist(u, m.target))) / Math.max(1, H.dist(s.hq, m.target)) : 0; }
     return Math.max(kill, mp);
   };
@@ -619,7 +704,7 @@
     for (const u of s.units) {
       if (u.side !== side) continue;
       const d = D(u);
-      u.done = false; u.moved = false; u.from = null; u.abUndo = null;
+      u.done = !!u.strand; u.moved = false; u.from = null; u.abUndo = null;   // 合流前の孤立部隊は動かない
       if (u.tur) for (const T of u.tur) { if (T.hurt) T.hurt = 0; else T.chg = Math.min(T.chg + 1, d.turrets[0].charge); }   // 砲塔の溜め
       if (E.chargeOf(u)) { if (u.hurt) u.hurt = 0; else u.chg = Math.min((u.chg || 0) + 1, E.chargeOf(u).charge); }   // 攻撃を受けなかったターンは、溜めが 1 増える
       if (u.buf && u.buf.kind === 'def') u.buf = null; if (u.cd > 0) u.cd--;   // 防御用の特殊能力は次の自分のターンまで。再使用までの数を進める
@@ -661,8 +746,9 @@
   E.serialize = s => JSON.stringify(s, (k, v) => (k === '_vis' ? undefined : v));
   E.restore = s => JSON.parse(s);
   // 行動ログを新しい戦闘へ再生する（opts は IK.battle.create の引数）
+  E.replayOpts = o => Object.assign({}, o, { flank: o && o.flank ? 1 : 0, rally: o && o.rally ? 1 : 0 });   // 包囲の前（v0.18 まで）・旗手の前（v0.20.1 まで）の戦闘は、それなしで再生する
   E.replayTo = function (log, opts, n) {
-    const s = IK.battle.create(opts); s.log = [];
+    const s = IK.battle.create(E.replayOpts(opts)); s.log = [];
     for (let i = 0; i < Math.min(n === undefined ? log.length : n, log.length); i++) E.applyLog(s, log[i]);
     return s;
   };

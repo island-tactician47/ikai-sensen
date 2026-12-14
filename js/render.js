@@ -62,26 +62,61 @@
     }
   }
 
-  // 倍率: 0=全体（広い地図は盤に収まる大きさ）、1〜4=大きさ 14／22（標準＝今までの大きさ）／32／44。小さい地図は標準が最小
-  const ZP = [0, 14, 22, 32, 44], ZSMALL = [1, 1, 1, 1.45, 2];
-  R.zi = 2;
-  R.zoomMin = () => (IK.W > 9 || IK.H > 11) ? 0 : 2;
-  R.zoomName = () => ['全体', '小', '標準', '大', '特大'][R.zi];
+  // 倍率（v0.19 で連続に）: マスの大きさ size を直接持つ。標準＝今までの大きさ（小さい地図は盤に収まる大きさ、広い地図は 22）。
+  // 全体＝地図全部が盤に収まる大きさ。縮小は min(全体, 標準)×0.6 まで、拡大は max(44, 標準×2) まで。ボタン・2本指のピンチ・Ctrl＋ホイールで変える
+  const ZP = [0, 14, 22, 32, 44], ZSMALL = [1, 1, 1, 1.45, 2], STEP = 1.25;
+  let zs = null;   // null＝標準
+  const bigMap = () => IK.W > 9 || IK.H > 11;
+  function fitSize() {   // 地図全部が盤に収まる大きさ
+    const b = cv && cv.parentElement, w = Math.min((b && b.clientWidth) || 390, 560), ah = b ? b.clientHeight : 0;
+    let f = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
+    if (ah > 120) f = Math.min(f, Math.floor((ah - pad * 2) / (1.5 * (IK.H - 1) + 2) * 10) / 10);
+    return Math.max(4, f);
+  }
+  R.zoomFit = fitSize;
+  R.zoomStd = () => bigMap() ? Math.max(ZP[2], fitSize()) : fitSize();
+  R.zoomLo = () => Math.max(4, Math.round(Math.min(fitSize(), R.zoomStd()) * 0.6 * 10) / 10);
+  R.zoomHi = () => Math.max(ZP[4], Math.round(R.zoomStd() * 2 * 10) / 10);
+  R.zoomSize = () => zs === null ? R.zoomStd() : Math.max(R.zoomLo(), Math.min(R.zoomHi(), zs));
+  R.zoomName = () => { const v = R.zoomSize(), f = fitSize(), sd = R.zoomStd(); if (zs === null || Math.abs(v - sd) < 0.05) return '標準'; if (bigMap() && Math.abs(v - f) < 0.05) return '全体'; return Math.round(v / sd * 100) + '%'; };
+  R.zoomAtLo = () => R.zoomSize() <= R.zoomLo() + 0.05;
+  R.zoomAtHi = () => R.zoomSize() >= R.zoomHi() - 0.05;
+  R.zoomIsStd = () => zs === null || Math.abs(R.zoomSize() - R.zoomStd()) < 0.05;
+  R.resetZoom = () => { zs = null; };
+  // 盤の見えている範囲の点 (ax, ay)（省略時は真ん中）が、地図のどこ（0〜1 の割合）にあたるか
+  R.zoomFrac = function (ax, ay) {
+    const b = cv.parentElement; if (!b) return { x: 0.5, y: 0.5, ax: 0, ay: 0 };
+    const cx = ax === undefined ? b.clientWidth / 2 : ax, cy = ay === undefined ? b.clientHeight / 2 : ay;
+    return { x: W ? (cx - cv.offsetLeft + b.scrollLeft) / W : 0.5, y: Hh ? (cy - cv.offsetTop + b.scrollTop) / Hh : 0.5, ax: cx, ay: cy };
+  };
+  // 大きさを v にして、地図の割合 f の所を盤の点 (ax, ay) に合わせる（ピンチは指の動きで盤も動かす）
+  R.zoomPin = function (v, f, ax, ay) {
+    v = Math.max(R.zoomLo(), Math.min(R.zoomHi(), v));
+    if (Math.abs(v - R.zoomSize()) >= 0.01) { zs = Math.abs(v - R.zoomStd()) < 0.05 ? null : v; R.layout(); }
+    const b = cv.parentElement; if (b) { b.scrollLeft = Math.max(0, cv.offsetLeft + f.x * W - ax); b.scrollTop = Math.max(0, cv.offsetTop + f.y * Hh - ay); }
+  };
+  // 大きさを v にする。ax, ay は保つ点（盤の見えている範囲の中の座標。省略時は真ん中）。変わったら true
+  R.zoomTo = function (v, ax, ay) {
+    v = Math.max(R.zoomLo(), Math.min(R.zoomHi(), v)); if (Math.abs(v - R.zoomSize()) < 0.01) return false;
+    const f = R.zoomFrac(ax, ay); R.zoomPin(v, f, f.ax, f.ay); return true;
+  };
+  // ボタンの 1 段: ×1.25（全体・標準をまたぐときはそこで止まる）
+  R.zoomStep = function (dir) {
+    const v = R.zoomSize(), marks = [R.zoomStd()].concat(bigMap() ? [fitSize()] : []);
+    let nv = dir > 0 ? v * STEP : v / STEP;
+    for (const m of marks) if (dir > 0 ? (v < m - 0.05 && nv > m * 0.92) : (v > m + 0.05 && nv < m * 1.08)) nv = m;   // 近くまで来たら全体・標準にそろえる
+    return R.zoomTo(Math.round(nv * 10) / 10);
+  };
+  // 旧来の段（撮影用 ?zoom=0〜4）: 0=全体、1〜4=14／22（標準）／32／44（小さい地図は標準×1／1／1.45／2）
   R.setZoom = function (zi) {
-    zi = Math.max(R.zoomMin(), Math.min(4, zi)); if (zi === R.zi) return false;
-    const b = cv.parentElement, fx = b ? (b.scrollLeft + b.clientWidth / 2) / W : 0.5, fy = b ? (b.scrollTop + b.clientHeight / 2) / Hh : 0.5;   // いま画面の真ん中にある所を保つ
-    R.zi = zi; R.layout();
-    if (b) { b.scrollLeft = Math.max(0, fx * W - b.clientWidth / 2); b.scrollTop = Math.max(0, fy * Hh - b.clientHeight / 2); }
-    return true;
+    zi = Math.max(0, Math.min(4, zi | 0));
+    const v = zi === 0 ? fitSize() : bigMap() ? ZP[zi] : fitSize() * ZSMALL[Math.max(2, zi)];
+    return R.zoomTo(v);
   };
   R.init = function (canvas) { cv = canvas; ctx = cv.getContext('2d'); R.layout(); };
   R.layout = function () {
-    const w = Math.min(cv.parentElement.clientWidth || 390, 560), ah = cv.parentElement.clientHeight;   // 盤の高さは画面から決まる（ボタンが画面の外に出ない）
-    size = Math.floor((w - pad * 2) / (S3 * (IK.W + 0.5)) * 10) / 10;
-    if (ah > 120) size = Math.min(size, Math.floor((ah - pad * 2) / (1.5 * (IK.H - 1) + 2) * 10) / 10);
-    const big = IK.W > 9 || IK.H > 11;   // 広い地図: 「拡大」は小さい地図と同じ大きさで描いて盤をスクロール、「全体」は全部が入る大きさ（最小 8）
-    if (big) size = R.zi === 0 ? Math.max(6, size) : ZP[R.zi]; else size = Math.floor(size * ZSMALL[Math.max(2, R.zi)] * 10) / 10;
-    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', big || R.zi > 2);
+    size = R.zoomSize();   // 盤の高さは画面から決まる（ボタンが画面の外に出ない）。大きさは倍率（R.zoomTo）
+    if (cv.parentElement) cv.parentElement.classList.toggle('scroll', size > fitSize() + 0.05);
     W = Math.ceil(S3 * size * (IK.W + 0.5) + pad * 2);
     Hh = Math.ceil(size * (1.5 * (IK.H - 1) + 2) + pad * 2);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -120,21 +155,52 @@
     ctx.closePath();
   }
 
-  // view: { sel, reach:{key:1}, targets:[unit], forecast:{id:text}, fx:[...], now, vis, viewSide, pos:{id:{x,y}}, hidden:{id:1}, tint }
+  // view: { sel, reach:{key:1}, targets:[unit], forecast:{id:text}, fx:[...], now, vis, viewSide, pos:{id:{x,y}}, hidden:{id:1}, tint, lost:[見失った敵の最後の位置] }
+  // 速さ（v0.21.2）: 大きい盤（極大・拡大したとき）は、画面に見えている範囲（と、その周りに画面の 15%ずつ）だけを描く。範囲の外は前回のまま。
+  // 見える範囲が描いた範囲から出そうになったら、UI がスクロールで R.needsRedraw() を見て描き直す。小さい盤・スクロールしない盤は今までどおり全部描く
+  let drawn = null;   // 前回描いた範囲 { x0, y0, x1, y1 }（盤の絵の座標）。null は全体
+  function viewBox() {
+    const b = cv && cv.parentElement;
+    if (!b || !b.classList.contains('scroll') || W * Hh < 600000 || !b.clientWidth || !b.clientHeight) return null;
+    const ox = cv.offsetLeft, oy = cv.offsetTop, vx = b.scrollLeft - ox, vy = b.scrollTop - oy;
+    return { vx0: vx, vy0: vy, vx1: vx + b.clientWidth, vy1: vy + b.clientHeight };
+  }
+  R.needsRedraw = function () {
+    if (!drawn) return false;
+    const v = viewBox(); if (!v) return false;
+    return (v.vx0 < drawn.x0 && drawn.x0 > 0) || (v.vy0 < drawn.y0 && drawn.y0 > 0) || (v.vx1 > drawn.x1 && drawn.x1 < W) || (v.vy1 > drawn.y1 && drawn.y1 < Hh);
+  };
   R.draw = function (s, view) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, Hh);
+    let cull = null; const vb = viewBox();
+    if (vb) {
+      const mx = (vb.vx1 - vb.vx0) * 0.15 + size * 2, my = (vb.vy1 - vb.vy0) * 0.15 + size * 2;
+      const x0 = Math.max(0, Math.floor(vb.vx0 - mx)), y0 = Math.max(0, Math.floor(vb.vy0 - my)), x1 = Math.min(W, Math.ceil(vb.vx1 + mx)), y1 = Math.min(Hh, Math.ceil(vb.vy1 + my));
+      if (x1 > x0 && y1 > y0 && (x1 - x0) * (y1 - y0) < W * Hh * 0.8) cull = { x0, y0, x1, y1 };
+    }
+    drawn = cull;
+    if (cull) { ctx.save(); ctx.beginPath(); ctx.rect(cull.x0, cull.y0, cull.x1 - cull.x0, cull.y1 - cull.y0); ctx.clip(); ctx.clearRect(cull.x0, cull.y0, cull.x1 - cull.x0, cull.y1 - cull.y0); }
+    else ctx.clearRect(0, 0, W, Hh);
+    const far = (x, y, m) => cull && (x < cull.x0 - m || x > cull.x1 + m || y < cull.y0 - m || y > cull.y1 + m);   // 描く範囲の外か（m は部隊などの大きさの余裕）
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
       const p = H.fromOffset(c, row), k = H.key(p.q, p.r), t = s.tiles[k], ce = R.center(p.q, p.r);
       if (!t) continue;   // 別の広さの戦闘に切り替わった直後の再描画で落ちない
+      if (far(ce.x, ce.y, size * 2)) continue;
       hexPath(ce.x, ce.y, size * 0.98);
       ctx.fillStyle = R.tileColor(s.theme, t === 'bridge' ? 'water' : t); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
       terrainArt(t, ce.x, ce.y, size * 0.62, s, p);
       if (view.vis && !view.vis.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(8,12,22,.5)'; ctx.fill(); }
+      if (view.danger && view.danger.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,70,40,.20)'; ctx.fill(); hexPath(ce.x, ce.y, size * 0.8); ctx.strokeStyle = 'rgba(255,120,95,.55)'; ctx.lineWidth = 1; ctx.stroke(); }   // 敵の射程（ボタン）
+      if (view.threat && (view.threat.move.has(k) || view.threat.hit.has(k))) { const mv = view.threat.move.has(k); hexPath(ce.x, ce.y, size * 0.9); if (mv) { ctx.fillStyle = 'rgba(255,90,70,.32)'; ctx.fill(); } ctx.strokeStyle = mv ? 'rgba(255,150,130,.8)' : 'rgba(255,80,60,.9)'; ctx.lineWidth = mv ? 1 : 2; ctx.stroke(); }   // タップした敵：動ける所（塗り）と撃てる所（枠）
       if (view.reach && view.reach[k] !== undefined) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(90,170,255,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(150,205,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
         if (view.zoc && view.zoc.has(k)) { hexPath(ce.x, ce.y, size * 0.98); ctx.fillStyle = 'rgba(255,90,80,.28)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,130,120,.9)'; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); } }
+    }
+    if (E.rallyOn(s)) {   // 旗手の鼓舞（§9y）: 見えている旗手の周囲 IK.RALLY_R マスを金の点線の網で
+      const seen = new Set();
+      for (const u of s.units) if (IK.UNITS[u.type].rally && !u.dorm && !(view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u))) for (const c of H.ring(u, 0, IK.RALLY_R)) seen.add(H.key(c.q, c.r));
+      for (const k of seen) { const [q, r] = k.split(',').map(Number); if (!H.inMap(q, r) || !s.tiles[k]) continue; const ce = R.center(q, r); hexPath(ce.x, ce.y, size * 0.84); ctx.fillStyle = 'rgba(255,207,74,.07)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,207,74,.5)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.stroke(); ctx.setLineDash([]); }
     }
     // 本陣と占領地点
     { const ce = R.center(s.hq.q, s.hq.r);
@@ -153,6 +219,10 @@
       const p = s.mission.target, ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.92); ctx.fillStyle = 'rgba(255,90,80,.2)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ff6a5a'; ctx.stroke();
       ctx.fillStyle = '#ff9d92'; ctx.font = 'bold ' + (size * 0.5) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('司', ce.x, ce.y + size * 0.18);
     }
+    if (s.mission.type === 'rescue') {   // 救出（§9w）: 合流したら、連れ帰る先（本陣と周囲 1 マス）を金の点線で
+      const c = E.get(s, s.mission.survId);
+      if (c && !c.strand) for (const p of H.ring(s.hq, 0, 1)) { if (!H.inMap(p.q, p.r)) continue; const ce = R.center(p.q, p.r); hexPath(ce.x, ce.y, size * 0.9); ctx.fillStyle = 'rgba(255,207,74,.14)'; ctx.fill(); ctx.lineWidth = 2; ctx.setLineDash([5, 3]); ctx.strokeStyle = '#ffcf4a'; ctx.stroke(); ctx.setLineDash([]); }
+    }
     if (view.beam) for (let dir = 0; dir < 6; dir++) {   // チャージ武器: 6 方向の直線（選んだ方向は濃く）
       const pick = view.beam.dir === dir;
       for (const c of E.beamCells(s, view.beam.from, dir)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = pick ? 'rgba(120,230,255,.45)' : 'rgba(120,230,255,.16)'; ctx.fill(); ctx.strokeStyle = pick ? '#7fe9ff' : 'rgba(120,230,255,.45)'; ctx.lineWidth = pick ? 2 : 1; ctx.stroke(); }
@@ -169,11 +239,24 @@
       if (T.aim === null) return;
       for (const c of E.turCells(s, u, i, T.aim)) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.9); ctx.fillStyle = 'rgba(255,60,50,.30)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,90,80,.9)'; ctx.lineWidth = 2; ctx.stroke(); }
     });
+    if (view.lost) for (const g of view.lost) {   // 見失った敵の最後の位置: 薄い絵・点線の輪・「?」（古いほど薄く）
+      const cs = E.cellsAt(g.type, g.q, g.r), big = cs.length > 1, rad = size * (big ? 0.95 : 0.66), col = IK.SIDES[g.side].color;
+      let x = 0, y = 0; for (const c of cs) { const p = R.center(c.q, c.r); x += p.x; y += p.y; } x /= cs.length; y /= cs.length;
+      const old = s.turn - g.turn >= 2;
+      ctx.save(); ctx.globalAlpha = old ? 0.28 : 0.42;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fillStyle = col; ctx.fill();
+      IK.icons.draw(ctx, g.type, x, y - size * 0.06, rad * 0.76, col);
+      ctx.globalAlpha = old ? 0.55 : 0.85; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#ffd7d2'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]);
+      const bx = x + rad * 0.72, by = y - rad * 0.72; ctx.beginPath(); ctx.arc(bx, by, size * 0.26, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fill();
+      ctx.font = 'bold ' + (size * 0.4) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffd7d2'; ctx.fillText('?', bx, by + size * 0.02);
+      ctx.restore();
+    }
     for (const u of s.units) {
       if (view.vis && u.side !== view.viewSide && !E.canSee(s, view.viewSide, u)) continue; // 視界の外の敵は描かない
       if (view.hidden && view.hidden[u.id]) continue;
       const d = IK.UNITS[u.type], col = IK.SIDES[u.side].color, active = u.side === s.side && !u.done && !s.winner;
       const ov = view.pos && view.pos[u.id], ce = ov || R.unitCenter(u), cs = E.cells(u), big = cs.length > 1;
+      if (far(ce.x, ce.y, size * 6)) continue;   // 範囲の外の部隊は描かない（複数マスのボスや砲塔の札まで余裕を持つ）
       ctx.globalAlpha = (u.side === s.side && u.done) ? 0.5 : 1;
       if (big && !ov) for (const c of cs) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.96); ctx.fillStyle = col; ctx.globalAlpha *= 0.55; ctx.fill(); ctx.globalAlpha = (u.side === s.side && u.done) ? 0.5 : 1; }
       const rad = size * (big ? 0.95 : 0.66);
@@ -193,6 +276,10 @@
         ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(ce.x - tw2 / 2, ce.y - rad - size * 0.6, tw2, size * 0.46); ctx.fillStyle = '#7fe9ff'; ctx.fillText(tx, ce.x, ce.y - rad - size * 0.24);
       }
       IK.icons.draw(ctx, u.type, ce.x, ce.y - size * 0.06, rad * 0.76, col);
+      if (d.rescue) {   // 孤立部隊の札: 合流前は「救」、合流後は「帰」
+        const bx = ce.x + rad * 0.72, by = ce.y - rad * 0.72; ctx.save(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(bx, by, size * 0.28, 0, 7); ctx.fillStyle = '#ffcf4a'; ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.font = 'bold ' + (size * 0.36) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#2a1d00'; ctx.fillText(u.strand ? '救' : '帰', bx, by + size * 0.13); ctx.restore();
+      }
       if (d.weak && view.sel && view.sel.side !== u.side) { const wc = R.center(u.q + d.weak[0], u.r + d.weak[1]); ctx.beginPath(); ctx.arc(wc.x, wc.y, size * 0.2, 0, 7); ctx.fillStyle = '#ffe14a'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
       const frac = Math.max(0, u.hp / u.maxhp), bw = size * (big ? 1.6 : 1), by = ce.y + rad * 0.78;
       ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(ce.x - bw / 2, by, bw, size * 0.2);
@@ -231,5 +318,6 @@
       }
     }
     ctx.globalAlpha = 1;
+    if (cull) ctx.restore();
   };
 })(globalThis);

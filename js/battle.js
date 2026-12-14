@@ -194,7 +194,7 @@
     if (share <= 0.4) return null;   // 混成（偏りが 4 割以下）には対策を入れない
     return { cls, types: COUNTERS[cls], share, p: Math.min(IK.COUNTER_MAX, 0.8 * (share - 0.4) + 0.04) };   // 偏りが大きいほど、最大で選ぶ部隊の COUNTER_MAX まで対策を選ぶ
   };
-  const BASE_W = { skel: 3, guard: 1.5, wolf: 1.5, catapult: 1, knight: 2, ranger: 1, mage: 2, healer: 1, ballista: 1.5, golem: 1, wyvern: 1.5, griffon: 1.2, dragon: 1, sorcerer: 1, illusionist: 1, pyro: 1 };
+  const BASE_W = { skel: 3, guard: 1.5, wolf: 1.5, catapult: 1, knight: 2, ranger: 1, mage: 2, healer: 1, ballista: 1.5, golem: 1, wyvern: 1.5, griffon: 1.2, dragon: 1, sorcerer: 1, illusionist: 1, pyro: 1, banner: 0.8 };   // banner: 旗手（v0.21）。新しい戦闘だけ（s.opts.rally）、キャンペーンには出さない、1 戦闘に 2 体まで
   // eliteRate: 上位が混ざる率（1=すべて上位）。0 のときは乱数を余分に使わない（既存の seed の編成が変わらない）
   function compose(s, budget, tendency, eliteRate, counter) {
     const out = [], has = {}; let rem = budget; eliteRate = eliteRate || 0;
@@ -202,7 +202,7 @@
     if (eliteRate >= 1) rem = Math.max(rem, 3);   // 最も安い上位のコスト。予算が足りなくても敵が 0 体にならない
     const cost = t => (eliteRate >= 1 && IK.ELITE_OF[t]) ? D(IK.ELITE_OF[t]).cost : D(t).cost;
     for (let g = 0; g < maxN; g++) {
-      const opts = Object.keys(BASE_W).concat(Object.keys(EXTRA_W).filter(t => tendency.w[t] !== undefined || (counter && counter.types.includes(t)))).filter(t => cost(t) <= rem && !(t === 'pyro' && s.opts.stage) && !((t === 'sorcerer' || t === 'illusionist' || t === 'pyro') && s.opts.diff !== 'hard' && s.opts.diff !== 'extreme') && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
+      const opts = Object.keys(BASE_W).concat(Object.keys(EXTRA_W).filter(t => tendency.w[t] !== undefined || (counter && counter.types.includes(t)))).filter(t => cost(t) <= rem && !(t === 'pyro' && s.opts.stage) && !(t === 'banner' && (s.opts.stage || !s.opts.rally || (has.banner || 0) >= 2)) && !((t === 'sorcerer' || t === 'illusionist' || t === 'pyro') && s.opts.diff !== 'hard' && s.opts.diff !== 'extreme') && !((t === 'healer' && (has.healer || 0) >= 2) || (t === 'ranger' && (has.ranger || 0) >= 3)));
       if (!opts.length) break;
       const w = t => (BASE_W[t] !== undefined ? BASE_W[t] : EXTRA_W[t]) * (tendency.w[t] !== undefined ? tendency.w[t] : 1);
       let pool = opts;
@@ -294,7 +294,7 @@
     const size = opts.map ? 'S' : (stage && !stage.size) ? 'S' : (opts.size || 'S'), z = B.setSize(size);   // 固定マップと、手書きの面（c1〜c12）は小のまま。追加の面は size を持つ
     const seed = opts.seed | 0, diff = IK.DIFF[opts.diff || 'normal'], mtype = opts.mission || 'annihilate', M = IK.MISSIONS[mtype];
     const s = { seed, aseed: (seed ^ 0x5bd1e995) | 0, tiles: {}, units: [], side: 'blue', turn: 1, winner: null, reason: null, nextId: 1, log: [], waves: [],
-      stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size, run: opts.run === true ? true : undefined, runN: opts.run === true ? (opts.runN | 0) : undefined, runId: opts.run === true ? (opts.runId | 0) : undefined, persona: opts.persona !== undefined && opts.persona !== null ? (opts.persona | 0) : undefined, cmd: typeof opts.cmd === 'string' && own(IK.COMMANDERS, opts.cmd) ? opts.cmd : undefined, hc: Array.isArray(opts.hc) && opts.hc.length ? [...new Set(opts.hc.filter(k => typeof k === 'string' && own(IK.HANDICAPS, k)))].sort() : undefined, daily: typeof opts.daily === 'string' ? opts.daily : undefined } };
+      stats: { dead: { blue: 0, red: 0 }, deadN: { blue: 0, red: 0 }, enemyCost: 0, lost: {}, killed: {}, weakKills: 0, dropped: 0 }, flagDead: false, opts: { seed, mission: mtype, diff: opts.diff || 'normal', deck: opts.deck, theme: opts.theme || null, map: opts.map || null, stage: stage ? stage.id : null, size, run: opts.run === true ? true : undefined, runN: opts.run === true ? (opts.runN | 0) : undefined, runId: opts.run === true ? (opts.runId | 0) : undefined, persona: opts.persona !== undefined && opts.persona !== null ? (opts.persona | 0) : undefined, cmd: typeof opts.cmd === 'string' && own(IK.COMMANDERS, opts.cmd) ? opts.cmd : undefined, hc: Array.isArray(opts.hc) && opts.hc.length ? [...new Set(opts.hc.filter(k => typeof k === 'string' && own(IK.HANDICAPS, k)))].sort() : undefined, daily: typeof opts.daily === 'string' ? opts.daily : undefined, flank: opts.flank === 0 || opts.flank === false ? undefined : 1, rally: opts.rally === 0 || opts.rally === false ? undefined : 1 } };   // flank: 包囲（v0.19）。新しい戦闘は有効。リプレイは元の戦闘の設定に合わせる（E.replayOpts）
     const theme = opts.theme || pick(s, THEME_KEYS);
     const map = opts.map ? B.fixedMap(opts.map, mtype) : genMap(s, theme, mtype);
     s.tiles = map.tiles; s.hq = map.hq; s.theme = opts.map ? map.theme : theme;
@@ -365,6 +365,16 @@
       for (const o of s.units.filter(u => u.side === 'red' && H.dist(u, p) === 0)) if (s.units.filter(x => x.side === 'red').length > 1) s.units.splice(s.units.indexOf(o), 1);
     }
     if (m.type === 'holdout') for (const p of m.points) p.owner = 'blue';
+    if (m.type === 'rescue') {   // 孤立部隊（§9w）: 敵側（上の約 4 割の行）の、本陣から陸路で行けるあいているマス。なるべく敵の隣を避け、本陣から遠め
+      const rows = Math.max(3, Math.floor(IK.H * 0.4)), reds = s.units.filter(u => u.side === 'red');
+      const near = p => reds.some(u => E.cells(u).some(c => H.dist(c, p) <= 1));
+      let cand = []; for (let row = 1; row < rows; row++) for (let c = 0; c < IK.W; c++) { const p = H.fromOffset(c, row); if (reach.has(H.key(p.q, p.r)) && free(p) && s.tiles[H.key(p.q, p.r)] !== 'bridge') cand.push(p); }
+      const calm = cand.filter(p => !near(p)); if (calm.length) cand = calm;
+      const far = cand.filter(p => H.dist(p, s.hq) >= Math.max(4, Math.round(IK.H * 0.55))); if (far.length) cand = far;
+      let p = cand.length ? cand[Math.floor(E.rand(s) * cand.length)] : null;
+      if (!p) { const all = []; for (let row = 1; row < IK.H; row++) for (let c = 0; c < IK.W; c++) { const q = H.fromOffset(c, row); if (reach.has(H.key(q.q, q.r)) && free(q) && H.dist(q, s.hq) >= 2) all.push(q); } p = all[0] || H.ring(s.hq, 1, 4).find(q => H.inMap(q.q, q.r) && free(q)); }   // 念のための退避（ふつうは通らない）
+      const c = E.spawn(s, 'survivor', p.q, p.r); c.strand = 1; m.survId = c.id; m.d0 = H.dist(c, s.hq);
+    }
   }
   // キャンペーン: 面で決めた敵・増援・旗艦・ボスをそのまま置く
   function stageEnemies(s, stage, diff) {
@@ -381,7 +391,7 @@
   function finish(s) {
     s.stats.enemyCost = s.units.filter(u => u.side === 'red').reduce((a, u) => a + (D(u.type).cost || 1), 0) +
       s.waves.reduce((a, w) => a + w.types.reduce((b, t) => b + (D(t).cost || 1), 0), 0);
-    for (const u of s.units) u.done = u.side !== s.side;
+    for (const u of s.units) u.done = u.side !== s.side || !!u.strand;
     const flag = s.flagUnit;
     s.intel = { groups: (s.groups || []).length, tendency: (s.tend || { name: '固定' }).name, theme: B.THEMES[s.theme] ? B.THEMES[s.theme].name : IK.MAPS[s.theme].name, boss: !!(s.bossId || s.waves.some(w => w.boss) || (flag && D(flag.type).boss)),
       seen: s.units.filter(u => u.side === 'red').map(u => u.type).sort().slice(0, 3) };

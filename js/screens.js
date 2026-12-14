@@ -36,6 +36,7 @@
     if (d.burst) feat.push('チャージ武器（着弾点指定）：攻撃を受けずに' + d.burst.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。移動後は撃てない。射程' + d.burst.rmin + '〜' + d.burst.rmax + 'の好きなマスを選び、中心に' + (IK.WEAPONS[d.burst.weapon].eq || '') + '・周囲1マスに' + Math.round(IK.WEAPONS[d.burst.weapon].splash * 100) + '%（味方も当たる）。弾薬1発で1回');
     if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。撃つと直線' + d.beam.len + 'マスの全部隊（味方も、視界外も）に' + (IK.WEAPONS[d.beam.weapon].eq || '戦車砲4発分') + '（命中99%）。山で止まる。弾薬1発で1回');
     if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃（命中+）の恩恵もなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
+    if (d.rally) feat.push('鼓舞：周囲' + IK.RALLY_R + 'マスの味方の通常攻撃・反撃のダメージ+' + Math.round(d.rally * 100) + '%（何体いても重ならない。旗手自身には効かない）。倒すと消える');
     if (d.supplier) feat.push('補給：行動で、隣り合う味方を1体選び、弾薬・燃料を満タンにしてHPを1/4回復（攻撃の代わり）。自身の弾薬・燃料は無限');
     if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.elite) feat.push(d.native ? '上位ユニット（' + IK.UNITS[d.elite].name + 'の解禁が前提）' : '上位ユニット（元：' + IK.UNITS[d.elite].name + '）');
@@ -110,7 +111,7 @@
       }
     });
     $('go').onclick = () => {
-      const typed = homeSeed, seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), ml = IK.missionsFor(g.diff), m = g.mission === 'random' ? ml[seed % ml.length] : g.mission;
+      const typed = homeSeed, seed = typed ? parseInt(typed, 10) : Math.floor(Math.random() * 1e6), ml = IK.missionsFor(g.diff, true), m = g.mission === 'random' ? ml[seed % ml.length] : g.mission;
       if (!ml.includes(m)) { IK.ui.overlay('<h2>ボス討伐は難・極のみ</h2><p>難易度を「難」か「極」にしてください。</p><button id="ok">閉じる</button>').querySelector('#ok').onclick = IK.ui.closeOverlay; return; }
       IK.ui.begin({ seed, mission: m, diff: g.diff, map: g.map === 'random' ? null : g.map, size: g.map === 'random' ? g.size : 'S', deck: M.deckFor(g.map === 'random' ? g.size : 'S'), hc: g.hc.slice(), cmd: g.cmd !== 'none' ? g.cmd : undefined }, true);
     };
@@ -127,13 +128,14 @@
 
   // ---- 編成
   S.deck = function () {
-    const g = M.get(); let dk = g.deck.slice(), xd = g.xdeck.slice();
+    const g = M.get(); let dk = g.deck.slice(), xd = g.xdeck.slice(), pnote = '';
     const render = () => {
       const cost = M.deckCost(dk), cap = M.cap();
       const el = put('<div class="page"><div class="stick2"><div class="top"><button id="back">← ホーム</button><b>編成</b></div>' +
         '<div class="card"><div class="row"><span>出撃枠 <b>' + dk.length + '/' + g.slots + '</b></span><span>コスト <b class="' + (cost > cap ? 'bad' : '') + '">' + cost + '/' + cap + '</b></span></div>' +
         '<div class="deckrow">' + (dk.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-rm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">タップで追加</span>') + '</div></div></div>' +
         '<div class="card"><div class="row"><button id="auto">おまかせ編成</button><button id="clear">空にする</button></div></div>' +
+        '<div class="card"><div class="row"><b>保存した編成</b><span class="mut">タップで呼び出し</span></div><div class="presets">' + [0, 1, 2].map(i => { const p = g.presets[i]; return '<div><button data-pl="' + i + '" ' + (p ? '' : 'disabled') + '>' + (i + 1) + '：' + (p ? p.length + '部隊 コスト' + M.deckCost(p) : '空') + '</button><button data-ps="' + i + '" ' + (dk.length ? '' : 'disabled') + '>' + (p ? '上書き保存' : '保存') + '</button></div>'; }).join('') + '</div>' + (pnote ? '<div class="mut">' + pnote + '</div>' : '') + '</div>' +
         (M.xlOpen() ? '<div class="card"><div class="row"><span>極大マップの増援 <b>' + xd.length + '/' + IK.META.xlSlots + '</b></span><span>コスト <b>' + M.deckCost(xd) + '/' + IK.META.xlCap + '</b></span></div><div class="mut">極大マップのときだけ、上の編成に足して出撃します</div><div class="deckrow">' + (xd.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-xrm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">下の「増援＋」で追加</span>') + '</div></div>' : '') +
         '<div class="list">' + g.owned.map(t => {
           const d = IK.UNITS[t], c = M.unitCost(t), n = dk.filter(x => x === t).length, can = dk.length < g.slots && cost + c <= cap, xcan = xd.length < IK.META.xlSlots && M.deckCost(xd) + c <= IK.META.xlCap;
@@ -145,6 +147,18 @@
       el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { dk.splice(+b.dataset.rm, 1); apply(); });
       el.querySelectorAll('[data-xadd]').forEach(b => b.onclick = () => { xd.push(b.dataset.xadd); M.setXDeck(xd); render(); });
       el.querySelectorAll('[data-xrm]').forEach(b => b.onclick = () => { xd.splice(+b.dataset.xrm, 1); M.setXDeck(xd); render(); });
+      el.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => {   // 呼び出し: 確認なしの 1 タップ。合わなくなった部隊は後ろから外して知らせる
+        const r = M.loadPreset(+b.dataset.pl); dk = g.deck.slice();
+        pnote = !r.ok ? '呼び出せませんでした（持っている部隊・枠・コスト上限に合いません）' : r.dropped.length ? '枠・コスト上限・所持に合わない ' + r.dropped.map(t => esc(IK.UNITS[t].name)).join('・') + ' を外しました' : '';
+        render();
+      });
+      el.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => {   // 保存: 空きなら 1 タップ。すでに入っていて違う編成なら上書きの確認
+        const i = +b.dataset.ps, p = g.presets[i], same = p && p.length === dk.length && p.every((t, k) => t === dk[k]);
+        const save = () => { M.savePreset(i); pnote = ''; render(); };
+        if (!p || same) return save();
+        const box = IK.ui.overlay('<h2>編成' + (i + 1) + 'を上書きしますか？</h2><p>いまの保存（' + p.length + '部隊）は消えます。</p><button class="warn" id="yes">上書きする</button><button id="no">やめる</button>');
+        box.querySelector('#yes').onclick = () => { IK.ui.closeOverlay(); save(); }; box.querySelector('#no').onclick = IK.ui.closeOverlay;
+      });
       $('clear').onclick = () => { dk = []; g.deck = []; M.put(); render(); };
       $('auto').onclick = () => { dk = IK.battle.autoDeck({ aseed: Date.now() | 0 }, g.owned, cap, g.slots, g.upg).map(x => x.type); apply(); };
     };
@@ -292,11 +306,14 @@
   // ---- 遊び方
   S.help = function () {
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>遊び方</b></div><div class="card text">' +
-      '<h3>流れ</h3><p>手持ちの部隊から出撃枠に編成して出撃します。戦闘中の生産はありません。勝つと戦勝点がもらえ、強化・解禁・枠の拡大に使います。</p>' +
-      '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。</p>' +
+      '<h3>流れ</h3><p>手持ちの部隊から出撃枠に編成して出撃します。よく使う編成は、編成画面で 3 つまで保存でき、ボタン 1 つで呼び出せます。戦闘中の生産はありません。勝つと戦勝点がもらえ、強化・解禁・枠の拡大に使います。</p>' +
+      '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。敵のターン中は、下の「敵ターン 速さ」ボタンで x1・x2・x4 に切り替えられます（設定の「敵ターンの速さ」と同じ）。戦闘中に画面の上の帯（ターンと目標。右端に「i」）をタップすると、作戦情報（勝利条件・敵の傾向と指揮官・偵察情報・視界内の敵・撃破した敵）をいつでも見直せます。</p>' +
+      '<h3>拡大・縮小</h3><p>盤の下の「－」「＋」で縮小・拡大します。真ん中の札は今の大きさで、押すと標準に戻ります（広い地図では、標準のときに押すと全体が見える大きさ）。スマホは 2 本指でつまんで広げる・狭める、PC は Ctrl＋マウスのホイール（トラックパッドのピンチ）・キーの ＋／－／0 でも変えられ、拡大した盤はマウスでつかんで動かせます。</p>' +
       '<h3>武器</h3><p>白兵（射程1）は強い代わりに、命中すると自分も反動を受けます。射撃は射程2〜3、榴弾砲・大弩などは2〜5（多連装弾は2〜4）。近すぎると撃てません。撃たれた側は生き残れば反撃します。</p>' +
-      '<h3>索敵</h3><p>暗いマスは視界の外で、敵は見えず狙えません。視界は味方で共有。偵察車・ドローンなどが遠くまで見えます。戦車・重戦車・自走砲・ロケット砲の視界は 2 で固定（強化できません）なので、見つけるのは偵察役に任せます。</p>' +
-      '<h3>チャージ武器</h3><p>レールガン車などは、攻撃を受けずに3ターンしのぐと撃てます（動いていても溜まります。攻撃を受けると0に戻ります）。撃つと、6方向のどれかへ直線5マスの全部隊に戦車砲4発分（命中99%）。味方も、視界の外にも当たり、山で止まります。「直線を撃つ」で方向のマスをタップし、「発射！」で撃ちます。次世代レールガン車は2ターンで溜まり、次世代戦車砲4発分を撃ちます（直線は5マスのまま）。大臼砲は、射程3〜5の好きなマスに撃ち込みます（中心は戦車砲3発分、周囲1マスは60%、味方も当たる）。動いたあとは撃てません。敵の大魔導師（難・極）も同じ技を使います。溜めた敵は早めに攻撃して、溜めを崩しましょう。</p>' +
+      '<h3>包囲</h3><p>攻撃する敵の隣に、攻撃する部隊とは別の味方がいると、ダメージが上がります（1体で+15%、2体以上で+30%）。前衛で敵に張り付き、砲兵や戦車で撃つと効きます。敵も同じなので、敵の群れの真ん中に飛び込むと、反撃も攻撃も重くなります。予想に「包囲+15%」、反撃が重いときは「反撃-n(包囲)」と出ます。直線・着弾点の武器と自爆には効きません。</p>' +
+      '<h3>旗手（敵）</h3><p>敵の<b>旗手</b>は、周囲' + IK.RALLY_R + 'マスの味方を鼓舞し、通常攻撃と反撃のダメージを+' + Math.round(IK.UNITS.banner.rally * 100) + '%にします（盤に金の点線の網で出ます）。旗手自身は弱いので、先に倒すと敵の攻撃が軽くなります。傾向が「物量」「重装」の戦闘で出ます（キャンペーンには出ません）。</p>' +
+      '<h3>索敵</h3><p>暗いマスは視界の外で、敵は見えず狙えません。見失った敵は、最後に見た位置に薄い絵と「?」が残ります（そこを見に行って、いなければ消えます）。見えている敵をタップすると、その敵が次の手番に動ける所（赤い塗り）と撃てる所（赤枠）が出ます。下の「敵の射程」ボタンを押すと、見えている敵全部が撃てるマスを赤い網で表示します（もう一度押すと消えます）。視界は味方で共有。偵察車・ドローンなどが遠くまで見えます。戦車・重戦車・自走砲・ロケット砲の視界は 2 で固定（強化できません）なので、見つけるのは偵察役に任せます。</p>' +
+      '<h3>チャージ武器</h3><p>レールガン車などは、攻撃を受けずに3ターンしのぐと撃てます（動いていても溜まります。攻撃を受けると0に戻ります）。味方のレールガン車と大臼砲は、溜まった状態で出撃するので1ターン目から撃てます。撃つと、6方向のどれかへ直線5マスの全部隊に戦車砲4発分（命中99%）。味方も、視界の外にも当たり、山で止まります。「直線を撃つ」で方向のマスをタップし、「発射！」で撃ちます。次世代レールガン車は2ターンで溜まり、次世代戦車砲4発分を撃ちます（直線は5マスのまま）。大臼砲は、射程3〜5の好きなマスに撃ち込みます（中心は戦車砲3発分、周囲1マスは60%、味方も当たる）。動いたあとは撃てません。敵の大魔導師（難・極）も同じ技を使います。溜めた敵は早めに攻撃して、溜めを崩しましょう。</p>' +
       '<h3>ジャミング</h3><p>電子戦車の周囲2マスにいる敵は、視界が1下がり、観測射撃の恩恵も受けられません。敵の幻術師（難・極）も同じ力を持ちます。</p>' +
       '<h3>補給</h3><p>本陣の周囲・街・砦で弾薬・燃料が満タン。街と砦では体力も回復します。<b>補給部隊</b>を選んで「補給」ボタンを押すと、隣り合う味方のうち補給が要る部隊が緑の枠になります。タップした1体の弾薬・燃料を満タンにし、体力を1/4回復します（攻撃の代わり。自身の弾薬・燃料は無限）。</p><h3>デコイ</h3><p>補給部隊は 1 戦に 1 回、動く前に「デコイ設置」で、動けるマスにデコイを置けます（置くと補給部隊は行動済み）。デコイは補給部隊と同じ HP・機動・視界で、敵からは同じように狙われます。銃はなく、次のターンから動いて<b>自爆</b>できます。周囲 1 マスの<b>敵も味方も</b>に戦車砲 2.5 発分（命中 99%）。置いたターンは動けません。</p>' +
       '<h3>広いマップ</h3><p>ホームで広さ（小・中・大）を選べます。広いと機動力の高い部隊が活き、敵は塊に分かれて待ち構えます。塊は、自軍が近づく・攻撃される・（防衛は）時間が来ると動き出し、一度に全部が襲ってくることはありません。敵が増えるぶん戦勝点も増え、ターン数と燃料も増えます。「全体表示」ボタンで地図全体を見られます。</p>' +
@@ -307,7 +324,7 @@
       '<h3>観測射撃</h3><p>偵察車・ドローン・特殊部隊は「観測役」。その視界の中の標的には、砲・狙撃銃・ロケットの命中が上がります（予想に「観測」と出ます）。観測役が前に出て、砲兵が後ろから撃つ使い方が活きます。</p>' +
       '<h3>戦場イベント</h3><p>濃霧：全部隊の視界が1減る。嵐：飛行部隊は命中が下がり、移動も1減る。増援：3ターン目に敵の増援が来る。</p>' +
       '<h3>日替わり・連戦</h3><p>日替わり：日付で条件（ミッション・イベント・編成）が決まる、全員同じ挑戦です。強化なしの固定編成で戦い、1日1回、初めて勝つと戦勝点がもらえます（連続日数でボーナス）。連戦：現在の編成で戦いを勝ち進みます。部隊は消耗したまま次へ進み、勝つたびに報酬を3つから選びます。負けるかあきらめると終了で、勝った数に応じた戦勝点が入ります。</p>' +
-      '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。橋は川を渡れます（重戦車は渡れません）。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
+      '<h3>新しいミッション・地形</h3><p>護衛：輸送隊を出口（金色のマス）まで。脱出：半数以上を出口から脱出。拠点防衛：最初は自軍の拠点を守る。強襲：敵司令部（赤いマス）を占領。救出：敵陣の孤立部隊（「救」の札）の隣で地上部隊がターンを終えると合流、本陣（周囲 1 マスも可）まで連れ帰る。合流までは敵から見えない。橋は川を渡れます（重戦車は渡れません）。森にいる地上部隊は、近づくか、撃たれるまで見えません。夜間は視界が大きく減ります。</p>' +
       '<h3>キャンペーン・マップ・実績</h3><p>キャンペーンは全120面（10面ごとの章。第13面からは広さ・地形・敵編成・ボスが面ごとに変わる）で、前の面をクリアすると次が開きます。初回クリアで戦勝点と新部隊がもらえます。ホームでは固定マップを選べ、シードを入れると同じ地形を遊べます（戦闘後にシードが表示されます）。実績を達成すると戦勝点がもらえます。</p>' +
       '<button id="tut">チュートリアルをもう一度</button></div></div>');
     $('back').onclick = S.home; $('tut').onclick = () => { S.home(); IK.ui.tutorial(); };
@@ -319,7 +336,8 @@
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>設定</b></div><div class="card">' +
       '<div class="row"><span>効果音</span><button id="snd">' + (g.settings.sound ? 'オン' : 'オフ') + '</button></div>' +
       '<div class="row"><span>BGM</span><button id="bgm">' + (g.settings.music ? 'オン' : 'オフ') + '</button></div>' +
-      '<div class="row"><span>移動アニメ</span><button id="anim">' + (g.settings.anim ? 'オン' : 'オフ') + '</button></div></div>' +
+      '<div class="row"><span>移動アニメ</span><button id="anim">' + (g.settings.anim ? 'オン' : 'オフ') + '</button></div>' +
+      '<div class="row"><span>敵ターンの速さ</span><button id="aispd">' + ({ 1: '普通', 2: '速い', 4: 'とても速い' })[g.settings.aiSpd] + '</button></div></div>' +
       '<div class="card"><div class="lbl">引き継ぎコード</div><textarea id="code" rows="4" spellcheck="false"></textarea>' +
       '<div class="row"><button id="exp">書き出す</button><button id="imp">読み込む</button></div><div class="mut" id="msg"></div></div>' +
       '<div class="card"><button class="warn" id="rst">データを初期化</button></div></div>');
@@ -327,6 +345,7 @@
     $('bgm').onclick = () => { g.settings.music = !g.settings.music; M.put(); if (IK.audio) { if (g.settings.music) IK.audio.musicRefresh(); else IK.audio.music('off'); } S.settings(); };
     $('snd').onclick = () => { g.settings.sound = !g.settings.sound; M.put(); S.settings(); if (g.settings.sound && IK.audio) IK.audio.play('select'); };
     $('anim').onclick = () => { g.settings.anim = !g.settings.anim; M.put(); S.settings(); };
+    $('aispd').onclick = () => { const L = IK.AI_SPEEDS; g.settings.aiSpd = L[(L.indexOf(g.settings.aiSpd) + 1) % L.length]; M.put(); S.settings(); };   // 敵ターンの速さ（§9t）。戦闘中は下のボタンでも切り替えられる
     $('exp').onclick = () => { $('code').value = M.exportCode(); $('msg').textContent = 'このコードを保存しておくと、別の端末で読み込めます。'; };
     $('imp').onclick = () => { $('msg').textContent = M.importCode($('code').value) ? '読み込みました。' : '読み込めませんでした（コードが違うか、古い形式です）。'; };
     $('rst').onclick = () => { const b = IK.ui.overlay('<h2>初期化しますか？</h2><p>戦勝点・強化・解禁がすべて消えます。</p><button class="warn" id="y">初期化する</button><button id="n">やめる</button>'); b.querySelector('#y').onclick = () => { M.reset(); IK.ui.closeOverlay(); S.home(); }; b.querySelector('#n').onclick = IK.ui.closeOverlay; };

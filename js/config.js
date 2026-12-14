@@ -50,12 +50,13 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     pistol:   { name: '拳銃',     rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     rocket:   { name: 'ロケット', spot: true, rmin: 2, rmax: 3, atk: 6, acc: 0.70, pierce: 2, cost: 'ammo' },
     gun:      { name: '機関砲',   rmin: 1, rmax: 1, atk: 3, acc: 0.90, pierce: 0 },
-    barrage:  { name: '多連装弾', spot: true, rmin: 2, rmax: 4, atk: 7, acc: 0.60, pierce: 2, cost: 'ammo', moveFire: false },
+    barrage:  { name: '多連装弾', spot: true, rmin: 2, rmax: 4, atk: 9, acc: 0.75, pierce: 3, cost: 'ammo', moveFire: false },
     aamsl:    { name: '対空ミサイル', spot: false, rmin: 3, rmax: 5, atk: 8, acc: 0.85, pierce: 3, cost: 'ammo', moveFire: false, vsFly: 2.0, airOnly: true, antiAir: true },   // 飛行だけに撃てる（地上には撃てない）。飛行に必中
     aagun:    { name: '対空砲',   rmin: 1, rmax: 3, atk: 6, acc: 0.80, pierce: 1, vsFly: 1.8, vsGround: 0.5, antiAir: true },   // antiAir: 飛行の回避を無視して必中（命中 100%）
     dronegun: { name: '小型銃',   rmin: 1, rmax: 1, atk: 2, acc: 0.60, pierce: 0 },
     // 王国軍
     bone:     { name: '骨剣',     rmin: 1, rmax: 1, atk: 4, acc: 0.80, pierce: 0, recoil: 0.25, melee: true },
+    flagspear:{ name: '旗槍',     rmin: 1, rmax: 1, atk: 4, acc: 0.80, pierce: 0, recoil: 0.25, melee: true },
     sword:    { name: '長剣',     rmin: 1, rmax: 1, atk: 6, acc: 0.85, pierce: 0, recoil: 0.25, melee: true },
     bow:      { name: '騎射',     rmin: 2, rmax: 3, atk: 3, acc: 0.65, pierce: 1, cost: 'ammo' },
     shortbow: { name: '短弓',     rmin: 2, rmax: 3, atk: 2, acc: 0.65, pierce: 0 },
@@ -111,23 +112,24 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     mech:  { side: 'blue', name: '機械化歩兵', kind: 'veh',  vis: 3, hp: 24, mov: 5, armor: 2, ability: 'charge', weapons: ['gun', 'rifle'], ammo: 99, fuel: 14, cost: 2, front: 2, noTank: true },
     tank:  { side: 'blue', name: '戦車',     kind: 'veh',  vis: 2, hp: 28, mov: 4, armor: 4, ability: 'charge', weapons: ['cannon', 'mg'], ammo: 6,  fuel: 16, cost: 3, front: 3, noTank: true },
     art:   { side: 'blue', name: '自走砲',   kind: 'veh',  vis: 2, hp: 16,  mov: 2, armor: 1, ability: 'barrage', weapons: ['howitzer', 'pistol'], ammo: 5,  fuel: 12, cost: 3, front: 0, noTank: true },
-    mlrs:  { side: 'blue', name: 'ロケット砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 0, ability: 'barrage', weapons: ['barrage', 'pistol'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true },
-    sam:   { side: 'blue', name: '対空ミサイル車', kind: 'veh', vis: 2, hp: 14, mov: 4, armor: 1, weapons: ['aamsl', 'mg'], ammo: 6, fuel: 14, cost: 4, front: 1, noTank: true },   // 主武器は飛行専用。車体の機銃（射程1）は地上にも撃てる
+    mlrs:  { side: 'blue', name: 'ロケット砲', kind: 'veh', vis: 2, hp: 16, mov: 2, armor: 1, ability: 'barrage', weapons: ['barrage', 'pistol'], ammo: 4, fuel: 12, cost: 3, front: 0, noTank: true },
+    sam:   { side: 'blue', name: '対空ミサイル車', kind: 'veh', vis: 2, hp: 18, mov: 4, armor: 1, weapons: ['aamsl', 'mg'], ammo: 6, fuel: 14, cost: 3, front: 1, noTank: true },   // 主武器は飛行専用。車体の機銃（射程1）は地上にも撃てる
     aa:    { side: 'blue', name: '対空車',   kind: 'veh',  vis: 3, hp: 18,  mov: 4, armor: 2, weapons: ['aagun', 'mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true },
-    heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 6,  fuel: 14, fly: true, cost: 3, front: 1 },
+    heli:  { side: 'blue', name: '攻撃ヘリ', kind: 'air',  vis: 3, hp: 20, mov: 5, armor: 2, ability: 'evade', weapons: ['rocket', 'gun'], ammo: 6,  fuel: 14, fly: true, cost: 2, front: 1 },
     scout: { side: 'blue', name: '偵察車',   kind: 'veh',  vis: 4, hp: 12,  mov: 6, armor: 1, spotter: true, weapons: ['mg'], ammo: 99, fuel: 14, cost: 1, front: 1, noTank: true },
-    drone: { side: 'blue', name: 'ドローン', evade: 0.3, kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 2, front: 1 },
-    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 3, front: 0 },
+    drone: { side: 'blue', name: 'ドローン', evade: 0.3, kind: 'air',  vis: 5, hp: 6,  mov: 7, armor: 0, spotter: true, ability: 'evade', weapons: ['dronegun'], ammo: 99, fuel: 10, fly: true, cost: 1, front: 1 },
+    sniper:{ side: 'blue', name: '狙撃兵',   kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, ability: 'focus', weapons: ['sniperrifle', 'pistol'], ammo: 6, fuel: 99, cost: 2, front: 0 },
     atinf: { side: 'blue', name: '対戦車兵', kind: 'foot', vis: 3, hp: 16, mov: 3, armor: 0, ability: 'dig', weapons: ['atmissile', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 2 },
-    mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 2, front: 0 },
+    mortar:{ side: 'blue', name: '迫撃砲兵', kind: 'foot', vis: 2, hp: 12, mov: 2, armor: 0, ability: 'barrage', weapons: ['mortar', 'pistol'], ammo: 4, fuel: 99, cost: 1, front: 0 },
     mecha: { side: 'blue', name: '次世代人型ロボ', kind: 'foot', vis: 3, hp: 36, mov: 3, armor: 3, ability: 'jump', weapons: ['beamrifle', 'mechblade', 'shouldermsl'], ammo: 8, fuel: 99, cost: 12, front: 1, elite: 'tank', native: true },   // 上位だけの部隊（戦車の解禁が前提）。歩兵と同じ移動規則で山・森・都市・橋に入れる
-    commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 3, front: 1 },
-    heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 6, front: 3, noTank: true, noBridge: true },
-    rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 6, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
-    bombard:{ side: 'blue', name: '大臼砲', kind: 'veh', vis: 2, hp: 14, mov: 2, armor: 1, weapons: ['pistol'], ammo: 3, fuel: 12, cost: 5, front: 0, noTank: true, burst: { charge: 3, rmin: 3, rmax: 5, weapon: 'bombard' } },   // 着弾点指定のチャージ武器（v0.16）: 溜めて撃つ・移動後は撃てない・中心と周囲 1 マスに当たる（味方も）
-    ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 3, front: 1, noTank: true, jam: true },
+    commando:{ side: 'blue', name: '特殊部隊', kind: 'foot', vis: 4, hp: 14, mov: 4, armor: 0, spotter: true, ability: 'focus', weapons: ['smg', 'knife'], ammo: 99, fuel: 99, cost: 2, front: 1 },
+    heavy: { side: 'blue', name: '重戦車',   kind: 'veh',  vis: 2, hp: 40, mov: 3, armor: 7, ability: 'charge', weapons: ['bigcannon', 'mg'], ammo: 5, fuel: 14, cost: 5, front: 3, noTank: true, noBridge: true },
+    rail:  { side: 'blue', name: 'レールガン車', kind: 'veh', vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['mg'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true, noBridge: true, beam: { len: 5, charge: 3, weapon: 'railbeam' } },
+    bombard:{ side: 'blue', name: '大臼砲', kind: 'veh', vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['pistol'], ammo: 3, fuel: 12, cost: 4, front: 0, noTank: true, burst: { charge: 3, rmin: 3, rmax: 5, weapon: 'bombard' } },   // 着弾点指定のチャージ武器（v0.16）: 溜めて撃つ・移動後は撃てない・中心と周囲 1 マスに当たる（味方も）
+    ewar:  { side: 'blue', name: '電子戦車', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['mg'], ammo: 99, fuel: 14, cost: 2, front: 1, noTank: true, jam: true },
     convoy:  { side: 'blue', name: '輸送隊', kind: 'veh',  vis: 2, hp: 24,  mov: 3, armor: 2, weapons: [], ammo: 99, fuel: 99, convoy: true, noDeck: true, cost: 3, front: 1 },
-    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 3, front: 1 },
+    supply:  { side: 'blue', name: '補給部隊', kind: 'veh',  vis: 3, hp: 16,  mov: 4, armor: 1, weapons: ['pistol'], ammo: 99, fuel: 99, supplier: true, ability: 'decoy', cost: 2, front: 1 },
+    survivor:{ side: 'blue', name: '孤立部隊', kind: 'foot', vis: 2, hp: 20, mov: 3, armor: 1, weapons: [], ammo: 99, fuel: 99, rescue: true, noDeck: true, cost: 3, front: 0 },   // 救出（v0.20、§9w）: 敵陣に取り残された味方。合流するまで動けず、敵からは見えない
     decoy:   { side: 'blue', name: 'デコイ', kind: 'veh', vis: 3, hp: 16, mov: 4, armor: 1, weapons: [], ammo: 99, fuel: 99, decoy: true, noDeck: true, cost: 3, front: 1 },   // 補給部隊が置く。性能は置いた補給部隊と同じ（HP・機動・視界・敵からの狙われやすさ）。銃はなく、自爆する
     // ---- 王国軍（敵）
     skel:  { side: 'red', name: '骸骨兵',   kind: 'foot', vis: 2, hp: 12,  mov: 3, armor: 0, weapons: ['bone'], ammo: 99, fuel: 99, cost: 1, front: 2 },
@@ -138,6 +140,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     healer:{ side: 'red', name: '癒し手',   kind: 'foot', vis: 2, hp: 14,  mov: 3, armor: 0, weapons: ['staff'], ammo: 99, fuel: 99, heal: 6, cost: 2, front: 0 },
     wolf:  { side: 'red', name: '狼騎兵',   kind: 'mon',  vis: 3, hp: 18, mov: 7, armor: 0, weapons: ['fang'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     catapult:{ side: 'red', name: '投石器', kind: 'mon',  vis: 2, hp: 18, mov: 2, armor: 1, weapons: ['stone', 'dagger'], ammo: 3, fuel: 99, cost: 4, front: 0 },
+    banner:{ side: 'red', name: '旗手',     kind: 'foot', vis: 3, hp: 16, mov: 4, armor: 1, weapons: ['flagspear'], ammo: 99, fuel: 99, cost: 2, front: 1, rally: 0.2 },   // 鼓舞（v0.21、§9y）: 周囲 IK.RALLY_R マスの味方の通常攻撃・反撃 +rally（重ならない）
     assassin:{ side: 'red', name: '暗殺者', kind: 'foot', vis: 3, hp: 10, mov: 5, armor: 0, weapons: ['stab'], ammo: 99, fuel: 99, cost: 2, front: 3 },
     pyro:  { side: 'red', name: '爆裂魔導士', kind: 'foot', vis: 3, hp: 12, mov: 3, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, burst: { charge: 3, rmin: 3, rmax: 4, weapon: 'blastbolt' } },   // 着弾点指定のチャージ武器（難・極のみ）
     sorcerer:{ side: 'red', name: '大魔導師', kind: 'foot', vis: 3, hp: 14, mov: 2, armor: 0, weapons: ['staff'], ammo: 3, fuel: 99, cost: 5, front: 0, beam: { len: 5, charge: 3, weapon: 'sorcbeam' } },
@@ -419,7 +422,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.EVENT_CHANCE = 0.4; IK.EVENT_CHANCE2 = 0.2; IK.STORM_ACC = 0.8; IK.RAIN_ACC = 0.9;   // EVENT_CHANCE2: 新しいイベント（豪雨・補給投下・空襲・崩落）の追加の確率（従来の seed の旧イベントは変わらない）
 
   // 初期の手持ち（連合）と出撃の初期編成
-  IK.missionsFor = diff => Object.keys(IK.MISSIONS).filter(m => !IK.MISSIONS[m].minBoss || (IK.DIFF[diff] && IK.DIFF[diff].boss >= IK.MISSIONS[m].minBoss));   // 難易度で出せるミッション（ボス討伐は難以上）
+  IK.missionsFor = (diff, all) => Object.keys(IK.MISSIONS).filter(m => (all || !IK.MISSIONS[m].extra) && (!IK.MISSIONS[m].minBoss || (IK.DIFF[diff] && IK.DIFF[diff].boss >= IK.MISSIONS[m].minBoss)));   // 難易度で出せるミッション（ボス討伐は難以上）
   IK.blueTypes = () => Object.keys(IK.UNITS).filter(t => IK.UNITS[t].side === 'blue' && !IK.UNITS[t].noDeck);   // 編成・解禁の対象（輸送隊などは除く）
   IK.START_OWNED = ['inf', 'scout', 'tank', 'art'];
   IK.START_DECK = ['inf', 'inf', 'tank', 'art', 'scout'];
@@ -474,6 +477,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     escape:    { name: '脱出',     base: 14, turns: 14, enemyMul: 0.85, text: '部隊の半数以上を、敵陣側の出口（金色のマス）から脱出させる。出口に着いてターンを終えた部隊が脱出する' },
     holdout:   { name: '拠点防衛', base: 14, turns: 10, enemyMul: 1.15, hold: true, text: '最初は自軍の拠点（砦）を、ターン終了まで半数以上守る。全部奪われたら負け' },
     raid:      { name: '強襲',     base: 12, turns: 12, enemyMul: 1.05, text: '敵の司令部（赤いマス）を占領する。地上部隊がそのマスでターンを終えれば勝ち' },
+    // extra: 後から足したミッション。日替わり・連戦・追加のキャンペーンの割り当てと実績「八つの戦場」には入れない（既存の日付・連戦・面の中身を変えないため）。ホームでは選べ、ランダムにも出る
+    rescue:    { name: '救出',     base: 14, turns: 16, enemyMul: 0.85, extra: true, text: '敵陣に取り残された孤立部隊（金の札「救」）の隣で地上部隊がターンを終えると合流する。合流したら本陣（周囲 1 マスも可）まで連れ帰る。孤立部隊が倒れたら負け' },
   };
   // enemy 敵予算（自軍コスト比）/ boss ボスが出る / mult 戦勝点倍率 / ai AIの強さ(0〜2)
   // 観測射撃: 味方の観測役（spotter）の視界に標的がいると、spot の武器（砲・狙撃銃・ロケット）の命中が上がる。命中の計算は E.accOf だけ
@@ -484,6 +489,7 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   IK.COUNTER_MAX = 0.4;   // 対策を選ぶ割合の上限（選ぶ部隊のうち）
   IK.EB_FIXED = 0;   // 検査用: 0 以外にすると、敵の予算を編成のコストに依らず固定する
   IK.COUNTER = 1;   // 難・極の敵が、自軍の偏りに対策を混ぜる（0 で無効。検査で効果を測るため）
+  IK.AI_SPEEDS = [1, 2, 4];   // 敵ターンの速さ（v0.18、§9t）。設定 settings.aiSpd。画面の待ち時間と演出だけを縮め、戦闘の結果は変わらない
   IK.DIFF = {
     easy:    { name: '易',   enemy: 0.7, boss: 0, mult: 0.5, ai: 0, elite: 0, text: 'こちら有利' },
     normal:  { name: '普通', enemy: 1.0, boss: 0, mult: 1.0, ai: 1, elite: 0, text: '公平' },
@@ -495,6 +501,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
   // 連戦モード: 戦闘を勝ち進む。部隊は消耗したまま次へ。戦闘のあとに報酬を 3 択で選ぶ。負けるか、あきらめると終了し、勝った数に応じた戦勝点が入る
   IK.RUN = { heal: 0.4, maxStage: 30, diffs: ['easy', 'normal', 'normal', 'hard', 'hard', 'extreme'], ptsA: 4, ptsB: 0.6,
     rewards: { heal: '全軍修理', recruit: '増援', hp: '訓練', atk: '兵器改良', acc: '照準調整', revive: '復員' } };
+  IK.RALLY_R = 2;   // 旗手の鼓舞（v0.21、§9y）が届く距離。新しく始めた戦闘だけ（s.opts.rally）
+  IK.FLANK = { per: 0.15, max: 2 };   // 包囲（v0.19、§9u）: 標的の隣に攻撃側以外の味方（武器を持つ部隊）が 1 体いるごとに与えるダメージ +per、max 体まで。通常の攻撃と反撃だけ（直線・着弾点・砲塔・自爆は除く）。敵味方とも。null で無効
   IK.DMG_SCALE = 1.0;      // 全ダメージの倍率（HP を2倍にして表示の刻みを細かくした。1戦の長さの調整に使う）
   IK.STAGE_ENEMY_MUL = 0.85;   // キャンペーンの敵の数の倍率（シミュで調整）
   IK.POWER_UPG = 0.15;     // 強化の「戦力値」への換算率。出撃コストは強化で変わらず、敵の量だけが（強化コスト×この値）の分だけ増える
@@ -513,8 +521,8 @@ IK.VERSION = '0.9';   // 戦闘セーブの版（射程・視界の変更でロ�
     { name: '均衡',     w: {} },
     { name: '砲兵多め', w: { ballista: 3, mage: 3, skel: 0.7 } },
     { name: '航空特化', w: { wyvern: 3, griffon: 3, dragon: 2, skel: 0.5, guard: 0.3 } },
-    { name: '物量',     w: { skel: 4, ranger: 1.5, guard: 0.5, golem: 0.2, dragon: 0.2 } },
-    { name: '重装',     w: { guard: 3, golem: 3, knight: 2, skel: 0.7, wyvern: 0.4 } },
+    { name: '物量',     w: { banner: 2, skel: 4, ranger: 1.5, guard: 0.5, golem: 0.2, dragon: 0.2 } },
+    { name: '重装',     w: { banner: 2, guard: 3, golem: 3, knight: 2, skel: 0.7, wyvern: 0.4 } },
     { name: '機動',     w: { wolf: 3, knight: 2, griffon: 2, wyvern: 2, guard: 0.3, golem: 0.2, ballista: 0.5 } },
     { name: '攻城',     w: { catapult: 3, ballista: 2.5, mage: 2, golem: 1.5, skel: 0.7, wyvern: 0.5 } },
     { name: '奇襲',     w: { assassin: 3, spider: 3, wolf: 2, ranger: 1.5, guard: 0.3, golem: 0.3 } },
