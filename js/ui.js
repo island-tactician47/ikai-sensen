@@ -484,7 +484,7 @@
       else if (a.kind === 'aim') { tween(a.unit, a.from); showAim(a.unit); }
       else tween(a.unit, a.from);
       refresh();
-      if (a.unit && visibleUnit(a.unit)) { const c = R.unitCenter(a.unit); R.focus(c.x, c.y, false); }   // 広い地図: 動いた敵が画面外ならそこへスクロール
+      if (a.unit && visibleUnit(a.unit)) { const c = R.unitCenter(a.unit); R.focus(c.x, c.y, false); if (R.needsRedraw()) draw(); }   // 広い地図: 動いた敵が画面外ならそこへスクロール
       timer = setTimeout(tick, (a.kind === 'attack' || a.kind === 'beam' || a.kind === 'burst' || a.kind === 'turfire' ? 800 : a.kind === 'aim' ? 700 : a.kind === 'supply' ? 600 : (visibleUnit(a.unit) ? 320 : 40)) / aiSpd());
     };
     timer = setTimeout(tick, 400 / aiSpd());
