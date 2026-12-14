@@ -104,7 +104,15 @@
   // 移動範囲の欠けから見えない敵の位置が漏れないようにする（実際に敵がいて行けなかったときは E.move が敵の手前で止める）
   // viewSide を渡すと、その陣営から見えている部隊だけで計算する（画面用の敵の行動範囲。見えない部隊で範囲が欠けて位置が漏れないように）
   E.reach = function (s, u, real, viewSide) {
-    const hid = viewSide ? (o => IK.FOG && o !== u && o.side !== viewSide && !E.canSee(s, viewSide, o)) : (o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o));
+    const hid0 = viewSide ? (o => IK.FOG && o !== u && o.side !== viewSide && !E.canSee(s, viewSide, o)) : (o => !real && IK.FOG && o.side !== u.side && !E.canSee(s, u.side, o));
+    // 速さ（v0.21.2）: 占有マスの表と「見えない部隊か」の答えを、この呼び出しの間だけ覚える（部隊は動かないので結果は同じ。表は s.units の順で先に出た部隊を優先し、E.unitAt と同じ）
+    const occ = new Map(), hidMemo = new Map();
+    for (const o of s.units) {
+      const k0 = H.key(o.q, o.r); if (!occ.has(k0)) occ.set(k0, o);
+      const cs = D(o).cells; if (cs) for (const c of cs) { const k = H.key(o.q + c[0], o.r + c[1]); if (!occ.has(k)) occ.set(k, o); }
+    }
+    const at = (q, r) => occ.get(H.key(q, r)) || null;
+    const hid = o => { let v = hidMemo.get(o); if (v === undefined) { v = !!hid0(o); hidMemo.set(o, v); } return v; };
     const budget = Math.min(E.movOf(s, u), u.fuel), zoc = E.zocSet(s, u.side);
     const inZoc = (q, r) => E.cellsAt(u.type, q, r).some(c => zoc.has(H.key(c.q, c.r)));
     const best = { [H.key(u.q, u.r)]: 0 }, open = [{ q: u.q, r: u.r, c: 0 }];
@@ -116,7 +124,7 @@
       for (const n of H.neighbors(p.q, p.r)) {
         if (!H.inMap(n.q, n.r) || !E.fits(s, u.type, n.q, n.r)) continue;
         let blocked = false;
-        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && o.side !== u.side && !hid(o)) { blocked = true; break; } }
+        for (const cell of E.cellsAt(u.type, n.q, n.r)) { const o = at(cell.q, cell.r); if (o && o !== u && o.side !== u.side && !hid(o)) { blocked = true; break; } }
         if (blocked) continue;
         const c = p.c + stepCost(u.type, E.terrainAt(s, n.q, n.r)), k = H.key(n.q, n.r);
         if (c <= budget && (best[k] === undefined || c < best[k])) { best[k] = c; open.push({ q: n.q, r: n.r, c }); }
@@ -125,7 +133,7 @@
     const out = {};
     for (const k in best) {
       const [q, r] = k.split(',').map(Number); let free = true;
-      for (const cell of E.cellsAt(u.type, q, r)) { const o = E.unitAt(s, cell.q, cell.r); if (o && o !== u && !hid(o)) { free = false; break; } }
+      for (const cell of E.cellsAt(u.type, q, r)) { const o = at(cell.q, cell.r); if (o && o !== u && !hid(o)) { free = false; break; } }
       if (free) out[k] = best[k];
     }
     return out;
@@ -166,16 +174,27 @@
   E.jammed = (s, u) => IK.JAM && s.units.some(o => o.side !== u.side && o.hp > 0 && D(o).jam && E.unitDist(o, o, u) <= E.jamR(o));   // 敵のジャミング部隊の周囲
   E.visOf = (s, u) => Math.max(1, u.vis - (E.jammed(s, u) ? IK.JAM.VIS : 0) + (E.terrainAt(s, (u.from || u).q, (u.from || u).r) === 'mountain' ? IK.MOUNTAIN_VIS : 0) - (evOf(s) === 'fog' ? 1 : evOf(s) === 'night' ? 2 : 0) - (u.side === 'blue' && hcOf(s, 'vis') ? 1 : 0) + ((cmdOf(s, u) || {}).vis || 0));
   E.visSet = function (s, side) {
-    const own = s.units.filter(u => u.side === side);
     const vp = u => u.from || u;   // 移動が未確定の間は、元の位置から見る（動かして覗き、取り消す偵察を防ぐ）
-    const sig = own.map(u => u.id + ':' + vp(u).q + ',' + vp(u).r).join('|') + '#' + s.units.filter(o => o.side !== side && D(o).jam).map(o => o.id + ':' + o.q + ',' + o.r).join('|');   // ジャミング部隊の位置も、視界の計算に効く
     s._vis = s._vis || {};
-    if (s._vis[side] && s._vis[side].sig === sig) return s._vis[side].set;
+    // 署名＝自軍の部隊の（id・位置）の並びと、ジャミング部隊の（id・位置）の並び。前回と同じなら前回の視界を返す。
+    // v0.21.2: 毎回文字列を作らず、前回の並びと数だけを見比べる（同じ・違うの判定は文字列のときと同じ）
+    const c = s._vis[side];
+    if (c) {
+      let i = 0, j = 0, same = true;
+      for (const u of s.units) {
+        if (u.side === side) { const p = vp(u); if (c.o[i] !== u.id || c.o[i + 1] !== p.q || c.o[i + 2] !== p.r) { same = false; break; } i += 3; }
+        else if (D(u).jam) { if (c.j[j] !== u.id || c.j[j + 1] !== u.q || c.j[j + 2] !== u.r) { same = false; break; } j += 3; }
+      }
+      if (same && i === c.o.length && j === c.j.length) return c.set;
+    }
+    const own = s.units.filter(u => u.side === side), o = [], j = [];
+    for (const u of own) { const p = vp(u); o.push(u.id, p.q, p.r); }
+    for (const u of s.units) if (u.side !== side && D(u).jam) j.push(u.id, u.q, u.r);   // ジャミング部隊の位置も、視界の計算に効く
     const set = new Set();
     for (const u of own) {
       for (const p of H.ring(vp(u), 0, E.visOf(s, u))) set.add(H.key(p.q, p.r));
     }
-    s._vis[side] = { sig, set }; return set;
+    s._vis[side] = { o, j, set }; return set;
   };
   // 画面用: 見失った敵の最後の位置（人のプレイヤーに見せる印）。memo = { id: { side, type, q, r, turn } } は呼ぶ側（UI）が持ち、戦闘の状態・保存・リプレイには入れない。
   // 見えている敵は位置を書き直す。見えていない敵は、記録した位置が今見えるマスなのに（森で隠れる規則も含め）そこにいなければ消す。返り値は今見えていない記録の一覧

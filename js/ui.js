@@ -459,9 +459,17 @@
   }
   function aiRun() {
     busy = true; refresh();
+    // 速さ（v0.21.2）: 見えない敵が見えない所で動くだけの行動（移動前も移動後も見えない）は、描き直さず待たずに次へ進む。
+    // 行動の並びは同じ（AI.step を続けて呼ぶだけ）で、見える行動の前に必ず 1 度描く。ジャミング部隊は視界を変えるので飛ばさない
+    const hiddenMove = a => {
+      if (!a || a.kind !== 'move' || !a.unit || !a.from || a.unit.side === player || IK.UNITS[a.unit.type].jam || !fogOf()) return false;
+      const u = a.unit;
+      return !E.canSee(s, player, u) && !E.canSee(s, player, { side: u.side, type: u.type, q: a.from.q, r: a.from.r, lit: u.lit });
+    };
     const tick = () => {
       if (s.winner) { busy = false; refresh(); checkEnd(); return; }
-      const a = IK.ai.step(s);
+      let a = IK.ai.step(s);
+      for (let n = 0, t0 = performance.now(); a && n < 300 && performance.now() - t0 < 10 && hiddenMove(a) && !s.winner; n++) a = IK.ai.step(s);
       if (!a) {
         E.endTurn(s);
         if (s.winner) { busy = false; refresh(); checkEnd(); return; }
@@ -555,6 +563,9 @@
   const gest = { pinch: null, pinched: false, drag: null, panned: false, wheelT: 0 };
   function zoomed(final) { if (!s) return; if (final) refresh(); else draw(); }
   function zoomGestures(board) {
+    // 速さ（v0.21.2）: 大きい盤は見える範囲だけ描くので、描いた範囲から出そうになったらスクロールのあとで描き直す（1 フレームに 1 回まで）
+    let scrollDraw = 0;
+    board.addEventListener('scroll', () => { if (scrollDraw || !s || !R.needsRedraw()) return; scrollDraw = requestAnimationFrame(() => { scrollDraw = 0; draw(); }); }, { passive: true });
     const pt = (x, y) => { const r = board.getBoundingClientRect(); return { x: x - r.left - board.clientLeft, y: y - r.top - board.clientTop }; };
     const two = e => { const a = e.touches[0], b = e.touches[1]; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, m: pt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2) }; };
     // スマホ: 2 本指でつまむと拡大・縮小、そのまま動かすと盤も動く。指を全部離すまでタップにしない

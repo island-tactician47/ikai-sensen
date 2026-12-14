@@ -156,13 +156,37 @@
   }
 
   // view: { sel, reach:{key:1}, targets:[unit], forecast:{id:text}, fx:[...], now, vis, viewSide, pos:{id:{x,y}}, hidden:{id:1}, tint, lost:[見失った敵の最後の位置] }
+  // 速さ（v0.21.2）: 大きい盤（極大・拡大したとき）は、画面に見えている範囲（と、その周りに画面の 15%ずつ）だけを描く。範囲の外は前回のまま。
+  // 見える範囲が描いた範囲から出そうになったら、UI がスクロールで R.needsRedraw() を見て描き直す。小さい盤・スクロールしない盤は今までどおり全部描く
+  let drawn = null;   // 前回描いた範囲 { x0, y0, x1, y1 }（盤の絵の座標）。null は全体
+  function viewBox() {
+    const b = cv && cv.parentElement;
+    if (!b || !b.classList.contains('scroll') || W * Hh < 600000 || !b.clientWidth || !b.clientHeight) return null;
+    const ox = cv.offsetLeft, oy = cv.offsetTop, vx = b.scrollLeft - ox, vy = b.scrollTop - oy;
+    return { vx0: vx, vy0: vy, vx1: vx + b.clientWidth, vy1: vy + b.clientHeight };
+  }
+  R.needsRedraw = function () {
+    if (!drawn) return false;
+    const v = viewBox(); if (!v) return false;
+    return (v.vx0 < drawn.x0 && drawn.x0 > 0) || (v.vy0 < drawn.y0 && drawn.y0 > 0) || (v.vx1 > drawn.x1 && drawn.x1 < W) || (v.vy1 > drawn.y1 && drawn.y1 < Hh);
+  };
   R.draw = function (s, view) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, Hh);
+    let cull = null; const vb = viewBox();
+    if (vb) {
+      const mx = (vb.vx1 - vb.vx0) * 0.15 + size * 2, my = (vb.vy1 - vb.vy0) * 0.15 + size * 2;
+      const x0 = Math.max(0, Math.floor(vb.vx0 - mx)), y0 = Math.max(0, Math.floor(vb.vy0 - my)), x1 = Math.min(W, Math.ceil(vb.vx1 + mx)), y1 = Math.min(Hh, Math.ceil(vb.vy1 + my));
+      if (x1 > x0 && y1 > y0 && (x1 - x0) * (y1 - y0) < W * Hh * 0.8) cull = { x0, y0, x1, y1 };
+    }
+    drawn = cull;
+    if (cull) { ctx.save(); ctx.beginPath(); ctx.rect(cull.x0, cull.y0, cull.x1 - cull.x0, cull.y1 - cull.y0); ctx.clip(); ctx.clearRect(cull.x0, cull.y0, cull.x1 - cull.x0, cull.y1 - cull.y0); }
+    else ctx.clearRect(0, 0, W, Hh);
+    const far = (x, y, m) => cull && (x < cull.x0 - m || x > cull.x1 + m || y < cull.y0 - m || y > cull.y1 + m);   // 描く範囲の外か（m は部隊などの大きさの余裕）
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let row = 0; row < IK.H; row++) for (let c = 0; c < IK.W; c++) {
       const p = H.fromOffset(c, row), k = H.key(p.q, p.r), t = s.tiles[k], ce = R.center(p.q, p.r);
       if (!t) continue;   // 別の広さの戦闘に切り替わった直後の再描画で落ちない
+      if (far(ce.x, ce.y, size * 2)) continue;
       hexPath(ce.x, ce.y, size * 0.98);
       ctx.fillStyle = R.tileColor(s.theme, t === 'bridge' ? 'water' : t); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 1; ctx.stroke();
@@ -232,6 +256,7 @@
       if (view.hidden && view.hidden[u.id]) continue;
       const d = IK.UNITS[u.type], col = IK.SIDES[u.side].color, active = u.side === s.side && !u.done && !s.winner;
       const ov = view.pos && view.pos[u.id], ce = ov || R.unitCenter(u), cs = E.cells(u), big = cs.length > 1;
+      if (far(ce.x, ce.y, size * 6)) continue;   // 範囲の外の部隊は描かない（複数マスのボスや砲塔の札まで余裕を持つ）
       ctx.globalAlpha = (u.side === s.side && u.done) ? 0.5 : 1;
       if (big && !ov) for (const c of cs) { const p = R.center(c.q, c.r); hexPath(p.x, p.y, size * 0.96); ctx.fillStyle = col; ctx.globalAlpha *= 0.55; ctx.fill(); ctx.globalAlpha = (u.side === s.side && u.done) ? 0.5 : 1; }
       const rad = size * (big ? 0.95 : 0.66);
@@ -293,5 +318,6 @@
       }
     }
     ctx.globalAlpha = 1;
+    if (cull) ctx.restore();
   };
 })(globalThis);

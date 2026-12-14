@@ -14,6 +14,19 @@
   AI.persona = (s, side) => (side === 'red' && level(s, 'red') >= 2 && !(IK.AI_OFF && IK.AI_OFF.persona)) ? IK.PERSONAS[AI.personaIndex(s)] : null;
   const grounded = u => !D(u).fly;
 
+  // 速さ（v0.21.2）: 攻撃の評価（bestAttack）は、動いて撃てる範囲に見えている敵が 1 体もいない部隊では必ず「案なし」になる（乱数も使わない）ので、評価を飛ばす。
+  // 見込み＝基準マス同士の距離 ≦ 移動力＋最長の射程＋自分の占有形の広がり＋敵の占有形の広がり（移動は 1 歩ごとに基準マスが 1 つ動くだけで、移動コストは 1 以上）。数が読めないときは飛ばさない
+  const shapeCache = {};
+  const shapeR = type => { let v = shapeCache[type]; if (v === undefined) { v = 0; for (const c of (IK.UNITS[type].cells || [])) v = Math.max(v, H.dist({ q: 0, r: 0 }, { q: c[0], r: c[1] })); shapeCache[type] = v; } return v; };
+  function mayStrike(s, u, foes) {
+    const ws = D(u).weapons;
+    if (!ws.length || !foes.length) return false;
+    let rm = 0; for (const id of ws) rm = Math.max(rm, IK.WEAPONS[id].rmax);
+    const lim = E.movOf(s, u) + rm + shapeR(u.type);
+    for (const o of foes) if (!(H.dist(u, o) > lim + shapeR(o.type))) return true;   // 数が読めない（NaN）ときも「見込みあり」になる
+    return false;
+  }
+
   // u の全 (移動先, 武器, 標的) を期待値で評価して最良の攻撃案を返す
   function bestAttack(s, u) {
     let best = null;
@@ -181,7 +194,9 @@
     const foes = smart ? visFoes(s, side) : [], known = smart ? foes.concat(ghosts(s, side)) : [];
     const vis0 = smart ? E.visSet(s, side) : null, friends = smart ? s.units.filter(o => o.side === side && o !== u) : [];
     let front = 99;   // 味方の前衛（脆くない部隊）の、最も敵に近い距離
-    if (smart && known.length) for (const f of friends) if (!fragile(f)) front = Math.min(front, nearestOf(known, f).d);
+    const fInfo = [];   // 速さ（v0.21.2）: 味方ごとの「脆いか」「いちばん近い敵までの距離」を、マスごとに数え直さず 1 回だけ数える（難しいAIの前衛の壁・砲兵の位置取りで使う）
+    if (smart && known.length) for (const f of friends) { const fr = fragile(f), nd = nearestOf(known, f).d; fInfo.push({ f, fr, nd }); if (!fr) front = Math.min(front, nd); }
+    const bdSet = smart ? beamDangerSet(s, side) : null;   // 溜め中の敵の直線上のマス（マスごとに全部隊を調べ直さない）
     const spotNear = smart && F('spot') && isSpotter(u) && foes.length > 0, explore = smart && F('expl') && isSpotter(u) && !foes.length;
     let best = null;
     for (const k in reach) {
@@ -189,7 +204,7 @@
       let score = (spotNear ? -0.15 : -1) * (P ? P.dist : 1) * H.dist(p, goal) + E.coverOf(s, u, q, r) * 0.5 * (P ? P.def : 1) + E.arand(s) * 0.05;
       if (maxR > 1 && !d.heal) score += Math.min(H.dist(p, goal), maxR + 1) === maxR ? 1 : 0; // 射程ぎりぎりを好む
       if (rallyFr) { let n = 0; for (const o of rallyFr) if (E.unitDist(o, o, { type: u.type, q, r }) <= IK.RALLY_R) n++; score += 0.7 * Math.min(4, n) + (H.dist(p, goal) <= 1 ? -1.5 : 0); }   // 旗手: 味方の多い所（鼓舞の範囲）に立ち、敵には張り付かない
-      if (smart && beamDanger(s, side, p)) score -= 4;   // 溜め中の敵の直線上は避ける
+      if (smart && bdSet.has(k)) score -= 4;   // 溜め中の敵の直線上は避ける
       if (smart) {
         // 実際の脅威（ZOC・占有込みの到達範囲）が大きい場所は避ける。弱った部隊・脆い部隊ほど強く
         const th = F('thr') ? threatReal(p) : 0, frail = 1 + 1.5 * (1 - u.hp / u.maxhp) + (fragile(u) ? 0.6 : 0);
@@ -206,7 +221,7 @@
         }
         if (F('scr') && !fragile(u) && known.length) {                                                    // 前衛: 敵と脆い味方の間に立って壁になる（ZOC で止める）
           const dE = nearestOf(known, p).d; let cnt = 0;
-          for (const f of friends) if (fragile(f) && H.dist(f, p) <= 3 && dE < nearestOf(known, f).d) cnt++;
+          for (const fi of fInfo) if (fi.fr && H.dist(fi.f, p) <= 3 && dE < fi.nd) cnt++;
           score += 0.5 * Math.min(2, cnt);
         }
       }
@@ -268,12 +283,18 @@
     return res ? { kind: 'burst', unit: u, from: { q: u.q, r: u.r }, res } : null;
   }
   // 見えている溜め中の敵の直線上にいる（撃たれる）マスか
-  const beamDanger = (s, side, p) => s.units.some(f => f.side !== side && D(f).beam && (f.chg || 0) >= D(f).beam.charge - 1 && E.canSee(s, side, f) && [0, 1, 2, 3, 4, 5].some(d => E.beamCells(s, f, d).some(c => c.q === p.q && c.r === p.r)));
+  // v0.21.2: 見えている「もうすぐ撃てる」敵の直線のマス全部（以前は、マスごとに全部隊を調べていた。結果は同じ）
+  const beamDangerSet = (s, side) => {
+    const set = new Set();
+    for (const f of s.units) if (f.side !== side && D(f).beam && (f.chg || 0) >= D(f).beam.charge - 1 && E.canSee(s, side, f)) for (let d = 0; d < 6; d++) for (const c of E.beamCells(s, f, d)) set.add(H.key(c.q, c.r));
+    return set;
+  };
   AI.step = function (s) {
     if (s.winner) return null;
     const side = s.side, foeSide = other(side), lv = level(s, side);
     const foes = s.units.filter(o => o.side === foeSide);
-    const dd = u => foes.length ? Math.min(...foes.map(f => H.dist(u, f))) : 0;
+    const ddMemo = new Map();   // 速さ: 部隊ごとの「いちばん近い敵までの距離」は 1 回だけ数える
+    const dd = u => { let v = ddMemo.get(u); if (v === undefined) { v = foes.length ? Math.min(...foes.map(f => H.dist(u, f))) : 0; ddMemo.set(u, v); } return v; };
     if (lv >= 2) { remember(s, side); buildThreat(s, side); } else TC = null;   // 難しいAIだけ、記憶と実際の脅威を使う
     const spotFirst = lv >= 2 && F('ord') && !visFoes(s, side).length;   // 敵が見えないときは索敵役を先に動かし、見えた情報で残りの部隊が動く
     const todo = s.units.filter(u => u.side === side && !u.done && !u.dorm).sort((a, b) => (spotFirst ? (isSpotter(b) ? 1 : 0) - (isSpotter(a) ? 1 : 0) : 0) || dd(a) - dd(b) || a.id - b.id);
@@ -297,9 +318,10 @@
     for (const c of todo) if (D(c).burst && !c.dorm && E.canBurst(s, c)) { const r = burstFire(s, c); if (r) return r; }   // 着弾点指定は動く前に撃つ（移動後は撃てない）
     if (lv >= 2 && F('best')) {   // 難しいAI: 全部隊の攻撃案を比べ、最も得な攻撃から順に実行する
       let bu = null, ba = null;
-      for (const c of todo) { const a = bestAttack(s, c); if (a && a.score > -0.3 && (!ba || a.score > ba.score)) { ba = a; bu = c; } }
+      const seenFoes = visFoes(s, side);   // bestAttack の known と同じ（動く前に見えている敵）
+      for (const c of todo) { if (!mayStrike(s, c, seenFoes)) continue; const a = bestAttack(s, c); if (a && a.score > -0.3 && (!ba || a.score > ba.score)) { ba = a; bu = c; } }
       if (bu) { u = bu; atk = ba; } else atk = null;
-    } else atk = bestAttack(s, u);
+    } else atk = mayStrike(s, u, visFoes(s, side)) ? bestAttack(s, u) : null;
     const from = { q: u.q, r: u.r };
     const skip = lv === 0 && atk && E.arand(s) < 0.25; // 易は取りこぼす
     if (atk && atk.score > -0.3 && !skip) {
