@@ -128,13 +128,14 @@
 
   // ---- 編成
   S.deck = function () {
-    const g = M.get(); let dk = g.deck.slice(), xd = g.xdeck.slice();
+    const g = M.get(); let dk = g.deck.slice(), xd = g.xdeck.slice(), pnote = '';
     const render = () => {
       const cost = M.deckCost(dk), cap = M.cap();
       const el = put('<div class="page"><div class="stick2"><div class="top"><button id="back">← ホーム</button><b>編成</b></div>' +
         '<div class="card"><div class="row"><span>出撃枠 <b>' + dk.length + '/' + g.slots + '</b></span><span>コスト <b class="' + (cost > cap ? 'bad' : '') + '">' + cost + '/' + cap + '</b></span></div>' +
         '<div class="deckrow">' + (dk.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-rm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">タップで追加</span>') + '</div></div></div>' +
         '<div class="card"><div class="row"><button id="auto">おまかせ編成</button><button id="clear">空にする</button></div></div>' +
+        '<div class="card"><div class="row"><b>保存した編成</b><span class="mut">タップで呼び出し</span></div><div class="presets">' + [0, 1, 2].map(i => { const p = g.presets[i]; return '<div><button data-pl="' + i + '" ' + (p ? '' : 'disabled') + '>' + (i + 1) + '：' + (p ? p.length + '部隊 コスト' + M.deckCost(p) : '空') + '</button><button data-ps="' + i + '" ' + (dk.length ? '' : 'disabled') + '>' + (p ? '上書き保存' : '保存') + '</button></div>'; }).join('') + '</div>' + (pnote ? '<div class="mut">' + pnote + '</div>' : '') + '</div>' +
         (M.xlOpen() ? '<div class="card"><div class="row"><span>極大マップの増援 <b>' + xd.length + '/' + IK.META.xlSlots + '</b></span><span>コスト <b>' + M.deckCost(xd) + '/' + IK.META.xlCap + '</b></span></div><div class="mut">極大マップのときだけ、上の編成に足して出撃します</div><div class="deckrow">' + (xd.map((t, i) => '<div class="slot">' + icon(t) + '<small>' + esc(IK.UNITS[t].name) + '</small><button class="rm" data-xrm="' + i + '" aria-label="外す">×</button></div>').join('') || '<span class="mut">下の「増援＋」で追加</span>') + '</div></div>' : '') +
         '<div class="list">' + g.owned.map(t => {
           const d = IK.UNITS[t], c = M.unitCost(t), n = dk.filter(x => x === t).length, can = dk.length < g.slots && cost + c <= cap, xcan = xd.length < IK.META.xlSlots && M.deckCost(xd) + c <= IK.META.xlCap;
@@ -146,6 +147,18 @@
       el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { dk.splice(+b.dataset.rm, 1); apply(); });
       el.querySelectorAll('[data-xadd]').forEach(b => b.onclick = () => { xd.push(b.dataset.xadd); M.setXDeck(xd); render(); });
       el.querySelectorAll('[data-xrm]').forEach(b => b.onclick = () => { xd.splice(+b.dataset.xrm, 1); M.setXDeck(xd); render(); });
+      el.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => {   // 呼び出し: 確認なしの 1 タップ。合わなくなった部隊は後ろから外して知らせる
+        const r = M.loadPreset(+b.dataset.pl); dk = g.deck.slice();
+        pnote = !r.ok ? '呼び出せませんでした（持っている部隊・枠・コスト上限に合いません）' : r.dropped.length ? '枠・コスト上限・所持に合わない ' + r.dropped.map(t => esc(IK.UNITS[t].name)).join('・') + ' を外しました' : '';
+        render();
+      });
+      el.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => {   // 保存: 空きなら 1 タップ。すでに入っていて違う編成なら上書きの確認
+        const i = +b.dataset.ps, p = g.presets[i], same = p && p.length === dk.length && p.every((t, k) => t === dk[k]);
+        const save = () => { M.savePreset(i); pnote = ''; render(); };
+        if (!p || same) return save();
+        const box = IK.ui.overlay('<h2>編成' + (i + 1) + 'を上書きしますか？</h2><p>いまの保存（' + p.length + '部隊）は消えます。</p><button class="warn" id="yes">上書きする</button><button id="no">やめる</button>');
+        box.querySelector('#yes').onclick = () => { IK.ui.closeOverlay(); save(); }; box.querySelector('#no').onclick = IK.ui.closeOverlay;
+      });
       $('clear').onclick = () => { dk = []; g.deck = []; M.put(); render(); };
       $('auto').onclick = () => { dk = IK.battle.autoDeck({ aseed: Date.now() | 0 }, g.owned, cap, g.slots, g.upg).map(x => x.type); apply(); };
     };
@@ -293,7 +306,7 @@
   // ---- 遊び方
   S.help = function () {
     const el = put('<div class="page"><div class="top"><button id="back">← ホーム</button><b>遊び方</b></div><div class="card text">' +
-      '<h3>流れ</h3><p>手持ちの部隊から出撃枠に編成して出撃します。戦闘中の生産はありません。勝つと戦勝点がもらえ、強化・解禁・枠の拡大に使います。</p>' +
+      '<h3>流れ</h3><p>手持ちの部隊から出撃枠に編成して出撃します。よく使う編成は、編成画面で 3 つまで保存でき、ボタン 1 つで呼び出せます。戦闘中の生産はありません。勝つと戦勝点がもらえ、強化・解禁・枠の拡大に使います。</p>' +
       '<h3>操作</h3><p>部隊を選ぶ→青いマスへ移動→武器を選び赤枠の敵をタップして攻撃。移動後は取り消せます。全員動かしたら「ターン終了」。敵のターン中は、下の「敵ターン 速さ」ボタンで x1・x2・x4 に切り替えられます（設定の「敵ターンの速さ」と同じ）。戦闘中に画面の上の帯（ターンと目標。右端に「i」）をタップすると、作戦情報（勝利条件・敵の傾向と指揮官・偵察情報・視界内の敵・撃破した敵）をいつでも見直せます。</p>' +
       '<h3>拡大・縮小</h3><p>盤の下の「－」「＋」で縮小・拡大します。真ん中の札は今の大きさで、押すと標準に戻ります（広い地図では、標準のときに押すと全体が見える大きさ）。スマホは 2 本指でつまんで広げる・狭める、PC は Ctrl＋マウスのホイール（トラックパッドのピンチ）・キーの ＋／－／0 でも変えられ、拡大した盤はマウスでつかんで動かせます。</p>' +
       '<h3>武器</h3><p>白兵（射程1）は強い代わりに、命中すると自分も反動を受けます。射撃は射程2〜3、榴弾砲・大弩などは2〜5（多連装弾は2〜4）。近すぎると撃てません。撃たれた側は生き残れば反撃します。</p>' +

@@ -132,3 +132,4 @@ details.tro .card{background:none;border:0;padding:0;margin:0}
 #btns button.dz.on{background:#5a2a26;color:#ffd7d2}
 #btns button.sp{flex:0 0 auto;min-width:0;padding:0 14px;font-size:13px;font-weight:400}
 #btns button.sp.on{background:#24395a;color:#cfe3ff}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}.presets>div{display:flex;flex-direction:column;gap:4px}.presets button{min-height:44px;font-size:13px;padding:6px 4px}

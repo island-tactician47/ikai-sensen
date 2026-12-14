@@ -13,7 +13,7 @@
   M.store = store;
 
   M.defaults = () => ({ v: VERSION, points: 0, owned: IK.START_OWNED.slice(), upg: {}, deck: IK.START_DECK.slice(), slots: IK.META.slotsStart, capLevel: 0,
-    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true, danger: false, aiSpd: 1 }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
+    diff: 'easy', mission: 'random', map: 'random', size: 'S', trophies: {}, kills: {}, stats: { battles: 0, wins: 0, resigns: 0 }, settings: { sound: true, anim: true, music: true, danger: false, aiSpd: 1 }, tutorial: false, lastOpts: null, camp: {}, ach: {}, bossKilled: {}, daily: { last: '', streak: 0, total: 0 }, run: null, runBest: 0, xlProg: 0, xdeck: [], presets: [null, null, null], cmd: 'none', cmdOwned: {}, hc: [], rec: { kills: 0, lost: 0, streak: 0, best: 0, perfect: 0, fast: {} }, seen: {} });
   let save = null;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const RUN_UPG = ['hp', 'atk', 'acc', 'ammo', 'mov'];   // 索敵の強化は廃止（v0.8）
@@ -90,6 +90,8 @@
     x.xlProg = Math.min(IK.META.xlNeed * 4, num(x.xlProg));
     if (x.size === 'XL' && x.xlProg < IK.META.xlNeed) x.size = 'L';   // 極大は解禁してから
     { const xd = (Array.isArray(x.xdeck) ? x.xdeck : []).filter(t => typeof t === 'string' && x.owned.includes(t)).slice(0, IK.META.xlSlots); let cc = 0; x.xdeck = xd.filter(t => (cc += IK.battle.unitCost(t)) <= IK.META.xlCap); }   // 増援枠: 持っている部隊だけ・枠とコストの上限内
+    // 保存した編成（v0.21.3）: 3 つまで。それぞれ「持っている連合の部隊の種類」の並び（なければ null）。枠の数まで
+    { const src = Array.isArray(x.presets) ? x.presets : []; x.presets = [0, 1, 2].map(i => { const a = src[i]; if (!Array.isArray(a)) return null; const t = a.filter(k => typeof k === 'string' && has(IK.UNITS, k) && IK.UNITS[k].side === 'blue' && !IK.UNITS[k].noDeck && x.owned.includes(k)).slice(0, IK.META.slotsMax); return t.length ? t : null; }); }
     return x;
   }
   M.get = function () {
@@ -119,6 +121,22 @@
   M.setXDeck = function (types) { const v = M.validateXDeck(types); if (!v.ok) return v; M.get().xdeck = types.slice(); M.put(); return v; };
   M.deckFor = size => M.deckList().concat(size === 'XL' ? M.get().xdeck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)) })) : []);
   M.setDeck = function (types) { const v = M.validateDeck(types); if (!v.ok) return v; M.get().deck = types.slice(); M.put(); return v; };
+  // ---- 保存した編成（3 つ）。保存は今の編成の種類の並びだけ（強化は部隊の種類ごとなので、呼び出すと今の強化が効く）
+  // 呼び出しは 1 回で済ませる：今の枠・コスト上限・所持に合わなくなっていたら、後ろから入らない部隊を外す（M.fitDeck。外した部隊は dropped に返す）
+  M.fitDeck = function (types) {
+    const g = M.get(), cap = M.cap(), out = [], dropped = []; let c = 0;
+    for (const t of types) { const k = M.unitCost(t); if (g.owned.includes(t) && out.length < g.slots && c + k <= cap) { out.push(t); c += k; } else dropped.push(t); }
+    return { deck: out, dropped };
+  };
+  M.savePreset = function (i) {
+    const g = M.get(); i = i | 0; if (i < 0 || i > 2 || !g.deck.length) return false;
+    g.presets[i] = g.deck.slice(0, IK.META.slotsMax); M.put(); return true;
+  };
+  M.loadPreset = function (i) {
+    const g = M.get(); i = i | 0; if (i < 0 || i > 2 || !g.presets[i]) return { ok: false, dropped: [] };
+    const f = M.fitDeck(g.presets[i]); if (!f.deck.length) return { ok: false, dropped: f.dropped };
+    const v = M.setDeck(f.deck); return { ok: v.ok, dropped: f.dropped, deck: f.deck };
+  };
   // 出撃用: [{type, upg}]
   M.deckList = () => M.get().deck.map(t => ({ type: t, upg: Object.assign({}, M.upgOf(t)) }));
 
