@@ -1513,11 +1513,14 @@ async function perf() { // v0.21.5: 戦闘後の活躍表（与ダメージ・�
   // 7) 画面：投了後の結果に表が出る（★・✕・番号・スクロール枠）
   M.reset(); IK.ui.begin({ seed: 12, mission: 'annihilate', diff: 'easy', deck: [{ type: 'inf', upg: {} }, { type: 'inf', upg: {} }, { type: 'tank', upg: {} }], event: 'none' }, false); await sleep(60);
   const su = dbg().s, bl2 = su.units.filter(u => u.side === 'blue'); E.tally(su, bl2[0], E.spawn(su, 'skel', 1, 1), 40); E.tally(su, bl2[2], bl2[2], 4);
+  const longT = Object.keys(IK.UNITS).filter(k => IK.UNITS[k].side === 'blue' && !IK.UNITS[k].decoy).sort((x, y) => IK.UNITS[y].name.length - IK.UNITS[x].name.length)[0];   // いちばん長い名前を 6 部隊・大きな数字で（スマホ幅で枠に収まるか）
+  for (let n = 0; n < 6; n++) { const u = E.spawn(su, longT, 1 + n, 9); E.tally(su, u, E.spawn(su, 'skel', 1 + n, 2), 1234567 * (n + 1)); }
   ok(button('投了', $('btns')), '活躍表: 投了ボタン'); await sleep(100); button('投了する', $('ovbox')); await sleep(1500);
   const box = $('ovbox'), tr = box.querySelectorAll('.perf tbody tr, .perf tr');
-  ok(!!box.querySelector('.perf .pf table') && /戦闘後の活躍表/.test(box.textContent) && tr.length === 1 + 3, '活躍表: 結果画面に出る（見出し＋青の部隊の数ぶんの行 ' + tr.length + '）');
+  ok(!!box.querySelector('.perf .pf table') && /戦闘後の活躍表/.test(box.textContent) && tr.length === 1 + 3 + 6, '活躍表: 結果画面に出る（見出し＋青の部隊の数ぶんの行 ' + tr.length + '）');
   ok(/★/.test(box.textContent) && /歩兵1/.test(box.textContent) && /歩兵2/.test(box.textContent), '活躍表: 与ダメ最多に★・同じ種類には番号');
   ok(!!button('ホームへ', box) && getComputedStyle(box.querySelector('.perf .pf')).overflowY === 'auto', '活躍表: ホームへのボタンが残り、表はスクロール枠に入っている');
+  box.style.width = '343px'; await sleep(30); const pfE = box.querySelector('.perf .pf'); ok(pfE.scrollWidth <= pfE.clientWidth + 1 && pfE.clientHeight <= 205, '活躍表: スマホ幅（箱 343px）で、いちばん長い部隊名・7 桁の数字でも横にはみ出さず、高さは 200px まで（' + pfE.scrollWidth + '/' + pfE.clientWidth + '）'); box.style.width = '';
   button('ホームへ', box); await sleep(100);
 }
 window.addEventListener('load', async () => {
