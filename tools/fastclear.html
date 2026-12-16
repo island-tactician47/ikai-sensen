@@ -1,0 +1,29 @@
+<!DOCTYPE html><meta charset="utf-8"><body><pre id="out">running</pre>
+<script src="../js/config.js"></script><script src="../js/hex.js"></script><script src="../js/engine.js"></script><script src="../js/battle.js"></script><script src="../js/ai.js"></script>
+<script>
+// 1 ターンで勝てる配置の検査（位置の条件だけ）。キャンペーンの各面に、強化最大の全部隊で出撃したとき、1 ターン目に目標へ届くか。
+(function(){
+  const E = IK.engine, H = IK.hex, lines = [], q = new URLSearchParams(location.search), UPLV = q.get('upg') || 'max';
+  const own = IK.blueTypes(), UPA = t => { const o = {}; for (const k in IK.UPG) if (IK.upgApplies(t, k)) o[k] = UPLV === 'max' ? IK.UPG[k].costs.length : 0; return o; };
+  const key = p => p.q + ',' + p.r, onP = (u, p) => { const f = IK.battle && 0; return u.q === p.q && u.r === p.r; };
+  const grounded = u => !IK.UNITS[u.type].fly && !IK.UNITS[u.type].decoy;
+  lines.push('面  ミッション 広さ  1ターンで届く目標');
+  let hit = 0;
+  IK.CAMPAIGN.forEach((st, idx) => {
+    const id = st.id; let msg = '-', fast = false;
+    try {
+      const deck = IK.battle.autoDeck({ aseed: 7 }, own, st.cap, st.slots).map(x => ({ type: x.type, upg: UPA(x.type) })), s = IK.battle.create({ seed: 7, stage: id, deck }), m = s.mission, blues = s.units.filter(u => u.side === 'blue');
+      const reach = u => { try { return new Set(Object.keys(E.reach(s, u, true))); } catch (e) { return new Set(); } };
+      if (m.type === 'raid') { const r = blues.filter(grounded).filter(u => reach(u).has(key(m.target))); fast = r.length > 0; msg = 'HQ(' + H.dist(s.hq, m.target) + ')' + (fast ? ' 届く ' + r.map(u => u.type).join(',') : ''); }
+      else if (m.type === 'escort') { const c = blues.find(u => u.id === m.convoyId); const r = c ? reach(c) : new Set(); fast = m.exit.some(p => r.has(key(p)) || (c.q === p.q && c.r === p.r)); msg = '輸送隊→出口' + (fast ? ' 届く' : ''); }
+      else if (m.type === 'escape') { const n = blues.filter(u => !IK.UNITS[u.type].decoy && m.exit.some(p => reach(u).has(key(p)) || (u.q === p.q && u.r === p.r))).length; fast = n >= m.need; msg = '必要' + m.need + '/届く' + n + (fast ? ' ★' : ''); }
+      else if (m.type === 'capture') { const pts = m.points || []; let n = 0; const used = new Set(); for (const p of pts) { const u = blues.filter(grounded).find(x => !used.has(x.id) && (reach(x).has(key(p)) || (x.q === p.q && x.r === p.r))); if (u) { used.add(u.id); n++; } } fast = n === pts.length && pts.length > 0; msg = '砦' + pts.length + '/届く' + n + (fast ? ' ★' : ''); }
+      else msg = '(位置では決まらない)';
+    } catch (e) { msg = 'ERR ' + e.message; }
+    if (fast) hit++;
+    lines.push(String(idx + 1).padStart(3) + ' ' + id.padEnd(5) + ' ' + ((IK.MISSIONS[IK.battle.create && 0] || {}).name || '') + ' ' + msg);
+  });
+  lines.push('1ターンで届く面: ' + hit);
+  document.getElementById('out').setAttribute('data-result', lines.join(' | ')); document.getElementById('out').textContent = lines.join('\n');
+})();
+</script>
