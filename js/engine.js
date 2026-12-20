@@ -415,16 +415,16 @@
     return true;
   };
   // ---- チャージ武器（直線）。動いていても溜まる。攻撃を受けない自軍ターンを charge 回しのぐと撃てる（攻撃を受けると 0 に戻る）。
-  // 撃つと、隣のマスから len マスの直線上の全部隊（味方も・視界外も）に、戦車砲 4 発分の弾（命中 99%）。山で止まる。弾薬 1 発で 1 回。ログ ['f', id, 方向 0..5]
+  // 撃つと、隣のマスから len マスの直線上の全部隊（味方も・視界外も）に、戦車砲 4 発分の弾（命中 99%）。山のマスで止まる（山の上の部隊には当たる）。弾薬 1 発で 1 回。ログ ['f', id, 方向 0..5]
   // 状態: u.chg（溜めたターン数。charge 以上で発射できる）、u.hurt（攻撃を受けた。次のターン開始に溜めが増えない）
   E.chargeOf = u => D(u).beam || D(u).burst || null;   // 溜めて撃つ部隊（直線 beam・着弾点指定 burst）の溜めの定義
   E.chargeStateOf = u => { const b = E.chargeOf(u); return !b ? 'idle' : (u.chg || 0) >= b.charge ? 'ready' : 'charging'; };
   E.hurtCharge = function (u) { if (E.chargeOf(u) && u.hp > 0) { u.chg = 0; u.hurt = 1; } };   // 攻撃を受けると溜めが消える
   E.canFire = (s, u) => !!(E.chargeOf(u) && u.side === s.side && !s.winner && !u.done && E.chargeStateOf(u) === 'ready' && u.ammo > 0);
   E.beamWeapon = u => Object.assign({ id: D(u).beam.weapon }, IK.WEAPONS[D(u).beam.weapon]);
-  E.beamCells = function (s, u, dir) {   // 方向 dir の直線のマス（山の手前まで）
+  E.beamCells = function (s, u, dir) {   // 方向 dir の直線のマス（山のマスまで。山の上の部隊には当たり、その向こうには届かない）
     const out = [], d = H.DIRS[dir]; let q = u.q, r = u.r;
-    for (let k = 0; k < D(u).beam.len; k++) { q += d[0]; r += d[1]; if (!H.inMap(q, r) || E.terrainAt(s, q, r) === 'mountain') break; out.push({ q, r }); }
+    for (let k = 0; k < D(u).beam.len; k++) { q += d[0]; r += d[1]; if (!H.inMap(q, r)) break; out.push({ q, r }); if (E.terrainAt(s, q, r) === 'mountain') break; }
     return out;
   };
   E.beamHits = function (s, u, dir) {
@@ -486,9 +486,9 @@
   // 砲塔のマスが射程に入る攻撃・直線が当たると、溜めと狙いが消える（弱点マスと同じ考え方）
   E.turPos = (u, i) => { const c = D(u).turrets[i].cell; return { q: u.q + c[0], r: u.r + c[1] }; };
   E.turReady = (u, i) => !!(u.tur && u.tur[i] && u.tur[i].chg >= D(u).turrets[i].charge);
-  E.turCells = function (s, u, i, dir) {   // 砲塔のマスから dir 方向へ len マス（山の手前まで）。ボス自身のマスは数えない
+  E.turCells = function (s, u, i, dir) {   // 砲塔のマスから dir 方向へ len マス（山のマスまで。山の上の部隊には当たり、その向こうには届かない）。ボス自身のマスは数えない
     const t = D(u).turrets[i], p = E.turPos(u, i), d = H.DIRS[dir], out = []; let q = p.q, r = p.r;
-    for (let k = 0; k < t.len; k++) { q += d[0]; r += d[1]; if (!H.inMap(q, r) || E.terrainAt(s, q, r) === 'mountain') break; if (!E.cells(u).some(c => c.q === q && c.r === r)) out.push({ q, r }); }
+    for (let k = 0; k < t.len; k++) { q += d[0]; r += d[1]; if (!H.inMap(q, r)) break; const own = E.cells(u).some(c => c.q === q && c.r === r); if (!own) out.push({ q, r }); if (E.terrainAt(s, q, r) === 'mountain') break; }
     return out;
   };
   E.turHits = function (s, u, i, dir) {

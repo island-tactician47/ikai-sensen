@@ -106,7 +106,7 @@
     const feat = [];
     if (d.fly) feat.push('飛行'); if (d.supplier) feat.push('行動で隣の味方の弾薬・燃料を満タン・HP+1/4（攻撃の代わり）'); if (d.heal) feat.push('隣接' + (d.healKinds ? (d.healKinds.includes('foot') ? '歩兵' : '車両・航空機') : '味方') + 'を毎ターン' + d.heal + '回復');
     if (d.decoy) feat.push('デコイ：銃はない。自爆すると周囲 1 マスの敵味方すべてに戦車砲 2.5 発分（命中 99%）。置いたターンは動けない');
-    if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。直線' + d.beam.len + 'マスの全部隊（味方も）に' + (IK.WEAPONS[d.beam.weapon].eq || '戦車砲4発分') + '・命中99%。山で止まる');
+    if (d.beam) feat.push('チャージ武器：攻撃を受けずに' + d.beam.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。直線' + d.beam.len + 'マスの全部隊（味方も）に' + (IK.WEAPONS[d.beam.weapon].eq || '戦車砲4発分') + '・命中99%。山のマスで止まる（山の上には当たり、向こうには届かない）');
     if (d.burst) feat.push('チャージ武器（着弾点指定）：攻撃を受けずに' + d.burst.charge + 'ターンしのぐと撃てる（動いても溜まる。攻撃を受けると0に戻る）。移動後は撃てない。射程' + d.burst.rmin + '〜' + d.burst.rmax + 'の好きなマスを選ぶと、中心に' + (IK.WEAPONS[d.burst.weapon].eq || '') + '、周囲1マスに' + Math.round(IK.WEAPONS[d.burst.weapon].splash * 100) + '%（味方も当たる・命中' + Math.round(IK.WEAPONS[d.burst.weapon].acc * 100) + '%）');
     if (d.turrets) feat.push('砲塔（中・大マップ）：攻撃を受けずに' + d.turrets[0].charge + 'ターンで狙いを定め、次のターンに直線' + d.turrets[0].len + 'マスへ戦車砲3発分。砲塔のマスを射程に入れた攻撃で止まる');
     if (d.jam) feat.push('ジャミング：周囲' + (typeof d.jam === 'number' ? d.jam : IK.JAM.R) + 'マスの敵は視界-' + IK.JAM.VIS + '、観測射撃の恩恵がなくなる' + (d.hate ? '。敵に優先して狙われる' : ''));
