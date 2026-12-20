@@ -396,7 +396,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const hit = E.rand(s) < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
-        rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t, true); t.hp -= rec.dmg;   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
+        const h0 = t.hp; rec.dmg = E.dmgCalc(s, w, u, u.maxhp, t, true); t.hp -= rec.dmg; E.tally(s, u, t, h0);   // 爆弾なので、デコイが傷ついていても威力は変わらない（最大 HP で計算）
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (zone.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -441,7 +441,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
       if (hit) {
-        rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg;
+        const h0 = t.hp; rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg; E.tally(s, u, t, h0);
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (cells.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -472,7 +472,7 @@
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const hit = E.rand(s) < E.accOf(s, w, u, t), rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side, center: h.center };
       if (hit) {
-        rec.dmg = E.burstDmg(s, u, t, h.center); t.hp -= rec.dmg;
+        const h0 = t.hp; rec.dmg = E.burstDmg(s, u, t, h.center); t.hp -= rec.dmg; E.tally(s, u, t, h0);
         if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); if (t.tur) for (let i = 0; i < t.tur.length; i++) if (zone.some(c => { const p = E.turPos(t, i); return c.q === p.q && c.r === p.r; })) E.turHurt(t, i); }
       }
       hits.push(rec);
@@ -509,7 +509,7 @@
     for (const t of E.turHits(s, u, i, dir)) {
       if (t.dorm && t.grp) E.wake(s, t.grp);
       const rr = E.rand(s), hit = (w.antiAir && D(t).fly) || rr < w.acc, rec = { unit: t, hit, dmg: 0, killed: false, ally: t.side === u.side };
-      if (hit) { rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg; if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
+      if (hit) { const h0 = t.hp; rec.dmg = E.dmgCalc(s, w, u, u.hp, t, true); t.hp -= rec.dmg; E.tally(s, u, t, h0); if (t.hp <= 0) { rec.killed = true; E.remove(s, t); } else { E.cutHeads(t); E.hurtCharge(t); } }
       hits.push(rec);
     }
     E.checkWin(s);
@@ -549,9 +549,10 @@
     spend(a, w);
     if (res.hit) {
       res.weak = E.weakHit(w, a, t); res.flank = E.flankers(s, a, t).length; res.rally = E.rallyOf(s, a);
-      res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg;
+      const h0 = t.hp, ha0 = a.hp;
+      res.dmg = E.dmgCalc(s, w, a, a.hp, t); t.hp -= res.dmg; E.tally(s, a, t, h0);
       if (t.hp > 0) E.turHitBy(w, a, t);
-      res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil;
+      res.recoil = recoilOf(w, res.dmg); a.hp -= res.recoil; E.tally(s, a, a, ha0);
       if (t.hp <= 0) { res.killed = true; if (res.weak) s.stats.weakKills++; E.remove(s, t); } else res.cut = E.cutHeads(t);
       if (a.hp <= 0) { res.selfKilled = true; E.remove(s, a); }
     }
@@ -562,7 +563,8 @@
         const c = res.counter = { w: cw, hit: E.rand(s) < E.accOf(s, cw, t, a), dmg: 0, recoil: 0 };
         spend(t, cw);
         if (c.hit) {
-          c.dmg = E.dmgCalc(s, cw, t, t.hp, a); a.hp -= c.dmg; c.recoil = recoilOf(cw, c.dmg); t.hp -= c.recoil;
+          const ha1 = a.hp, ht1 = t.hp;
+          c.dmg = E.dmgCalc(s, cw, t, t.hp, a); a.hp -= c.dmg; E.tally(s, t, a, ha1); c.recoil = recoilOf(cw, c.dmg); t.hp -= c.recoil; E.tally(s, t, t, ht1);
           if (a.hp <= 0) { res.counterKilled = true; E.remove(s, a); }
           if (t.hp <= 0) E.remove(s, t);
         }
@@ -581,6 +583,26 @@
     const d = D(u); if (!d.heads || u.heads === undefined) return 0;
     const cap = Math.max(1, d.heads - Math.floor((1 - Math.max(0, u.hp) / u.maxhp) * 4)), n = Math.max(0, u.heads - cap);
     u.heads -= n; return n;
+  };
+  // 戦闘後の活躍表（v0.21.5）：青の部隊ごとの与ダメージ・撃破数・受けたダメージ。s.stats.u = { 部隊の id: { t: 種類, d: 与ダメ, k: 撃破, r: 受けた, e: 1 なら脱出 } }（JSON だけ。乱数・行動ログ・部隊には触れない）
+  //   体力が hp0 から t.hp に減った直後に呼ぶ（src は撃った部隊。反動は本人、自軍への誤射も src）。実際に減った分だけ数える（余ったぶんは数えない）
+  //   与ダメ・撃破は「敵（赤）への攻撃」だけ。受けたダメージは反動・誤射も含む。召喚された部隊（u.by：デコイなど）は数えない（E.remove の戦果と同じ）
+  const perfOf = (s, u) => {
+    let P = s.stats.u; if (!P || typeof P !== 'object' || Array.isArray(P)) P = s.stats.u = {};
+    let e = P[u.id]; if (!e || typeof e !== 'object') e = P[u.id] = { t: u.type, d: 0, k: 0, r: 0 };
+    return e;
+  };
+  E.tally = function (s, src, t, hp0) {
+    const eff = Math.max(0, hp0) - Math.max(0, t.hp); if (!(eff > 0)) return;
+    if (t.side === 'blue' && !t.by) perfOf(s, t).r += eff;
+    if (src && src.side === 'blue' && t.side === 'red' && !src.by) { const e = perfOf(s, src); e.d += eff; if (t.hp <= 0 && !t.by) e.k++; }
+  };
+  // 活躍表の行（DOM なし。結果画面が使う）：盤にいる青の部隊と、記録のある部隊。[{ id, type, d, k, r, st: 'alive'|'dead'|'esc' }]（与ダメの多い順）。壊れた記録は捨てる
+  E.perfRows = function (s) {
+    const P = s.stats && s.stats.u && typeof s.stats.u === 'object' && !Array.isArray(s.stats.u) ? s.stats.u : {}, num = x => Number.isFinite(x) && x > 0 ? Math.round(x) : 0, rows = [], seen = new Set();
+    for (const u of s.units) if (u.side === 'blue' && !u.by) { const e = P[u.id] && typeof P[u.id] === 'object' ? P[u.id] : {}; seen.add(String(u.id)); rows.push({ id: u.id, type: u.type, d: num(e.d), k: num(e.k), r: num(e.r), st: 'alive' }); }
+    for (const id of Object.keys(P)) { if (rows.length >= 64) break; const e = P[id]; if (seen.has(id) || !e || typeof e !== 'object' || typeof e.t !== 'string' || !Object.prototype.hasOwnProperty.call(IK.UNITS, e.t) || IK.UNITS[e.t].side !== 'blue') continue; rows.push({ id: +id, type: e.t, d: num(e.d), k: num(e.k), r: num(e.r), st: e.e ? 'esc' : 'dead' }); }
+    return rows.sort((a, b) => b.d - a.d || b.k - a.k || a.id - b.id);
   };
   E.remove = function (s, u) {
     const i = s.units.indexOf(u); if (i < 0) return;
@@ -622,7 +644,7 @@
     if (side === 'blue' && !s.winner) {
       if (m.type === 'escort') { const c = E.get(s, m.convoyId); if (c && m.exit.some(p => onPoint(c, p))) finish(s, 'blue', 'mission'); }
       else if (m.type === 'escape') {   // 出口でターンを終えた部隊は脱出する（倒れた扱いにしない）
-        for (const u of s.units.filter(x => x.side === 'blue' && !D(x).decoy && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
+        for (const u of s.units.filter(x => x.side === 'blue' && !D(x).decoy && m.exit.some(p => onPoint(x, p)))) { s.units.splice(s.units.indexOf(u), 1); s.escaped = (s.escaped || 0) + 1; if (!u.by) perfOf(s, u).e = 1; if (u.rid !== undefined) { (s.escapedRid = s.escapedRid || []).push(u.rid); (s.escapedHp = s.escapedHp || {})[u.rid] = u.hp / u.maxhp; } }
         if ((s.escaped || 0) >= m.need) finish(s, 'blue', 'mission');
       } else if (m.type === 'raid' && s.units.some(u => u.side === 'blue' && grounded(u) && onPoint(u, m.target))) finish(s, 'blue', 'mission');
       else if (m.type === 'rescue') {   // 救出（§9w）: 地上部隊が隣でターンを終えると合流。合流した孤立部隊が本陣（周囲 1 マスも可）でターンを終えれば勝ち
