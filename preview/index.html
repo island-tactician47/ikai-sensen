@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja"><head><script src="preview-shim.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>【試作版】異界戦線（仮）</title><meta name="theme-color" content="#161a22"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="stylesheet" href="css/style.css"></head>
+<body><div id="app">
+ <div id="screen"></div>
+ <div id="battle" style="display:none">
+  <div id="hud"></div>
+  <div id="board"><canvas id="cv"></canvas></div>
+  <div id="info"></div>
+  <div id="btns"></div>
+  <div class="legend">青い範囲=移動できるマス　赤枠=攻撃できる敵（予想ダメージ付き）　黄点=ボスの弱点　点線の輪=飛行　青い縁=本陣　暗いマス=視界の外　薄い「?」=見失った敵の最後の位置　赤い網=敵が次の手番に撃てるマス（「敵の射程」ボタン。敵をタップするとその敵だけ）　金の点線の網=敵の旗手の鼓舞（中の敵の攻撃+20%）　「包囲+15%」=標的の隣に別の味方がいてダメージが上がる　拡大・縮小=－／＋、2本指でつまむ、Ctrl＋ホイール</div>
+ </div>
+</div>
+<div id="ov"><div class="box" id="ovbox"></div></div>
+<div id="banner"></div>
+<script src="js/config.js"></script><script src="js/hex.js"></script><script src="js/engine.js"></script><script src="js/battle.js"></script><script src="js/ai.js"></script><script src="js/meta.js"></script>
+<script src="js/icons.js"></script><script src="js/render.js"></script><script src="js/audio.js"></script><script src="js/screens.js"></script><script src="js/ui.js"></script>
+<script>/* iOS Safari: ダブルタップ・ピンチで画面全体が拡大されるのを止める */(function(){var t=0,last=null;document.addEventListener('touchend',function(e){var n=Date.now(),g=e.target;if(n-t<350&&g===last&&e.cancelable&&!(g.closest&&g.closest('button,a,input,select,textarea,label')))e.preventDefault();t=n;last=g;},{passive:false});['gesturestart','gesturechange','gestureend'].forEach(function(k){document.addEventListener(k,function(e){e.preventDefault();});});})();</script>
+<script>if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+</body></html>

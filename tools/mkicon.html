@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#161a22"><canvas id="c"></canvas>
+<script src="../js/config.js"></script><script src="../js/icons.js"></script>
+<script>
+const N = +(new URLSearchParams(location.search).get('n') || 512), cv = document.getElementById('c'); cv.width = cv.height = N; cv.style.display = 'block';
+const c = cv.getContext('2d'); c.fillStyle = '#161a22'; c.fillRect(0, 0, N, N);
+function hex(x, y, r, col) { c.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); } c.closePath(); c.fillStyle = col; c.fill(); c.lineWidth = N * 0.012; c.strokeStyle = '#ffe9a0'; c.stroke(); }
+const S = N / 512; hex(N / 2, N / 2, 230 * S, '#2a3446');
+hex(N * 0.36, N * 0.56, 120 * S, IK.SIDES.blue.color); IK.icons.draw(c, 'tank', N * 0.36, N * 0.56, 92 * S, IK.SIDES.blue.color);
+hex(N * 0.66, N * 0.42, 120 * S, IK.SIDES.red.color); IK.icons.draw(c, 'dragon', N * 0.66, N * 0.42, 92 * S, IK.SIDES.red.color);
+</script>
