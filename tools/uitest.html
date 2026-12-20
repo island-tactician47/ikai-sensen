@@ -1465,9 +1465,9 @@ async function bossaim() { // v0.21.6: 複数マスのボスは、体のどの�
   const kl = s.log.filter(a => a[0] === 'k').pop();
   ok(g.chg === 0 && g.done && !!kl && inRange({ q: kl[2], r: kl[3] }) && E.cells(boss).some(c => c.q === kl[2] && c.r === kl[3]), 'ボス狙い: 発射するとボスにダメージが入る。着弾点はボスの体の射程内のマス');
   // 見えていない敵のボスは、タップしても着弾点にならない（位置を明かさない）
-  ({ s, g, c0, boss } = await setup('bombard')); boss.q = c0.q + 6; boss.r = c0.r + 3; s._vis = null; IK.ui.refresh();
-  tap(g.q, g.r); button('着弾点を撃つ', $('btns')); const hidden = !E.canSee(s, 'blue', boss); tap(boss.q, boss.r);
-  ok(!hidden || !dbg().targets.includes(boss), 'ボス狙い: 見えていないボスをタップしても着弾点にならない（見えない=' + hidden + '）');
+  ({ s, g, c0, boss } = await setup('bombard')); boss.q = c0.q + 6; boss.r = c0.r; s._vis = null; IK.ui.refresh();   // 体の一部（5,0）は射程内だが、視界（2）の外
+  tap(g.q, g.r); button('着弾点を撃つ', $('btns')); const hidden = !E.canSee(s, 'blue', boss), inR = E.cells(boss).some(c => E.burstCenters(s, g).some(z => z.q === c.q && z.r === c.r)); tap(boss.q, boss.r);
+  ok(hidden && inR && !dbg().targets.includes(boss) && !/発射！/.test($('btns').textContent), 'ボス狙い: 体の一部が射程内でも、見えていないボスをタップしても着弾点にならない（見えない=' + hidden + '・射程内=' + inR + '）');
 }
 async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍（選択 → ボタン → 跳べるマス → タップ → 取り消し）
   M.reset();
