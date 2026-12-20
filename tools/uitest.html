@@ -751,6 +751,16 @@ async function big() { // v0.5: 広い地図・敵の塊・補給部隊・戦勝
     { const s = flat(), g = E.spawn(s, 'rail', 0, 5); g.chg = 3; const m = line(g, 0, 3), b = line(g, 0, 4), n = line(g, 0, 2); s.tiles[H.key(m.q, m.r)] = 'mountain';
       const e1 = E.spawn(s, 'skel', n.q, n.r), e2 = E.spawn(s, 'skel', b.q, b.r); E.fire(s, g, 0);
       ok(s.units.includes(e2) && e2.hp === e2.maxhp, 'v0.9: 山で直線が止まる（向こうの敵は無傷）'); }
+    { const s = flat(), g = E.spawn(s, 'rail', 0, 5); g.chg = 3; const n = line(g, 0, 2), m = line(g, 0, 3), b = line(g, 0, 4); s.tiles[H.key(m.q, m.r)] = 'mountain';
+      const on = E.spawn(s, 'skel', m.q, m.r), e1 = E.spawn(s, 'skel', n.q, n.r), e2 = E.spawn(s, 'skel', b.q, b.r);
+      ok(E.beamCells(s, g, 0).length === 3 && E.beamCells(s, g, 0)[2].q === m.q && E.beamHits(s, g, 0).includes(on) && E.beamHits(s, g, 0).includes(e1) && !E.beamHits(s, g, 0).includes(e2), '山の上: 直線は山のマスまで届き、山の上の部隊に当たり、その向こうには届かない（予想の対象）');
+      const hp2 = e2.hp; let hitOn = false; for (let i = 0; i < 5 && !hitOn; i++) { const s2 = JSON.parse(JSON.stringify(s)); const r2 = E.fire(s2, E.get(s2, g.id), 0); hitOn = r2.hits.some(h => h.unit.id === on.id && h.hit); }
+      E.fire(s, g, 0); ok(hitOn && e2.hp === hp2, '山の上: 実際に撃つと山の上の部隊にダメージが入り、向こうの敵は無傷'); }
+    { const s = flat(), f = E.spawn(s, 'floater', 6, 5), p = E.turPos(f, 1); const dir = 3, dv = H.DIRS[dir];
+      const cell = k => ({ q: p.q + dv[0] * k, r: p.r + dv[1] * k }); let ok0 = true; for (let k = 1; k <= 5; k++) if (!H.inMap(cell(k).q, cell(k).r)) ok0 = false;
+      if (ok0) { const m = cell(3), b = cell(4); s.tiles[H.key(m.q, m.r)] = 'mountain'; const on = E.spawn(s, 'skel', m.q, m.r), bh = E.spawn(s, 'skel', b.q, b.r);
+        ok(E.turHits(s, f, 1, dir).includes(on) && !E.turHits(s, f, 1, dir).includes(bh), '山の上: ボスの砲塔の直線も、山の上の部隊に当たり、その向こうには届かない'); }
+      else ok(false, '山の上: 砲塔の検査の配置が盤の外'); }
     { const s = flat(), g = E.spawn(s, 'rail', 0, 5); g.chg = 3; const p = line(g, 0, 2), tk = E.spawn(s, 'tank', p.q, p.r); const hp0 = tk.hp; let n = 0; for (let i = 0; i < 40; i++) { const t2 = E.spawn(s, 'tank', p.q, p.r); } 
       const hitSet = []; for (let i = 0; i < 30; i++) { const s2 = flat(), g2 = E.spawn(s2, 'rail', 0, 5); g2.chg = 3; const q = line(g2, 0, 2); E.spawn(s2, 'heavy', q.q, q.r); const r2 = E.fire(s2, g2, 0); hitSet.push(r2.hits[0].hit); }
       ok(hitSet.filter(x => x).length >= 26, 'v0.9: 命中 99%（30 回で 26 回以上当たる）'); }
