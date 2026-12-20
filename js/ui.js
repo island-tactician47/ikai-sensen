@@ -421,7 +421,7 @@
     snd(win ? 'win' : 'lose');
     if (s.opts.run && p.run) { runResult(p, win); return; }
     const rows = p.kind === 'win' ? '基本 ' + p.base + '　早期決着 +' + p.early + '　撃破 +' + p.kills + '　損耗なし +' + p.lossless + (p.quick ? '　短期決着 ×' + p.quick.f.toFixed(2) + '（基準' + p.quick.par + 'ターン未満）' : '') + (p.replay ? '　クリア済みの面 ×' + p.replay.f : '') : '基本の1/4 × 進行率 ' + Math.round(p.progress * 100) + '%';
-    const box = UI.overlay('<h2>' + (win ? '勝利' : '敗北') + '：' + resultText() + '</h2><p>戦勝点 <b style="font-size:20px">+' + p.total + '</b><br><span style="color:#8e97ab">' + rows + '</span>' + extra + '<br>所持 ' + M.get().points + ' 点　撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p>' +
+    const box = UI.overlay('<h2>' + (win ? '勝利' : '敗北') + '：' + resultText() + '</h2><p>戦勝点 <b style="font-size:20px">+' + p.total + '</b><br><span style="color:#8e97ab">' + rows + '</span>' + extra + '<br>所持 ' + M.get().points + ' 点　撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + (seedTag() ? '<br><span style="color:#8e97ab">' + seedTag() + '</span>' : '') + '</p>' + perfHtml() +
       (nextSt ? '<button class="pri" id="next">次の面へ（' + nextSt.name + '）</button>' : '') + '<button ' + (nextSt ? '' : 'class="pri" ') + 'id="again">' + (st ? 'もう一度挑む' : 'もう一度（同じ設定・別マップ）') + '</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
     const stageGo = id => { const c = M.stage(id), d = M.stageDeck(c); if (!d.deck.length) { UI.home(); return; } UI.begin({ stage: id, deck: d.deck, cmd: M.get().cmd !== 'none' ? M.get().cmd : undefined }, true); };
     if (nextSt) box.querySelector('#next').onclick = () => stageGo(nextSt.id);
@@ -429,12 +429,21 @@
     box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
     box.querySelector('#home').onclick = () => { UI.home(); };
   }
+  // 戦闘後の活躍表（v0.21.5）：青の部隊ごとの与ダメージ・撃破・受けたダメージ（E.perfRows）。重なる種類は番号を付ける。★は与ダメ最多、✕は倒れた、脱は脱出
+  function perfHtml() {
+    const rows = E.perfRows(s); if (!rows.length) return '';
+    const cnt = {}, tot = {}; rows.forEach(x => { tot[x.type] = (tot[x.type] || 0) + 1; });
+    const top = rows[0].d > 0 ? rows[0].id : -1, num = x => x.toLocaleString('ja-JP');
+    const body = rows.map(x => { const n = tot[x.type] > 1 ? (cnt[x.type] = (cnt[x.type] || 0) + 1) : '', nm = IK.UNITS[x.type].name + n, mark = x.id === top ? '★' : x.st === 'dead' ? '✕' : x.st === 'esc' ? '脱' : '';
+      return '<tr' + (x.st === 'dead' ? ' class="dead"' : '') + '><td class="nm">' + mark + nm + '</td><td>' + num(x.d) + '</td><td>' + (x.k || '-') + '</td><td>' + num(x.r) + '</td></tr>'; }).join('');
+    return '<div class="perf"><b>戦闘後の活躍表</b><div class="pf"><table><tr><th></th><th>与ダメージ</th><th>撃破</th><th>受けたダメージ</th></tr>' + body + '</table></div><span class="note">★与ダメージ最多　✕倒れた　脱 脱出　（デコイなど召喚した部隊は数えない）</span></div>';
+  }
   // 連戦: 1 戦ごとの戦勝点はなし。勝てば報酬の選択へ、負けたら終了して戦勝点を受け取る
   function runResult(p, win) {
     const r = p.run, g = M.get();
     const box = r.over
-      ? UI.overlay('<h2>' + (r.cleared ? '連戦 完全制覇！' : '連戦 終了') + '</h2><p>' + (win ? '' : resultText() + '<br>') + '<b style="font-size:20px">' + r.score + '勝</b>　戦勝点 <b style="color:#ffcf4a">+' + r.points + '</b><br><span style="color:#8e97ab">最高記録 ' + g.runBest + '勝　所持 ' + g.points + ' 点</span></p><button class="pri" id="home">ホームへ</button><button id="rep">リプレイ</button>')
-      : UI.overlay('<h2>勝利：' + resultText() + '</h2><p><b style="font-size:20px">連戦 ' + r.score + '勝</b><br><span style="color:#8e97ab">撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + '</span></p><button class="pri" id="reward">報酬を選ぶ</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
+      ? UI.overlay('<h2>' + (r.cleared ? '連戦 完全制覇！' : '連戦 終了') + '</h2><p>' + (win ? '' : resultText() + '<br>') + '<b style="font-size:20px">' + r.score + '勝</b>　戦勝点 <b style="color:#ffcf4a">+' + r.points + '</b><br><span style="color:#8e97ab">最高記録 ' + g.runBest + '勝　所持 ' + g.points + ' 点</span></p>' + perfHtml() + '<button class="pri" id="home">ホームへ</button><button id="rep">リプレイ</button>')
+      : UI.overlay('<h2>勝利：' + resultText() + '</h2><p><b style="font-size:20px">連戦 ' + r.score + '勝</b><br><span style="color:#8e97ab">撃破 ' + s.stats.deadN.red + '／損失 ' + s.stats.deadN.blue + '</span></p>' + perfHtml() + '<button class="pri" id="reward">報酬を選ぶ</button><button id="rep">リプレイ</button><button id="home">ホームへ</button>');
     box.querySelector('#rep').onclick = () => { UI.closeOverlay(); UI.replay(s); };
     box.querySelector('#home').onclick = () => { UI.home(); };
     const rw = box.querySelector('#reward'); if (rw) rw.onclick = () => { UI.closeOverlay(); UI.show('home'); IK.screens.runReward(); };
@@ -547,13 +556,24 @@
     inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; inspectCell = !at && !inspectHq ? { q: p.q, r: p.r } : null; refresh();
   }
   // 射程内のマスをタップして着弾点を選ぶ。射程外なら着弾点の選択をやめる（動かさない）
+  // 複数マスのボスは、描かれている体のどこをタップしても狙える（タップしたマスが射程外でも、その部隊の射程内のマスのうち、タップに一番近いマスを着弾点にする）
+  function bigAimCell(p, ok) {
+    const u = E.unitAt(s, p.q, p.r); if (!u || !E.big(u) || (u.side !== player && !E.canSee(s, player, u))) return null;   // 見えていない敵は、タップしても位置を明かさない
+    let best = null; for (const c of E.cells(u)) if (ok(c) && (!best || H.dist(c, p) < H.dist(best, p))) best = c;
+    return best;
+  }
   function burstTap(p) {
-    if (E.burstCenters(s, sel).some(c => c.q === p.q && c.r === p.r)) { burstAt = { q: p.q, r: p.r }; setTargets(sel, sel, true); refresh(); snd('select'); }
+    const aim = E.burstCenters(s, sel).some(c => c.q === p.q && c.r === p.r) ? p : bigAimCell(p, c => E.burstCenters(s, sel).some(z => z.q === c.q && z.r === c.r));
+    if (aim) { burstAt = { q: aim.q, r: aim.r }; setTargets(sel, sel, true); refresh(); snd('select'); }
     else { wsel = null; burstAt = null; reach = E.reach(s, sel); setTargets(sel, sel); refresh(); }   // 着弾点の選択に入るとき reach を消しているので、戻すときに作り直す
   }
   // 直線のマスをタップして発射の方向を選ぶ。直線以外のマスなら、直線の選択をやめる（動かさない）
   function beamTap(p) {
-    const d = [0, 1, 2, 3, 4, 5].find(x => E.beamCells(s, sel, x).some(c => c.q === p.q && c.r === p.r));
+    let d = [0, 1, 2, 3, 4, 5].find(x => E.beamCells(s, sel, x).some(c => c.q === p.q && c.r === p.r));
+    if (d === undefined) {   // 複数マスのボスは、体のどのマスをタップしても、そのボスに当たる直線を選ぶ（味方を巻き込まない方向を優先）
+      const u = E.unitAt(s, p.q, p.r);
+      if (u && E.big(u) && (u.side === player || E.canSee(s, player, u))) { const ds = [0, 1, 2, 3, 4, 5].filter(x => E.beamHits(s, sel, x).includes(u)); d = ds.find(x => !E.beamHits(s, sel, x).some(t => t.side === sel.side)); if (d === undefined) d = ds[0]; }
+    }
     if (d !== undefined) { beamDir = d; setTargets(sel, sel, true); refresh(); snd('select'); }
     else { wsel = null; beamDir = null; setTargets(sel, sel); refresh(); }
   }

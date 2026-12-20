@@ -133,3 +133,12 @@ details.tro .card{background:none;border:0;padding:0;margin:0}
 #btns button.sp{flex:0 0 auto;min-width:0;padding:0 14px;font-size:13px;font-weight:400}
 #btns button.sp.on{background:#24395a;color:#cfe3ff}
 .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}.presets>div{display:flex;flex-direction:column;gap:4px}.presets button{min-height:44px;font-size:13px;padding:6px 4px}
+#ov .perf{margin:0 0 6px;text-align:left;color:#aeb6c8;font-size:12px}
+#ov .perf>b{display:block;margin:2px 0 4px;color:#d8dff0;font-size:13px}
+#ov .perf .pf{max-height:200px;overflow-y:auto;background:#1a1f2b;border-radius:8px;padding:2px 6px}
+#ov .perf table{width:100%;border-collapse:collapse}
+#ov .perf th{font-weight:normal;color:#8e97ab;text-align:right;padding:3px 2px;font-size:11px}
+#ov .perf td{text-align:right;padding:3px 2px;border-top:1px solid #2c3445;font-variant-numeric:tabular-nums}
+#ov .perf td.nm{text-align:left;white-space:nowrap}
+#ov .perf tr.dead td{color:#7c8498}
+#ov .perf .note{display:block;margin-top:3px;font-size:10.5px;color:#7c8498}
