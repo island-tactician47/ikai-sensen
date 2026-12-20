@@ -1431,6 +1431,44 @@ async function burstui() { // v0.16: 大臼砲の操作（選択 → 着弾点�
   const rc = Object.keys(E.reach(s, g2)).map(k => k.split(',').map(Number)).find(([q, r]) => (q !== 0 || r !== 8)); tap(rc[0], rc[1]); await sleep(30);
   ok(dbg().mode === 'moved' && !/着弾点を撃つ/.test($('btns').textContent) && /移動後は撃てない/.test($('btns').textContent), 'v0.16 UI: 移動のあとは「着弾点を撃つ」が出ず、「移動後は撃てない」と出る');
 }
+async function bossaim() { // v0.21.6: 複数マスのボスは、体のどのマスをタップしても、チャージ武器で狙える
+  const setup = type => {
+    M.reset();
+    IK.ui.begin({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type, upg: {} }], event: 'none' }, false);
+    return sleep(100).then(() => {
+      const s = dbg().s, g = s.units.find(u => u.type === type && u.side === 'blue'), c0 = H.fromOffset(2, 6);
+      for (const u of s.units.filter(x => x !== g)) E.remove(s, u);
+      for (let dq = -2; dq <= 7; dq++) for (let dr = -3; dr <= 3; dr++) s.tiles[H.key(c0.q + dq, c0.r + dr)] = 'plain';
+      g.q = c0.q; g.r = c0.r; s.side = 'blue'; g.chg = 3; g.done = false; g.moved = false; g.from = null;
+      const boss = E.spawn(s, 'colossus', c0.q + 2, c0.r + (type === 'rail' ? 1 : 0)); s._vis = null; IK.ui.refresh();   // 巨像の体は原点と周囲 6 マス。直線は原点が東の直線から 1 段ずれる位置、着弾は原点が射程（3〜5）の 1 つ内側の位置
+      return { s, g, c0, boss };
+    });
+  };
+  // 直線（レールガン車）：原点をタップしても、ボスに当たる方向が選ばれる
+  let { s, g, c0, boss } = await setup('rail');
+  const onLine = d => E.beamCells(s, g, d).some(c => c.q === boss.q && c.r === boss.r);
+  ok(![0, 1, 2, 3, 4, 5].some(onLine) && [0, 1, 2, 3, 4, 5].some(d => E.beamHits(s, g, d).includes(boss)), 'ボス狙い: 前提（ボスの原点は直線上になく、体の別のマスは直線上にある）');
+  tap(g.q, g.r); button('直線を撃つ', $('btns')); tap(boss.q, boss.r);
+  ok(dbg().wsel === 'beam' && dbg().targets.includes(boss) && /^-\d+ 99%/.test(dbg().forecast[boss.id]) && /発射！/.test($('btns').textContent), 'ボス狙い: 直線の選択で、ボスの体の（直線から外れた）マスをタップしても、ボスに当たる方向が選ばれる');
+  button('発射！', $('btns')); await sleep(50);
+  ok(g.chg === 0 && g.done && boss.hp < boss.maxhp, 'ボス狙い: そのまま発射するとボスにダメージが入る（' + boss.hp + '/' + boss.maxhp + '）');
+  // 直線の選択中に、ボスの体でも何もないマスでもない所をタップすると、これまでどおり選択をやめる
+  ({ s, g, c0, boss } = await setup('rail')); tap(g.q, g.r); button('直線を撃つ', $('btns')); tap(c0.q + 1, c0.r + 3);
+  ok(dbg().wsel !== 'beam' && dbg().sel === g && g.chg === 3, 'ボス狙い: ボスでも直線でもないマスは、これまでどおり直線の選択をやめる');
+  // 着弾点（大臼砲）：射程外のマス（原点）をタップしても、ボスの体の射程内のマスが着弾点になる
+  ({ s, g, c0, boss } = await setup('bombard'));
+  const inRange = c => E.burstCenters(s, g).some(z => z.q === c.q && z.r === c.r);
+  ok(!inRange(boss) && E.cells(boss).some(inRange), 'ボス狙い: 前提（ボスの原点は射程外、体の別のマスは射程内）');
+  tap(g.q, g.r); button('着弾点を撃つ', $('btns')); tap(boss.q, boss.r);
+  ok(dbg().wsel === 'burst' && dbg().targets.includes(boss) && /発射！/.test($('btns').textContent), 'ボス狙い: 着弾点の選択で、ボスの体の射程外のマスをタップしても、体の射程内のマスが着弾点になる');
+  button('発射！', $('btns')); await sleep(50);
+  const kl = s.log.filter(a => a[0] === 'k').pop();
+  ok(g.chg === 0 && g.done && !!kl && inRange({ q: kl[2], r: kl[3] }) && E.cells(boss).some(c => c.q === kl[2] && c.r === kl[3]), 'ボス狙い: 発射するとボスにダメージが入る。着弾点はボスの体の射程内のマス');
+  // 見えていない敵のボスは、タップしても着弾点にならない（位置を明かさない）
+  ({ s, g, c0, boss } = await setup('bombard')); boss.q = c0.q + 6; boss.r = c0.r + 3; s._vis = null; IK.ui.refresh();
+  tap(g.q, g.r); button('着弾点を撃つ', $('btns')); const hidden = !E.canSee(s, 'blue', boss); tap(boss.q, boss.r);
+  ok(!hidden || !dbg().targets.includes(boss), 'ボス狙い: 見えていないボスをタップしても着弾点にならない（見えない=' + hidden + '）');
+}
 async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍（選択 → ボタン → 跳べるマス → タップ → 取り消し）
   M.reset();
   IK.ui.begin({ seed: 2, mission: 'annihilate', diff: 'easy', deck: [{ type: 'mecha', upg: {} }, { type: 'inf', upg: {} }], event: 'none' }, false); await sleep(100);
@@ -1475,7 +1513,7 @@ async function jumpui() { // v0.11: 次世代人型ロボのブースト跳躍�
   }
 }
 window.addEventListener('load', async () => {
-  try { await ({ flow, deck, shop, watch, boss, meta, feat, big, beamui, burstui, jumpui }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
+  try { await ({ flow, deck, shop, watch, boss, meta, feat, big, beamui, burstui, jumpui, bossaim }[T])(); } catch (e) { ok(false, 'EXCEPTION ' + (e.stack || e).toString().slice(0, 300)); }
   done();
 });
 </script>
