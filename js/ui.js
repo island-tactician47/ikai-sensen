@@ -556,13 +556,24 @@
     inspect = at; inspectHq = !at && p.q === s.hq.q && p.r === s.hq.r; inspectCell = !at && !inspectHq ? { q: p.q, r: p.r } : null; refresh();
   }
   // 射程内のマスをタップして着弾点を選ぶ。射程外なら着弾点の選択をやめる（動かさない）
+  // 複数マスのボスは、描かれている体のどこをタップしても狙える（タップしたマスが射程外でも、その部隊の射程内のマスのうち、タップに一番近いマスを着弾点にする）
+  function bigAimCell(p, ok) {
+    const u = E.unitAt(s, p.q, p.r); if (!u || !E.big(u) || (u.side !== player && !E.canSee(s, player, u))) return null;   // 見えていない敵は、タップしても位置を明かさない
+    let best = null; for (const c of E.cells(u)) if (ok(c) && (!best || H.dist(c, p) < H.dist(best, p))) best = c;
+    return best;
+  }
   function burstTap(p) {
-    if (E.burstCenters(s, sel).some(c => c.q === p.q && c.r === p.r)) { burstAt = { q: p.q, r: p.r }; setTargets(sel, sel, true); refresh(); snd('select'); }
+    const aim = E.burstCenters(s, sel).some(c => c.q === p.q && c.r === p.r) ? p : bigAimCell(p, c => E.burstCenters(s, sel).some(z => z.q === c.q && z.r === c.r));
+    if (aim) { burstAt = { q: aim.q, r: aim.r }; setTargets(sel, sel, true); refresh(); snd('select'); }
     else { wsel = null; burstAt = null; reach = E.reach(s, sel); setTargets(sel, sel); refresh(); }   // 着弾点の選択に入るとき reach を消しているので、戻すときに作り直す
   }
   // 直線のマスをタップして発射の方向を選ぶ。直線以外のマスなら、直線の選択をやめる（動かさない）
   function beamTap(p) {
-    const d = [0, 1, 2, 3, 4, 5].find(x => E.beamCells(s, sel, x).some(c => c.q === p.q && c.r === p.r));
+    let d = [0, 1, 2, 3, 4, 5].find(x => E.beamCells(s, sel, x).some(c => c.q === p.q && c.r === p.r));
+    if (d === undefined) {   // 複数マスのボスは、体のどのマスをタップしても、そのボスに当たる直線を選ぶ（味方を巻き込まない方向を優先）
+      const u = E.unitAt(s, p.q, p.r);
+      if (u && E.big(u) && (u.side === player || E.canSee(s, player, u))) { const ds = [0, 1, 2, 3, 4, 5].filter(x => E.beamHits(s, sel, x).includes(u)); d = ds.find(x => !E.beamHits(s, sel, x).some(t => t.side === sel.side)); if (d === undefined) d = ds[0]; }
+    }
     if (d !== undefined) { beamDir = d; setTargets(sel, sel, true); refresh(); snd('select'); }
     else { wsel = null; beamDir = null; setTargets(sel, sel); refresh(); }
   }
